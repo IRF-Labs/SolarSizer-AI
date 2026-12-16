@@ -1,4 +1,4 @@
-# SolarSizer AI
+# SolarSizer-AI
 
 Solar system sizing assistant: a deterministic sizing engine plus a Groq (GPT-OSS) tool-calling agent, served through a Streamlit app.
 
