@@ -1,0 +1,1 @@
+id,brand,model,type,phase,rated_ac_kw,surge_kw,battery_voltage_v,max_pv_kw,max_dc_voltage_v,mppt_min_v,mppt_max_v,start_voltage_v,num_mppt,max_input_current_a_per_mppt,max_charge_current_a,price_low_pkr,price_high_pkr,source_link,source_date

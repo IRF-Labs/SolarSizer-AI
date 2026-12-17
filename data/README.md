@@ -20,3 +20,9 @@ Reference data used by the engine. The engine never invents a number: a missing 
 | `labour_structure` | structure per kWp, installation labour, net-billing meter fee | Rizwan |
 
 Exact column names are fixed in [docs/SPEC.md](../docs/SPEC.md) and [docs/FUNCTIONS.md](../docs/FUNCTIONS.md). Ask before changing a column name.
+
+## How to add your data (no Git needed)
+1. Copy the matching file from `data/templates/` and fill it in Excel (keep the column names exactly; one row per item; save as CSV UTF-8).
+2. On GitHub open your own folder (`data/rizwan/` or `data/rashid/`), click **Add file, Upload files**, drop the CSVs, then **Commit changes**.
+3. Also send the same files on WhatsApp as a backup.
+4. Never edit files in another person's folder. Units: V, A, W, kW, mm, degrees C; prices in PKR; dates as YYYY-MM-DD. Leave a cell empty if unknown (do not guess).
