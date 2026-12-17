@@ -12,6 +12,9 @@ Solar system sizing assistant: a deterministic sizing engine plus a Groq (GPT-OS
 | `app.py` | Streamlit front end |
 | `data/` | JSON/CSV reference tables |
 | `docs/PRD.md` | [Product Requirements Document](docs/PRD.md) |
+| `docs/SPEC.md` | [Formulas, checks, inverter settings](docs/SPEC.md) (draft, frozen as v1.0 at kickoff) |
+| `docs/FUNCTIONS.md` | [Function specs, JSON check record, test cases](docs/FUNCTIONS.md) |
+| `docs/QUOTE_FORMAT.md` | [One-page quote and settings card layout](docs/QUOTE_FORMAT.md) |
 
 ## Run locally
 
