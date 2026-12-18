@@ -1,0 +1,66 @@
+# SolarSizer Canonical Check IDs (spec_v0.2 is the source of truth)
+# Format: id | name | severity | spec_v0.2 section
+C1.1 | Appliance and load entry validity | HARD | Section 1.5
+C1.2 | Backup load subset compliance | HARD | Section 1.5
+C1.3 | Appliance list vs bill consistency | SOFT | Section 1.5
+C1.4 | Heavy motor/fixed-AC on backup | SOFT | Section 1.5
+C1.5 | Bill-only peak estimation alert | SOFT | Section 1.5
+C1.6 | Backup autonomy duration bounds | HARD | Section 1.5
+C2.1 | Roof area physical constraint | HARD/INFO | Section 2.5
+C2.2 | Sanctioned load compliance for export | HARD/INFO | Section 2.5
+C2.3 | Annual generation-to-load ratio | SOFT | Section 2.5
+C3.1 | String Voc at T_min | HARD | Section 3.5
+C3.2 | String Vmp at T_max vs MPPT min | HARD | Section 3.5
+C3.3 | String Vmp at cold ambient vs MPPT max | SOFT | Section 3.5
+C3.4 | MPPT short-circuit current limit | HARD | Section 3.5
+C3.5 | MPPT operating current & bifacial tolerance | SOFT | Section 3.5
+C3.6 | Final array DC power vs inverter P_pv_max | HARD | Section 3.5
+C3.7 | DC/AC oversizing ratio | SOFT | Section 3.5
+C3.8 | String homogeneity and MPPT tracker capacity | HARD | Section 3.5
+C3.9 | Cold Voc 97% safety headroom | SOFT | Section 3.5
+C3.10 | String hot Voc vs inverter startup voltage | HARD | Section 3.5
+C4.1 | Continuous AC load capacity | HARD/INFO | Section 4.5
+C4.2 | Inverter surge overload capacity | HARD/INFO | Section 4.5
+C4.3 | PV array power vs inverter P_pv_max | HARD | Section 4.5
+C4.4 | Inverter export rating vs sanctioned load | HARD/INFO | Section 4.5
+C4.5 | Inverter topology compatibility | HARD | Section 4.5
+C4.6 | On-grid anti-islanding / battery DC bus alignment | HARD | Section 4.5
+C4.7 | Single-phase DISCO statutory capacity limit | HARD | Section 4.5
+C4.8 | Inverter phase matches utility connection | HARD | Section 4.5 (extension)
+C5.1 | Battery continuous discharge C-rate | HARD | Section 5.5
+C5.2 | LFP BMS continuous discharge current limit | HARD/INFO | Section 5.5
+C5.3 | Lead-acid parallel string balance | SOFT/INFO | Section 5.5
+C5.4 | Daily battery recharge current adequacy | SOFT | Section 5.5
+C5.5 | Daily solar replenishment energy surplus | SOFT/INFO | Section 5.5
+C5.6 | Cell symmetry and autonomy energy reserve | HARD | Section 5.5
+C5.7 | Cold-weather LFP charging safety alert | SOFT | Section 5.5
+C6.1 | Conductor thermal coordination (I_B <= I_n <= I_z) | HARD | Section 6.5
+C6.2 | Circuit voltage drop limits | HARD | Section 6.5
+C6.3 | DC disconnect, fuse, and SPD voltage rating | HARD | Section 6.5
+C6.4 | PV string overcurrent fuse coordination | HARD | Section 6.5
+C6.5 | Battery cable minimum terminal cross-section | HARD/INFO | Section 6.5
+C6.6 | Earthing and DC breaking capacity check | INFO | Section 6.5
+C6.7 | Dedicated PV DC cable minimum gauge | HARD | Section 6.5
+C7.1 | Equipment unit price completeness | HARD | Section 7.5
+C7.2 | Import and export tariff bounds | HARD | Section 7.5
+C7.3 | Economic payback viability | SOFT | Section 7.5
+C7.4 | Price baseline date metadata | INFO | Section 7.5
+C7.5 | Positive Year-1 net annual savings | HARD | Section 7.5
+C8.1 | Low-DC cutoff margin (Prog 29) / On-grid mode | HARD/INFO | Section 8.4
+C8.2 | Bulk absorption voltage bounds (Prog 26) | HARD | Section 8.4
+C8.3 | Equalization safety for sealed chemistry (Prog 30) | HARD | Section 8.4
+C8.4 | Max charge current envelope (Prog 02) | HARD | Section 8.4
+C8.5 | Grid export regulatory clamping | HARD | Section 8.4
+C8.6 | BMS communication protocol alignment | HARD/INFO | Section 8.4
+PIPELINE | Input and execution validation | HARD | Orchestrator guard
+
+MAPPING CHANGES (spec_v0.2 vs earlier function_specs)
+- C1.1-C1.6: function_specs listed demand/surge/backup/coincidence/sanctioned/billing; spec_v0.2 defines appliance validity (C1.1), backup subset (C1.2), bill consistency (C1.3), heavy motor on backup (C1.4), bill-only peak alert (C1.5), backup hours bounds (C1.6).
+- C3.4: function_specs had startup voltage; spec_v0.2 defines MPPT I_sc limit (startup voltage moved to C3.10).
+- C3.5: function_specs had MPPT I_sc; spec_v0.2 defines MPPT I_mp & bifacial tolerance (was C3.10 in function_specs).
+- C3.10: function_specs had bifacial tolerance; spec_v0.2 defines hot Voc vs V_start startup voltage.
+- C4.5-C4.6: function_specs had phase balance (C4.5) and topology (C4.6); spec_v0.2 defines topology (C4.5), anti-islanding / DC bus (C4.6), plus C4.8 phase match.
+- C5.3-C5.5: function_specs had charge headroom (C5.3), temp derating (C5.4), recharge time (C5.5); spec_v0.2 defines parallel string balance (C5.3), recharge current adequacy (C5.4), daily solar surplus (C5.5).
+- C6.1-C6.7: function_specs split by circuit (PV/DC/Batt/AC/Fuse/Breaker/SPD); spec_v0.2 groups by criterion: thermal coordination (C6.1), voltage drops (C6.2), DC voltage ratings (C6.3), PV string fuse (C6.4), battery terminal min gauge (C6.5), earthing/kA (C6.6), PV min 4 mm2 (C6.7).
+- C7.1-C7.5: function_specs had CAPEX bounds/payback/export share/arbitrage/O&M; spec_v0.2 defines price completeness (C7.1), tariff bounds (C7.2), payback viability (C7.3), price date (C7.4), positive Year-1 savings (C7.5).
+- C8.1-C8.6: function_specs had priority/charge/cutoff/hysteresis/export/equalization; spec_v0.2 defines Prog 29 cutoff (C8.1), Prog 26 bulk bounds (C8.2), Prog 30 equalization (C8.3), Prog 02 charge ceiling (C8.4), export clamping (C8.5), BMS COM protocol (C8.6).
