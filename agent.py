@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import os
 import re
 from typing import Any
@@ -86,21 +85,15 @@ def _extract_requirements(messages: list[dict[str, Any]]) -> dict[str, Any]:
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is not configured. Add it to Streamlit Secrets or the local environment.")
 
-    # Include assistant questions as conversational context so short answers such as
-    # "Islamabad", "single phase", "hybrid" and "zero export" are interpreted correctly.
-    # The system prompt explicitly tells the model to extract customer facts only.
-transcript = []
-
-for item in messages[-24:]:
-    role = item.get("role")
-    content = item.get("content", "")
-
-    if role in ("user", "assistant") and isinstance(content, str):
-        if content.strip():
-            transcript.append({
-                "role": role,
-                "content": content.strip()
-            })
+    # Include recent assistant questions so short customer replies can be
+    # interpreted in context. The system prompt instructs the model to extract
+    # facts only from customer/user messages, not from assistant suggestions.
+    transcript = []
+    for item in messages[-24:]:
+        role = item.get("role")
+        content = item.get("content", "")
+        if role in ("user", "assistant") and isinstance(content, str) and content.strip():
+            transcript.append({"role": role, "content": content})
 
     system_message = {
         "role": "system",
@@ -129,45 +122,37 @@ for item in messages[-24:]:
         tools=[_TOOL_SCHEMA],
         tool_choice={"type": "function", "function": {"name": TOOL_NAME}},
     )
-message = response.choices[0].message
-calls = message.tool_calls or []
+    message = response.choices[0].message
+    calls = message.tool_calls or []
+    for call in calls:
+        if call.function.name == TOOL_NAME:
+            try:
+                payload = json.loads(call.function.arguments)
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise RuntimeError("Groq returned an invalid JSON tool payload.") from exc
+            if not isinstance(payload, dict):
+                raise RuntimeError("Groq tool payload was not a JSON object.")
+            return payload
 
-# Preferred method: model returns the requested function/tool call
-for call in calls:
-    if call.function.name == TOOL_NAME:
+    # Some responses may provide the structured object as message text rather
+    # than a function call. Accept valid JSON only; never guess from prose.
+    content = message.content
+    if isinstance(content, str) and content.strip():
+        candidate = content.strip()
+        if candidate.startswith("```"):
+            candidate = re.sub(r"^```(?:json)?\s*|\s*```$", "", candidate, flags=re.I).strip()
         try:
-            data = json.loads(call.function.arguments)
+            payload = json.loads(candidate)
+            if isinstance(payload, dict):
+                return payload
+        except json.JSONDecodeError:
+            pass
 
-            if isinstance(data, dict):
-                return data
-
-            raise ValueError("Tool arguments were not a JSON object")
-
-        except (json.JSONDecodeError, ValueError) as exc:
-            raise RuntimeError(
-                f"Groq returned invalid structured tool arguments: {exc}"
-            ) from exc
-
-# Fallback: model returns JSON in its text content
-content = message.content
-
-if isinstance(content, str) and content.strip():
-    try:
-        data = json.loads(content.strip())
-
-        if isinstance(data, dict):
-            return data
-
-    except json.JSONDecodeError:
-        pass
-
-# Better diagnostic message for Streamlit logs
-raise RuntimeError(
-    "Groq did not return the expected structured intake data. "
-    f"finish_reason={response.choices[0].finish_reason}, "
-    f"tool_calls={len(calls)}, "
-    f"content_present={bool(message.content)}"
-)
+    finish_reason = response.choices[0].finish_reason
+    raise RuntimeError(
+        "Groq did not return the required structured intake data "
+        f"(finish_reason={finish_reason!r}, tool_calls={len(calls)})."
+    )
 
 
 
@@ -495,11 +480,9 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
         return _format_result(pipeline_result, roman_urdu), pipeline_result
 
     except Exception as exc:
-        # Log the full traceback for diagnosis; never issue a quote on backend failure.
-        logging.exception("SolarSizer-AI chat turn failed")
-        safe_detail = str(exc).strip() or "No additional error details were provided."
+        # Keep the UI responsive without exposing secrets or issuing an unverified quote.
         return (
-            "SolarSizer-AI could not process this request, so no quotation has been issued. "
-            f"Backend error: {type(exc).__name__}: {safe_detail}. "
-            "Check the terminal / Streamlit Cloud logs and verify GROQ_API_KEY."
+            "I could not complete this chat turn because of a configuration or processing error. "
+            "No quotation has been issued. Please check the application logs and confirm that "
+            f"the required dependencies and API secret are configured. (Details: {type(exc).__name__})"
         ), None
