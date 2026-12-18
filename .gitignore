@@ -1,10 +1,28 @@
+# Secrets & environment variables (never commit keys; use Streamlit Secrets)
 .env
-__pycache__/
-*.pyc
-.streamlit/secrets.toml
-.venv/
-.pytest_cache/
 .env.*
-*.key
+!.env.example
 secrets.toml
+secrets.toml.*
+.streamlit/secrets.toml
+.streamlit/secrets*
+*.secret
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# OS & editor files
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/
