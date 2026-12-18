@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from typing import Any
@@ -85,12 +86,15 @@ def _extract_requirements(messages: list[dict[str, Any]]) -> dict[str, Any]:
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is not configured. Add it to Streamlit Secrets or the local environment.")
 
+    # Include assistant questions as conversational context so short answers such as
+    # "Islamabad", "single phase", "hybrid" and "zero export" are interpreted correctly.
+    # The system prompt explicitly tells the model to extract customer facts only.
     transcript = []
     for item in messages[-24:]:
         role = item.get("role")
         content = item.get("content", "")
-        if role == "user" and isinstance(content, str):
-            transcript.append({"role": "user", "content": content})
+        if role in ("user", "assistant") and isinstance(content, str) and content.strip():
+            transcript.append({"role": role, "content": content})
 
     system_message = {
         "role": "system",
@@ -451,9 +455,11 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
         return _format_result(pipeline_result, roman_urdu), pipeline_result
 
     except Exception as exc:
-        # Keep the UI responsive without exposing secrets or issuing an unverified quote.
+        # Log the full traceback for diagnosis; never issue a quote on backend failure.
+        logging.exception("SolarSizer-AI chat turn failed")
+        safe_detail = str(exc).strip() or "No additional error details were provided."
         return (
-            "I could not complete this chat turn because of a configuration or processing error. "
-            "No quotation has been issued. Please check the application logs and confirm that "
-            f"the required dependencies and API secret are configured. (Details: {type(exc).__name__})"
+            "SolarSizer-AI could not process this request, so no quotation has been issued. "
+            f"Backend error: {type(exc).__name__}: {safe_detail}. "
+            "Check the terminal / Streamlit Cloud logs and verify GROQ_API_KEY."
         ), None
