@@ -786,7 +786,7 @@ def main() -> None:
         render_inverter_settings_card(st.session_state.latest_result)
         render_checks_audit(st.session_state.latest_result)
     else:
-        st.info("👈 Open the sidebar to select a **Quick Demo Preset** or type a prompt above in English / Roman Urdu to generate a verified solar design.")
+        st.info("👈 Open the sidebar to select a **Quick Demo Preset** or type a prompt below in English / Roman Urdu to generate a verified solar design.")
 
 
 if __name__ == "__main__":
