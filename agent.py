@@ -89,12 +89,18 @@ def _extract_requirements(messages: list[dict[str, Any]]) -> dict[str, Any]:
     # Include assistant questions as conversational context so short answers such as
     # "Islamabad", "single phase", "hybrid" and "zero export" are interpreted correctly.
     # The system prompt explicitly tells the model to extract customer facts only.
-    transcript = []
-    for item in messages[-24:]:
-        role = item.get("role")
-        content = item.get("content", "")
-        if role in ("user", "assistant") and isinstance(content, str) and content.strip():
-            transcript.append({"role": role, "content": content})
+transcript = []
+
+for item in messages[-24:]:
+    role = item.get("role")
+    content = item.get("content", "")
+
+    if role in ("user", "assistant") and isinstance(content, str):
+        if content.strip():
+            transcript.append({
+                "role": role,
+                "content": content.strip()
+            })
 
     system_message = {
         "role": "system",
@@ -123,11 +129,45 @@ def _extract_requirements(messages: list[dict[str, Any]]) -> dict[str, Any]:
         tools=[_TOOL_SCHEMA],
         tool_choice={"type": "function", "function": {"name": TOOL_NAME}},
     )
-    calls = response.choices[0].message.tool_calls or []
-    for call in calls:
-        if call.function.name == TOOL_NAME:
-            return json.loads(call.function.arguments)
-    raise RuntimeError("The intake assistant did not return structured customer information. Please try again.")
+message = response.choices[0].message
+calls = message.tool_calls or []
+
+# Preferred method: model returns the requested function/tool call
+for call in calls:
+    if call.function.name == TOOL_NAME:
+        try:
+            data = json.loads(call.function.arguments)
+
+            if isinstance(data, dict):
+                return data
+
+            raise ValueError("Tool arguments were not a JSON object")
+
+        except (json.JSONDecodeError, ValueError) as exc:
+            raise RuntimeError(
+                f"Groq returned invalid structured tool arguments: {exc}"
+            ) from exc
+
+# Fallback: model returns JSON in its text content
+content = message.content
+
+if isinstance(content, str) and content.strip():
+    try:
+        data = json.loads(content.strip())
+
+        if isinstance(data, dict):
+            return data
+
+    except json.JSONDecodeError:
+        pass
+
+# Better diagnostic message for Streamlit logs
+raise RuntimeError(
+    "Groq did not return the expected structured intake data. "
+    f"finish_reason={response.choices[0].finish_reason}, "
+    f"tool_calls={len(calls)}, "
+    f"content_present={bool(message.content)}"
+)
 
 
 
