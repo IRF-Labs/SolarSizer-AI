@@ -101,6 +101,10 @@ def _extract_requirements(messages: list[dict[str, Any]]) -> dict[str, Any]:
             "Map '1 phase/single phase' to single_phase, '3 phase/three phase' to three_phase. "
             "Map hybrid, on-grid/net-metering, and off-grid wording to the matching system_mode. "
             "A bill described as units per month is bill_kwh_month; yearly units are bill_kwh_year. "
+            "Map explicit backup duration such as '4 hours of backup', 'backup for 4 hours', "
+            "'4 hrs backup', or '4 ghante backup' to h_bk as a number of hours. "
+            "If the latest user message is a short numeric answer to the assistant's backup-hours "
+            "question, map that answer to h_bk. "
             "For appliances, include only explicitly stated quantity, wattage and daily hours. "
             "Use surge_factor=1.0 and is_backup=false only when the customer did not specify those optional "
             "attributes. If the customer says an appliance is included in backup, set is_backup=true. "
@@ -120,6 +124,54 @@ def _extract_requirements(messages: list[dict[str, Any]]) -> dict[str, Any]:
         if call.function.name == TOOL_NAME:
             return json.loads(call.function.arguments)
     raise RuntimeError("The intake assistant did not return structured customer information. Please try again.")
+
+
+
+def _extract_backup_hours(messages: list[dict[str, Any]]) -> float | None:
+    """Recover explicit backup duration, including short conversational answers."""
+    user_messages = [
+        str(item.get("content", "")).strip()
+        for item in messages
+        if item.get("role") == "user" and isinstance(item.get("content", ""), str)
+    ]
+    if not user_messages:
+        return None
+
+    patterns = (
+        r"\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr|ghant(?:a|e|ay)?)\b.{0,45}\bbackup\b",
+        r"\bbackup\b.{0,45}?\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr|ghant(?:a|e|ay)?)\b",
+        r"\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr|ghant(?:a|e|ay)?)\s+(?:ka\s+)?backup\b",
+    )
+    for text in reversed(user_messages):
+        for pattern in patterns:
+            match = re.search(pattern, text, re.I)
+            if match:
+                value = float(match.group(1))
+                if 0 < value <= 24:
+                    return value
+
+    last_user_index = max(
+        (i for i, item in enumerate(messages) if item.get("role") == "user"),
+        default=-1,
+    )
+    if last_user_index >= 0:
+        previous_assistant = next(
+            (str(messages[i].get("content", ""))
+             for i in range(last_user_index - 1, -1, -1)
+             if messages[i].get("role") == "assistant"),
+            "",
+        )
+        if re.search(r"backup.{0,50}(?:how many|hours?|kitne|ghante)|(?:how many|kitne).{0,50}backup", previous_assistant, re.I):
+            answer = user_messages[-1]
+            match = re.fullmatch(
+                r"\s*(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr|ghant(?:a|e|ay)?)?\s*",
+                answer, re.I,
+            )
+            if match:
+                value = float(match.group(1))
+                if 0 < value <= 24:
+                    return value
+    return None
 
 
 def _clean_city(city_value: Any, cities: dict[str, dict[str, Any]]) -> str | None:
@@ -313,7 +365,11 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
         export_wanted = extracted.get("export_wanted")
         backup_needed = extracted.get("backup_needed")
         sanctioned = extracted.get("sanctioned_load_kw")
-        h_bk = extracted.get("h_bk")
+        # Deterministic parsing prevents short follow-up answers (e.g. "4 hours")
+        # from being lost by LLM tool extraction.
+        h_bk = _extract_backup_hours(messages)
+        if h_bk is None:
+            h_bk = extracted.get("h_bk")
         battery_pref = extracted.get("battery_preference")
 
         missing: list[str] = []
