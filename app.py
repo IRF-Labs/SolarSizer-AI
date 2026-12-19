@@ -1495,10 +1495,6 @@ APP_CSS = """
 /* ---- Responsive Desktop vs Phone ---- */
 @media (min-width: 641px) {
   .st-key-rc_chat { display: none !important; }
-}
-/* Side-by-side scrolling panes only when the window is tall enough to read them;
-   shorter laptop windows keep the normal page flow. */
-@media (min-width: 641px) and (min-height: 820px) {
   [data-testid="stColumn"]:has(.st-key-chat_head),
   [data-testid="stColumn"]:has(.st-key-rc_panelcard),
   [data-testid="stColumn"]:has(.ss-empty) {
@@ -2462,393 +2458,71 @@ def _execute_preset_into_state(
     )
     st.session_state.quick_options = []
 
+
+def render_seller_price_inputs(sp: dict[str, Any], is_tubular: bool) -> None:
+    """Render shop custom unit-price inputs (all strictly > 0)."""
+    p1, p2, p3, p4 = st.columns(4, gap="small")
+    with p1:
+        sp["panel_unit"] = st.number_input("Panel (PKR / panel)", min_value=5000, max_value=100000, value=int(sp["panel_unit"]), step=250, key="w_sp_panel")
+    with p2:
+        sp["inverter"] = st.number_input("Inverter (PKR / unit)", min_value=50000, max_value=2000000, value=int(sp["inverter"]), step=5000, key="w_sp_inv")
+    with p3:
+        if is_tubular:
+            sp["battery_unit_tubular"] = st.number_input("Battery (PKR / 12V Tubular)", min_value=15000, max_value=1000000, value=int(sp["battery_unit_tubular"]), step=2500, key="w_sp_bat_tub")
+        else:
+            sp["battery_unit_lfp"] = st.number_input("Battery (PKR / 51.2V LFP)", min_value=15000, max_value=1000000, value=int(sp["battery_unit_lfp"]), step=2500, key="w_sp_bat_lfp")
+    with p4:
+        sp["structure_per_kwp"] = st.number_input("Structure (PKR / kWp)", min_value=3000, max_value=50000, value=int(sp["structure_per_kwp"]), step=500, key="w_sp_struct")
+
+    p5, p6, p7 = st.columns(3, gap="small")
+    with p5:
+        sp["bos_lump"] = st.number_input("BOS, Cables & Protection (PKR)", min_value=10000, max_value=500000, value=int(sp["bos_lump"]), step=2500, key="w_sp_bos")
+    with p6:
+        sp["labour"] = st.number_input("Installation & Commissioning (PKR)", min_value=10000, max_value=300000, value=int(sp["labour"]), step=2500, key="w_sp_labour")
+    with p7:
+        sp["net_meter"] = st.number_input("Net Meter / DISCO Fee (PKR)", min_value=1, max_value=500000, value=int(sp["net_meter"]), step=5000, key="w_sp_netm")
+
+
 def main() -> None:
+    """Entry point for the 4-page SolarSizer AI Streamlit application."""
     st.set_page_config(
-        page_title="SolarSizer-AI",
-        page_icon="☀️",
+        page_title="SolarSizer AI",
         layout="wide",
         initial_sidebar_state="collapsed",
     )
 
-    if "messages" not in st.session_state:
-        st.session_state.messages = [{"role": "assistant", "content": WELCOME_TEXT["ru"], "welcome": True}]
-    if "latest_result" not in st.session_state:
-        st.session_state.latest_result = None
-    if "prev_result" not in st.session_state:
-        st.session_state.prev_result = None
-    if "latest_source" not in st.session_state:
-        st.session_state.latest_source = None
-    if "last_what_if" not in st.session_state:
-        st.session_state.last_what_if = None
-    if "active_preset" not in st.session_state:
-        st.session_state.active_preset = PRESET_NAMES[0]
-    if "ai_busy_notice" not in st.session_state:
-        st.session_state.ai_busy_notice = False
+    from ui.calculator import render_calculator
+    from ui.chat_ui import render_assistant
+    from ui.home import render_home
+    from ui.results import render_results
+    from ui.state import init_state
 
-    panel_options = _get_panel_options()
-    inverter_options = _get_inverter_options()
+    init_state()
 
-    # Detect active battery chemistry so Seller Mode defaults match LFP vs Tall Tubular
-    active_bat_chem = "LFP"
-    if (
-        st.session_state.latest_result
-        and st.session_state.latest_result.get("design")
-        and st.session_state.latest_result["design"].get("battery")
-    ):
-        active_bat_chem = str(st.session_state.latest_result["design"]["battery"].get("chemistry", "LFP")).upper()
+    pages: dict[str, Any] = {}
 
-    # --- Sidebar: Mode Toggle, Demo Presets, Equipment Customizer & Seller Prices ---
-    with st.sidebar:
-        st.title("☀️ SolarSizer-AI")
-        st.caption("Verified Rooftop Solar Design + Bilingual Assistant")
-        if _smart_chat_on():
-            st.success("⚡ Smart chat: on")
-        elif BACKEND_AVAILABLE:
-            st.info("💬 Quick mode: your design is still checked by the engine")
-        else:
-            st.info("🧪 Demo mode: the chat picks a preset by keywords")
+    def _home() -> None:
+        render_home(pages)
 
-        st.divider()
-        app_mode = st.radio(
-            "Workspace Mode",
-            ["👤 Customer Mode", "🏪 Seller / Installer Mode"],
-            index=0,
-        )
-        is_seller_mode = app_mode.startswith("🏪")
+    def _calc() -> None:
+        render_calculator(pages)
 
-        st.divider()
-        st.subheader("Quick Demo Presets")
-        preset = st.selectbox(
-            "Choose a verified scenario:",
-            PRESET_NAMES,
-            index=PRESET_NAMES.index(st.session_state.active_preset)
-            if st.session_state.active_preset in PRESET_NAMES
-            else 0,
-        )
+    def _results() -> None:
+        render_results(pages)
 
-        # Equipment & BOS Customizer
-        bos_tier = "Standard"
-        with st.expander("🔧 Customize Equipment & BOS Tier", expanded=False):
-            st.caption("Swap verified hardware and re-run all 8 engineering & safety stages live.")
-            panel_label = st.selectbox("Solar Panel", list(panel_options.keys()))
-            inv_label = st.selectbox("Inverter", list(inverter_options.keys()))
-            bat_choice = st.selectbox(
-                "Battery Type",
-                [
-                    "Preset Default",
-                    "LFP 51.2V 100Ah (Phoenix RLR-5.1-X1)",
-                    "Tall Tubular 12V 200Ah (Osaka TA-2000 @ 50% DoD)",
-                ],
-            )
-            if not is_seller_mode:
-                bos_tier = st.select_slider(
-                    "BOS Quality Tier (Breakers, SPDs, Cables)",
-                    options=["Economy", "Standard", "Premium"],
-                    value="Standard",
-                )
-                st.caption(BOS_TIER_LABELS[bos_tier])
+    def _assistant() -> None:
+        render_assistant(pages)
 
-            sel_panel = panel_options[panel_label]
-            sel_inverter = inverter_options[inv_label]
-            sel_battery = None
-            if bat_choice.startswith("LFP"):
-                sel_battery = BATTERY_LFP_51V
-            elif bat_choice.startswith("Tall Tubular"):
-                sel_battery = BATTERY_TUBULAR_12V
+    pages["home"] = st.Page(_home, title="Home", url_path="home", default=True)
+    pages["calculator"] = st.Page(_calc, title="Calculator", url_path="calculator")
+    pages["results"] = st.Page(_results, title="Results", url_path="results")
+    pages["assistant"] = st.Page(_assistant, title="AI Assistant", url_path="assistant")
 
-        # Seller / Installer Mode Custom Pricing & Shop Branding
-        seller_config: dict[str, Any] | None = None
-        if is_seller_mode:
-            is_tubular = active_bat_chem in ("LEAD_ACID", "TUBULAR", "AGM", "GEL")
-            bat_default = 57000 if is_tubular else 265000
-            bat_label = "Battery (PKR / 12V Tubular unit)" if is_tubular else "Battery (PKR / 51.2V LFP unit)"
-            with st.expander("🏪 Shop Branding & Custom Prices (PKR)", expanded=True):
-                shop_name = st.text_input("Shop / Company Name", value="", max_chars=60, placeholder="e.g., Quetta Solar Solutions")
-                shop_contact = st.text_input("Phone / City (optional)", value="", max_chars=80, placeholder="e.g., 0300-XXXXXXX | Quetta")
-                st.caption("Customize unit rates (PKR) — CAPEX & PDF quote update instantly:")
-                st.caption("PDF prints English / Roman letters only (Urdu script is left out).")
-                p_panel = st.number_input("Panel (PKR / panel)", min_value=5000, max_value=100000, value=19750, step=250)
-                p_inv = st.number_input("Inverter (PKR / unit)", min_value=50000, max_value=2000000, value=310000, step=5000)
-                p_bat = st.number_input(bat_label, min_value=15000, max_value=1000000, value=bat_default, step=2500, key=f"seller_bat_{active_bat_chem}")
-                p_struct = st.number_input("Structure (PKR / kWp)", min_value=3000, max_value=50000, value=14000, step=500)
-                p_bos = st.number_input("BOS, Cables & Protection (PKR)", min_value=10000, max_value=500000, value=80000, step=2500)
-                p_labour = st.number_input("Installation & Commissioning (PKR)", min_value=10000, max_value=300000, value=55000, step=2500)
-                p_netm = st.number_input("Net Meter / DISCO Fee (PKR)", min_value=1, max_value=500000, value=160000, step=5000)
-                seller_config = {
-                    "enabled": True,
-                    "shop_name": shop_name,
-                    "shop_contact": shop_contact,
-                    "prices": {
-                        "panel_unit": p_panel,
-                        "inverter": p_inv,
-                        "battery_unit": p_bat,
-                        "structure_per_kwp": p_struct,
-                        "bos_lump": p_bos,
-                        "labour": p_labour,
-                        "net_meter": p_netm,
-                    },
-                }
-
-        run_label = "▶ Run Selected Scenario" if not is_seller_mode else "▶ Run Selected Scenario (Seller)"
-        if st.button(run_label, width="stretch", type="primary"):
-            _execute_preset_into_state(
-                preset, panel_label, inv_label, bat_choice, sel_panel, sel_inverter, sel_battery
-            )
-            st.rerun()
-
-        if st.button("🗑️ Clear Chat", width="stretch"):
-            st.session_state.messages = st.session_state.messages[:1]
-            st.session_state.latest_result = None
-            st.session_state.prev_result = None
-            st.session_state.latest_source = None
-            st.session_state.last_what_if = None
-            st.session_state.quick_options = []
-            st.session_state.ai_busy_notice = False
-            st.rerun()
-
-    # --- Header & Design Brief Ribbon ---
-    mode_tag = (
-        "Seller Mode"
-        if is_seller_mode
-        else ("Live AI" if _smart_chat_on() else ("Quick mode" if BACKEND_AVAILABLE else "Demo mode"))
+    nav = st.navigation(
+        [pages["home"], pages["calculator"], pages["results"], pages["assistant"]],
+        position="top",
     )
-    _latest = st.session_state.get("latest_result")
-    _opts = st.session_state.get("quick_options") or []
-
-    st.markdown(APP_CSS, unsafe_allow_html=True)
-    st.markdown(_render_hero_html(mode_tag, _latest), unsafe_allow_html=True)
-    _brief_items = _design_brief_items(_latest, _opts)
-    if _brief_items:
-        st.markdown(_render_brief_html(_brief_items), unsafe_allow_html=True)
-    if st.session_state.get("ai_busy_notice"):
-        st.info(BUSY_AI_MESSAGE)
-
-    # --- Desktop 37 / 63 Engineering Split + Single-Column Phone (Chat First) ---
-    _col_chat, _col_panel = st.columns([0.37, 0.63], gap="large")
-    with _col_chat:
-        with st.container(key="chat_head", horizontal=True, vertical_alignment="center"):
-            st.markdown("<div class='ss-section'>SolarSizer Copilot</div>", unsafe_allow_html=True)
-            _lang_label = st.segmented_control(
-                "Reply language",
-                list(CHAT_LANGUAGES),
-                default="Auto",
-                key="chat_lang",
-                label_visibility="collapsed",
-                help="Auto replies in the language you type. Tap options stay in English.",
-            )
-        _lang = CHAT_LANGUAGES.get(_lang_label or "Auto", "auto")
-        _all_msgs = st.session_state.messages
-        _recent_n = 6
-        if len(_all_msgs) > _recent_n:
-            with st.expander(f"Earlier messages ({len(_all_msgs) - _recent_n})", expanded=False):
-                for msg in _all_msgs[:-_recent_n]:
-                    with st.chat_message(msg["role"], avatar=AVATARS.get(msg["role"])):
-                        st.markdown(msg["content"])
-        _res_idx = max((i for i, m in enumerate(_all_msgs) if m.get("has_result")), default=None)
-        for i, msg in enumerate(_all_msgs):
-            if i < len(_all_msgs) - _recent_n:
-                continue
-            with st.chat_message(msg["role"], avatar=AVATARS.get(msg["role"])):
-                if msg.get("welcome"):
-                    st.markdown(WELCOME_TEXT["en" if _lang == "en" else "ru"])
-                elif i == _res_idx and _latest is not None:
-                    render_result_message(msg, _latest, bos_tier, seller_config, technical=is_seller_mode)
-                else:
-                    st.markdown(msg["content"])
-
-        tapped, tapped_source = None, "tap"
-        if not any(m.get("role") == "user" for m in _all_msgs):
-            _starter = _render_starters(len(_all_msgs))
-            if _starter:
-                if _starter.startswith(PRESET_STARTER_PREFIX):
-                    _p_name = _starter.removeprefix(PRESET_STARTER_PREFIX)
-                    _execute_preset_into_state(
-                        _p_name,
-                        panel_label,
-                        inv_label,
-                        bat_choice,
-                        sel_panel,
-                        sel_inverter,
-                        sel_battery,
-                        user_bubble=PRESET_STARTER_BUBBLES.get(_p_name, f"Demo: {_p_name}"),
-                    )
-                    st.rerun()
-                tapped, tapped_source = _starter, "typed"
-        if _opts and _all_msgs and _all_msgs[-1].get("role") == "assistant":
-            tapped, tapped_source = _render_quick_reply_card(_opts, len(_all_msgs))
-
-    user_prompt = st.chat_input(CHAT_PLACEHOLDER[_lang])
-    _source = None
-    _pending = st.session_state.pop("_pending_chat", None)
-    _pending_wi = st.session_state.pop("_pending_what_if", None)
-    if not user_prompt and _pending:
-        user_prompt, _source = _pending, "typed"
-    elif not user_prompt and tapped:
-        user_prompt, _source = tapped, tapped_source
-        _pending_wi = None
-    else:
-        _pending_wi = None
-
-    if user_prompt:
-        _msg = {"role": "user", "content": user_prompt}
-        if _source == "tap":
-            _msg["source"] = "tap"
-        st.session_state.messages.append(_msg)
-        with st.chat_message("user", avatar=AVATARS["user"]):
-            st.markdown(user_prompt)
-
-        st.session_state.quick_options = []
-        st.session_state.ai_busy_notice = False
-        _made_result = False
-        _had_smart_key = _smart_chat_on()
-
-        if BACKEND_AVAILABLE and chat_turn_with_options is not None:
-            _det = _FallbackDetector()
-            _agent_log = _logging.getLogger("solarsizer.agent")
-            _agent_log.addHandler(_det)
-            try:
-                with st.status("Designing your system…", expanded=False) as _st_prog:
-                    st.write("Reading your message")
-                    st.write("Sizing panels, inverter and battery")
-                    st.write("Checking the safety rules")
-                    st.write("Pricing")
-                    reply_text, pipeline_result, st.session_state.quick_options = chat_turn_with_options(
-                        user_prompt, st.session_state.messages, language=_lang
-                    )
-                    if pipeline_result is not None and pipeline_result.get("checks"):
-                        _b_txt, _ = _checks_summary_text(pipeline_result["checks"])
-                        _clean = _b_txt.lstrip("✓✕ ").strip()
-                        if _clean.startswith("All "):
-                            _clean = "all " + _clean[4:]
-                        _st_prog.update(
-                            label=f"Done: {_clean}",
-                            state="complete" if pipeline_result.get("status") == "ok" else "error",
-                        )
-                    elif st.session_state.quick_options:
-                        _q_title = str(st.session_state.quick_options[0].get("title") or "details").lower()
-                        _st_prog.update(label=f"Next question: {_q_title}", state="complete")
-                    else:
-                        _st_prog.update(label="Done", state="complete")
-            except Exception:
-                st.session_state.ai_busy_notice = True
-                pipeline_result = None
-                reply_text = BUSY_AI_MESSAGE
-            finally:
-                _agent_log.removeHandler(_det)
-
-            if _had_smart_key and _det.fell_back:
-                st.session_state.ai_busy_notice = True
-
-            if pipeline_result is not None:
-                if _pending_wi:
-                    st.session_state.last_what_if = _pending_wi
-                else:
-                    st.session_state.last_what_if = None
-                    if st.session_state.get("latest_source") == "chat" and st.session_state.get("latest_result") is not None:
-                        st.session_state.prev_result = st.session_state.latest_result
-                    else:
-                        st.session_state.prev_result = None
-                st.session_state.latest_result = pipeline_result
-                st.session_state.latest_source = "chat"
-                st.session_state.run_signature = ("chat", panel_label, inv_label, bat_choice)
-                st.session_state._scroll_dossier_seq = int(st.session_state.get("_scroll_dossier_seq", 0)) + 1
-                _made_result = True
-        elif BACKEND_AVAILABLE and chat_backend_turn is not None:
-            try:
-                with st.status("Designing your system…", expanded=False) as _st_prog:
-                    st.write("Reading your message")
-                    st.write("Sizing panels, inverter and battery")
-                    st.write("Checking the safety rules")
-                    st.write("Pricing")
-                    reply_text, pipeline_result = chat_backend_turn(
-                        user_prompt, st.session_state.messages
-                    )
-                    _st_prog.update(label="Done", state="complete")
-            except Exception:
-                st.session_state.ai_busy_notice = True
-                pipeline_result = None
-                reply_text = BUSY_AI_MESSAGE
-            if pipeline_result is not None:
-                st.session_state.latest_result = pipeline_result
-                st.session_state.run_signature = ("chat", panel_label, inv_label, bat_choice)
-                _made_result = True
-        else:
-            lower = user_prompt.lower()
-            if "quetta" in lower and ("shop" in lower or "dukan" in lower or "on-grid" in lower):
-                chosen = "Quetta Shop — 5 kW 3-Phase On-Grid"
-            elif "quetta" in lower:
-                chosen = "Quetta Winter Overvoltage Auto-Fix (Demo Moment)"
-            elif "islamabad" in lower or "5 kw" in lower or "single" in lower:
-                chosen = "Islamabad 1-Phase Export Blocker (NEPRA Cap)"
-            else:
-                chosen = "Lahore Home — 10 kW 3-Phase Hybrid with LFP"
-            st.session_state.active_preset = chosen
-            st.session_state.run_signature = (chosen, panel_label, inv_label, bat_choice)
-            res = run_preset(
-                chosen,
-                module_override=sel_panel,
-                inverter_override=sel_inverter,
-                battery_override=sel_battery,
-            )
-            st.session_state.latest_result = res
-            _made_result = True
-            reply_text = (
-                f"Engine run complete (`status: {res['status']}`). "
-                "Chat ke neeche report mein safety checks, PDF quote aur inverter settings dekhein."
-            )
-
-        _reply = {"role": "assistant", "content": reply_text}
-        if st.session_state.get("latest_result") is not None and _made_result:
-            _reply["has_result"] = True
-        st.session_state.messages.append(_reply)
-        st.rerun()
-
-    with _col_panel:
-        render_design_panel(
-            st.session_state.get("latest_result"),
-            bos_tier,
-            seller_config,
-            is_seller_mode,
-            (preset, panel_label, inv_label, bat_choice),
-        )
-        _seq = int(st.session_state.get("_scroll_dossier_seq", 0))
-        _msg_n = len(st.session_state.get("messages") or [])
-        _scroll_tok = (_seq, _msg_n)
-        if _msg_n > 1 and _scroll_tok != st.session_state.get("_scrolled_tok"):
-            st.session_state._scrolled_tok = _scroll_tok
-            _reset_panel = "true" if _seq != st.session_state.get("_scrolled_dossier_seq") else "false"
-            st.session_state._scrolled_dossier_seq = _seq
-            import streamlit.components.v1 as _components
-            _components.html(
-                f"""<script>
-                (function() {{
-                  var doc = window.parent && window.parent.document;
-                  if (!doc || window.parent.innerWidth < 641 || window.parent.innerHeight < 820) return;
-                  var syncPanes = function() {{
-                    var el = doc.querySelector('.ss-hero');
-                    while (el) {{
-                      if (el.scrollTop) el.scrollTop = 0;
-                      el = el.parentElement;
-                    }}
-                    doc.querySelectorAll('[data-testid="stMain"], [data-testid="stAppViewContainer"], .stMain').forEach(function(n) {{
-                      if (n.scrollTop) n.scrollTop = 0;
-                    }});
-                    var chatCol = doc.querySelector('[data-testid="stColumn"]:has(.st-key-chat_head)');
-                    if (chatCol) chatCol.scrollTop = chatCol.scrollHeight;
-                    if ({_reset_panel}) {{
-                      var panel = doc.querySelector('[data-testid="stColumn"]:has(.st-key-rc_panelcard)');
-                      if (panel) panel.scrollTop = 0;
-                    }}
-                    window.parent.scrollTo(0, 0);
-                  }};
-                  syncPanes();
-                  setTimeout(syncPanes, 120);
-                  setTimeout(syncPanes, 350);
-                  setTimeout(syncPanes, 700);
-                }})();
-                </script><!-- tok:{_seq}:{_msg_n} -->""",
-                height=0,
-            )
+    nav.run()
 
 
 if __name__ == "__main__":
