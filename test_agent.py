@@ -82,11 +82,32 @@ class TestAgentIntake(unittest.TestCase):
         self.assertLessEqual(unit.get("unit_high", unit.get("high", 0)) / max(unit.get("qty", 1), 1), 62000 * 1.01)
 
     def test_works_without_llm_key(self):
-        msgs = [{"role": "user", "content": "Quetta, 1 phase, off-grid, 600 units, 4 hours, LFP"}]
+        msgs = [{"role": "user", "content": "Quetta, 1 phase, off-grid, 600 units, LFP"}]
         with mock.patch.object(agent, "_get_api_key", return_value=None):
             reply, res = agent.handle_chat_turn(msgs[0]["content"], msgs)
+            self.assertIsNone(res)
+            self.assertIn(agent._PROMPTS_EN["h_bk"], reply)  # asks the backup hours, never guesses
+            msgs += [{"role": "assistant", "content": reply}, {"role": "user", "content": "4 hours"}]
+            reply, res = agent.handle_chat_turn("4 hours", msgs)
         self.assertIsNotNone(res, reply)
         self.assertEqual(res["status"], "ok")
+
+    def test_single_storey_is_not_single_phase(self):
+        reply, res = chat(["Lahore, single storey house, hybrid, 600 units, zero export, 4 hours, LFP"])[0]
+        self.assertIsNone(res)
+        self.assertIn(agent._PROMPTS_EN["connection_phase"], reply)
+        msgs = [{"role": "user", "content": "single storey house"}]
+        self.assertIsNone(agent._rule_extract(msgs, {"Lahore": {}})["connection_phase"])
+        msgs = [{"role": "assistant", "content": agent._PROMPTS_EN["connection_phase"]},
+                {"role": "user", "content": "single"}]
+        self.assertEqual(agent._rule_extract(msgs, {"Lahore": {}})["connection_phase"], "single_phase")
+
+    def test_bare_hours_in_usage_phrase_is_not_backup(self):
+        reply, res = chat(["Lahore, 3 phase, hybrid, 600 units, zero export, LFP, AC chalta hai 8 hours"])[0]
+        self.assertIsNone(res)
+        self.assertTrue(agent._PROMPTS_EN["h_bk"] in reply or agent._PROMPTS_RU["h_bk"] in reply, reply)
+        msgs = [{"role": "assistant", "content": agent._PROMPTS_EN["h_bk"]}, {"role": "user", "content": "4 hours"}]
+        self.assertEqual(agent._rule_extract(msgs, {"Lahore": {}})["h_bk"], 4.0)
 
 
 if __name__ == "__main__":

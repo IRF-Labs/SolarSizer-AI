@@ -7,9 +7,9 @@ Solar system sizing assistant: a deterministic sizing engine plus a Groq-hosted 
 | File | Purpose |
 |---|---|
 | `solarsizer_engine.py` | Core deterministic sizing engine |
-| `test_solarsizer.py` | Engine unit tests (`pytest`) |
-| `test_agent.py` | Offline chat-intake tests (no API key needed) |
-| `test_app.py` | Headless app preset check |
+| `test_solarsizer.py` | Engine unit tests (`python -m unittest test_solarsizer`) |
+| `test_agent.py` | Offline chat-intake tests, no API key needed (`python -m unittest test_agent`) |
+| `test_app.py` | Headless app check: 5 presets, one-page PDFs, chat flow (`python test_app.py`) |
 | `quote_pdf.py` | One-page A4 PDF quotation |
 | `equipment_catalog.py` | Verified Pakistan panels and inverters |
 | `agent.py` | Groq-hosted tool-calling intake agent (English / Roman Urdu) |
@@ -25,7 +25,8 @@ Solar system sizing assistant: a deterministic sizing engine plus a Groq-hosted 
 ```
 pip install -r requirements.txt
 streamlit run app.py
-pytest
+python -m unittest test_solarsizer test_agent
+python test_app.py
 ```
 
 ## API key (important)

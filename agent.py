@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from typing import Any
 
 from groq import Groq
 from solarsizer_engine import run_design_pipeline
+
+_LOG = logging.getLogger("solarsizer.agent")  # never log the API key or user text
 
 
 DEFAULT_MODEL_NAME = "openai/gpt-oss-20b"
@@ -259,6 +262,9 @@ _RU_CHECK_HINTS = {
     "C2.2": "Grid ko export ke liye system aap ke sanctioned load se bara hai. Sanctioned load barhwayein ya zero-export chunein.",
     "C3.1": "Sardi mein string voltage inverter ki had se zyada ho sakta hai. Har string mein panels kam karne honge.",
     "C3.4": "Panel ka current inverter ke MPPT input ki had se zyada hai. Kam current wala panel ya bara inverter chunein.",
+    "C3.6": "Is load ke liye zaroori solar array inverter ki PV input had se bara hai. Mahana units ya backup ke ghante kam karein, ya three-phase connection chunein.",
+    "C3.8": "Panels ki strings inverter ke MPPT inputs par theek tarah fit nahi hoteen. Load ya backup ghante kam karein, ya three-phase chunein.",
+    "C4.3": "Is load ke liye zaroori solar array inverter ki PV input had se bara hai. Mahana units ya backup ke ghante kam karein, ya three-phase connection chunein.",
     "C4.1": "Inverter aap ka continuous load nahi utha sakta. Bara inverter chahiye.",
     "C4.2": "Motor/AC start hone ka surge inverter ki had se zyada hai.",
     "C4.4": "Inverter ki export rating aap ke sanctioned load se zyada hai.",
@@ -267,6 +273,11 @@ _RU_CHECK_HINTS = {
     "C5.1": "Battery bank ka discharge current had se zyada hai. Zyada battery units chahiye.",
     "C5.2": "Battery BMS ka current limit cross ho raha hai. Zyada battery units chahiye.",
     "C7.5": "Pehle saal ki bachat musbat (positive) nahi aa rahi.",
+}
+
+_EN_CHAT_HINTS = {
+    cid: "What you can change here: a lower monthly usage, fewer backup hours, or a three-phase connection (the array this load needs is larger than the biggest listed inverter accepts)."
+    for cid in ("C3.6", "C3.8", "C4.3")
 }
 
 _RU_MISSING_LABELS = {
@@ -289,7 +300,26 @@ def _check_line(check: dict[str, Any], label: str, roman_urdu: bool) -> list[str
         out.append(f"{label} [{check.get('id')}] {check.get('name')}: {check.get('message')}")
         if check.get("fix"):
             out.append(f"Recommended action: {check['fix']}")
+        if str(check.get("id")) in _EN_CHAT_HINTS:
+            out.append(_EN_CHAT_HINTS[str(check.get("id"))])
     return out
+
+
+def _chem_label(chem: Any) -> str:
+    return "LFP (lithium)" if str(chem).upper() == "LFP" else "tubular lead-acid"
+
+
+def _basis_line(result: dict[str, Any], roman_urdu: bool) -> str | None:
+    """'Designed for ...' line so the customer can see what was assumed (city, mode, phase, units, backup hours)."""
+    try:
+        from quote_pdf import design_basis_text
+        text = design_basis_text(result)
+    except Exception:
+        return None
+    if not text:
+        return None
+    text = text.removeprefix("Designed for: ")
+    return f"- {'Design ki bunyad' if roman_urdu else 'Designed for'}: {text}."
 
 
 def _fmt_years(v: Any) -> str:
@@ -359,29 +389,31 @@ def _format_result(result: dict[str, Any], roman_urdu: bool = False) -> str:
     if ru:
         lines = [
             "Aap ka solar design tamam hard engineering checks pass kar gaya hai. Neeche tamam figures sizing engine se li gayi hain:",
+            *filter(None, [_basis_line(result, True)]),
             f"- Solar array: {strings['P_pv_real_final']} kWp ({strings['N_mod_final']} panels).",
             f"- Inverter: {inv['selected_model']} — {inv['p_rated_kw']} kW.",
             f"- Strings: {strings['N_strings']} string, har string mein {strings['N_s']} panels.",
-            f"- Saalana andaazan paidawar: {pv['E_yr_1']} kWh.",
+            f"- Saalana andaazan paidawar: {pv['E_yr_1']:,.0f} kWh.",
             f"- Andaazan lagat (budgetary): PKR {fin['C_cap_low']:,.0f} se PKR {fin['C_cap_high']:,.0f}.",
             f"- Pehle saal ki andaazan bachat: PKR {fin['S_1']:,.0f}.",
         ]
         if battery:
-            lines.append(f"- Battery: {battery['E_batt_real']} kWh, {battery['N_units']} unit, {battery['chemistry']}.")
+            lines.append(f"- Battery: {battery['E_batt_real']} kWh, {battery['N_units']} unit, {_chem_label(battery['chemistry'])}.")
         else:
             lines.append("- Battery: is on-grid design mein battery shamil nahi.")
     else:
         lines = [
             "Your solar design has passed all hard engineering checks. The following figures are taken directly from the sizing engine:",
+            *filter(None, [_basis_line(result, False)]),
             f"- Solar array: {strings['P_pv_real_final']} kWp ({strings['N_mod_final']} panels).",
             f"- Inverter: {inv['selected_model']} — {inv['p_rated_kw']} kW.",
             f"- String configuration: {strings['N_strings']} string(s), {strings['N_s']} panels per string.",
-            f"- Expected annual generation: {pv['E_yr_1']} kWh.",
+            f"- Expected annual generation: {pv['E_yr_1']:,.0f} kWh.",
             f"- Estimated budgetary cost: PKR {fin['C_cap_low']:,.0f} to PKR {fin['C_cap_high']:,.0f}.",
             f"- Estimated first-year savings: PKR {fin['S_1']:,.0f}.",
         ]
         if battery:
-            lines.append(f"- Battery: {battery['E_batt_real']} kWh, {battery['N_units']} unit(s), {battery['chemistry']}.")
+            lines.append(f"- Battery: {battery['E_batt_real']} kWh, {battery['N_units']} unit(s), {_chem_label(battery['chemistry'])}.")
         else:
             lines.append("- Battery: Not included in this on-grid design.")
 
@@ -471,6 +503,22 @@ def _previous_assistant(messages: list[dict[str, Any]]) -> str:
     return ""
 
 
+def _texts_answering(messages: list[dict[str, Any]], field: str) -> list[str]:
+    """User messages that directly follow an assistant message that asked `field`."""
+    out: list[str] = []
+    last_assistant = ""
+    for m in messages:
+        content = m.get("content", "")
+        if not isinstance(content, str):
+            continue
+        if m.get("role") == "assistant":
+            last_assistant = content
+        elif m.get("role") == "user":
+            if field in _asked_fields(last_assistant):
+                out.append(content)
+    return out
+
+
 def _asked_fields(text: str) -> list[str]:
     """Which intake fields the given assistant message asked about (by our own prompt wording)."""
     asked = []
@@ -511,7 +559,7 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
     out["city"] = _last_match(city_pats, joined)
 
     out["connection_phase"] = _last_match({
-        "single_phase": r"\b(?:1|one|single|ek|aik)\s*-?\s*(?:phase|ph)\b|\bsingle\b(?!\s*(?:ac|unit|battery))",
+        "single_phase": r"\b(?:1|one|single|ek|aik)\s*-?\s*(?:phase|ph)\b",
         "three_phase": r"\b(?:3|three|teen)\s*-?\s*(?:phase|ph)\b",
     }, joined)
 
@@ -558,9 +606,10 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
             sanc = float(m.group(1) or m.group(2))
     out["sanctioned_load_kw"] = sanc
 
-    # Bare duration ("4 hours", "4 ghante") counts as backup hours unless it reads as daily usage.
+    # Bare duration ("4 hours", "4 ghante") counts as backup hours ONLY when it answers the backup-hours
+    # question (otherwise "AC chalta hai 8 hours" would silently size a battery) and does not read as daily usage.
     hb = None
-    for text in texts:
+    for text in _texts_answering(messages, "h_bk"):
         for m in re.finditer(r"\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr|ghant\w*)\b(?!\s*(?:daily|a\s+day|per\s+day|/\s*day|roz|rozana|din))",
                              text, re.I):
             v = float(m.group(1))
@@ -632,8 +681,9 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
         rules = _rule_extract(messages, app_module.CITIES)
         try:
             llm = _extract_requirements(messages)
-        except Exception:
+        except Exception as llm_exc:
             # Missing key / network / malformed tool output: carry on with the deterministic parser.
+            _LOG.warning("LLM extraction failed (%s); using the rule parser", type(llm_exc).__name__)
             llm = {}
         extracted = _merge_extractions(llm, rules)
 
@@ -754,10 +804,16 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
             profile=profile,
             auto_fix=True,
         )
+        if isinstance(pipeline_result, dict):
+            pipeline_result["design_basis"] = {
+                "city": city_name, "mode": mode,
+                "h_bk": float(h_bk) if (h_bk is not None and mode != "on_grid") else None,
+            }
         return notice + _format_result(pipeline_result, roman_urdu), pipeline_result
 
     except Exception as exc:
         # Keep the UI responsive without exposing secrets or issuing an unverified quote.
+        _LOG.error("chat turn failed: %s: %s", type(exc).__name__, re.sub(r"gsk_[A-Za-z0-9_]+", "gsk_***", str(exc))[:300])
         return (
             "I could not complete this chat turn because of a configuration or processing error. "
             "No quotation has been issued. Please check the application logs and confirm that "

@@ -18,6 +18,7 @@ import re
 from typing import Any
 
 from reportlab.lib import colors
+from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
@@ -82,6 +83,37 @@ def _safe_text(text: Any) -> str:
     # Helvetica has no Urdu/Arabic glyphs (they print as boxes): keep Latin-1 text only.
     s = s.encode("latin-1", "ignore").decode("latin-1").strip()
     return s
+
+
+def design_basis_text(result: dict[str, Any]) -> str:
+    """One line stating what the design was sized for (so a wrong assumption is visible).
+    City / system type come from result["design_basis"] when the caller set it; the rest is read from the design."""
+    d = (result or {}).get("design") or {}
+    basis = (result or {}).get("design_basis") or {}
+    load, inv, bat = d.get("load") or {}, d.get("inverter") or {}, d.get("battery")
+    parts: list[str] = []
+    if basis.get("city"):
+        parts.append(str(basis["city"]))
+    mode = basis.get("mode") or inv.get("topology")
+    if mode:
+        parts.append(str(mode).replace("_", "-"))
+    phase = inv.get("phase")
+    if phase:
+        parts.append("1-phase" if phase == "single_phase" else "3-phase")
+    e_day = load.get("E_day")
+    if e_day:
+        parts.append(f"about {e_day * 30:,.0f} units/month ({e_day:.1f} kWh/day)")
+    e_bk = load.get("E_bk") or 0
+    if bat and basis.get("h_bk"):
+        parts.append(f"backup {float(basis['h_bk']):g} h")
+    elif bat and e_bk > 0:
+        parts.append(f"backup energy {e_bk:.1f} kWh")
+    if bat:
+        chem = str(bat.get("chemistry", "")).upper()
+        parts.append("LFP battery" if chem == "LFP" else "tubular lead-acid battery")
+    elif mode:
+        parts.append("no battery")
+    return "Designed for: " + ", ".join(parts) if parts else ""
 
 
 def make_quote_filename(shop_name: str = "", ext: str = "pdf") -> str:
@@ -304,6 +336,7 @@ def build_quote_pdf(
         "KpiLbl", parent=styles["Normal"], fontName="Helvetica-Bold",
         fontSize=7.2, leading=9, textColor=TEXT_MUTED,
     )
+    s_body_r = ParagraphStyle("BodyR", parent=s_body, alignment=TA_RIGHT)
     s_kpi_val = ParagraphStyle(
         "KpiVal", parent=styles["Normal"], fontName="Helvetica-Bold",
         fontSize=10.8, leading=13.5, textColor=NAVY,
@@ -317,9 +350,10 @@ def build_quote_pdf(
     usable_w = A4[0] - 28 * mm  # ~182 mm
 
     # 1. Header Banner
+    shop_clean = _safe_text(shop_name)  # Urdu-only names strip to "": fall back to the default title
     main_title = (
-        f"{_safe_text(shop_name)} - Verified Rooftop Solar Quote"
-        if shop_name else "SolarSizer-AI - Verified Rooftop Solar Quote"
+        f"{shop_clean} - Verified Rooftop Solar Quote"
+        if shop_clean else "SolarSizer-AI - Verified Rooftop Solar Quote"
     )
     sub_parts = [f"Price Basis: {_safe_text(fin.get('price_as_of', '2026-12-17'))}"]
     if is_seller:
@@ -330,22 +364,24 @@ def build_quote_pdf(
         sub_parts.append(f"BOS Tier: {_safe_text(bos_tier)}")
     sub_parts.append("All Hard Safety Checks Passed")
 
-    hdr_table = Table(
-        [
-            [Paragraph(main_title, s_title)],
-            [Paragraph(" | ".join(sub_parts), s_subtitle)],
-        ],
-        colWidths=[usable_w],
-    )
+    hdr_rows = [
+        [Paragraph(main_title, s_title)],
+        [Paragraph(" | ".join(sub_parts), s_subtitle)],
+    ]
+    basis_line = design_basis_text(result)
+    if basis_line:
+        hdr_rows.append([Paragraph(_safe_text(basis_line), s_subtitle)])
+    hdr_table = Table(hdr_rows, colWidths=[usable_w])
     hdr_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), NAVY),
-        ("LINEBELOW", (0, 1), (-1, 1), 2.5, AMBER),
+        ("LINEBELOW", (0, -1), (-1, -1), 2.5, AMBER),
         ("LEFTPADDING", (0, 0), (-1, -1), 10),
         ("RIGHTPADDING", (0, 0), (-1, -1), 10),
         ("TOPPADDING", (0, 0), (0, 0), 8),
         ("BOTTOMPADDING", (0, 0), (0, 0), 2),
-        ("TOPPADDING", (0, 1), (0, 1), 0),
-        ("BOTTOMPADDING", (0, 1), (0, 1), 7),
+        ("TOPPADDING", (0, 1), (0, -1), 0),
+        ("BOTTOMPADDING", (0, 1), (0, -2), 2),
+        ("BOTTOMPADDING", (0, -1), (0, -1), 7),
     ]))
     story.append(hdr_table)
     story.append(Spacer(1, 5))
@@ -437,7 +473,7 @@ def build_quote_pdf(
             Paragraph("<b>Total Quoted Price</b>", s_body),
             "",
             "",
-            Paragraph(f"<b>PKR {capex_info['total_custom']:,.0f}</b>", s_body),
+            Paragraph(f"<b>PKR {capex_info['total_custom']:,.0f}</b>", s_body_r),
         ])
         cap_widths = [usable_w * 0.46, usable_w * 0.16, usable_w * 0.18, usable_w * 0.20]
     else:
@@ -452,8 +488,8 @@ def build_quote_pdf(
         cap_data.append([
             Paragraph("<b>Total Budgetary CAPEX</b>", s_body),
             "",
-            Paragraph(f"<b>{capex_info['total_low']:,.0f}</b>", s_body),
-            Paragraph(f"<b>{capex_info['total_high']:,.0f}</b>", s_body),
+            Paragraph(f"<b>{capex_info['total_low']:,.0f}</b>", s_body_r),
+            Paragraph(f"<b>{capex_info['total_high']:,.0f}</b>", s_body_r),
         ])
         cap_widths = [usable_w * 0.48, usable_w * 0.16, usable_w * 0.18, usable_w * 0.18]
 
@@ -534,7 +570,7 @@ def build_quote_pdf(
     card = settings.get("settings_card") or {}
     if card.get("brand_map"):
         prog_map = card.get("program_map") or settings.get("voltronic_program_map", {})
-        set_data = [["Program / Parameter", "Recommended Setting"]]
+        set_data = [["Program / Parameter", "Setting"]]
         for k, v in prog_map.items():
             set_data.append([_safe_text(k), _safe_text(v)])
     else:
