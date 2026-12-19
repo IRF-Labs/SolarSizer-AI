@@ -20,8 +20,10 @@ Features:
 
 from __future__ import annotations
 
+import html as _html
 import re
 from typing import Any
+from urllib.parse import quote as _urlquote
 import streamlit as st
 
 from solarsizer_engine import run_design_pipeline
@@ -643,11 +645,11 @@ def render_one_page_quote(
     c4.metric("Payback", capex_info["payback_short"], (f"Yr-1: PKR {capex_info['S_1']:,.0f}" if capex_info.get("S_1") is not None else "Yr-1: N/A"), **_m)
 
     if is_seller:
-        capex_line = f"**Custom Shop Quote Total:** `PKR {capex_info['total_custom']:,.0f}`"
+        capex_line = f"**Custom Shop Quote Total:** PKR {capex_info['total_custom']:,.0f}"
     else:
         capex_line = (
             f"**Estimated Budgetary CAPEX (as of {fin['price_as_of']} | BOS Tier: {bos_tier}):** "
-            f"`PKR {capex_info['total_low']:,.0f} – PKR {capex_info['total_high']:,.0f}`"
+            f"PKR {capex_info['total_low']:,.0f} – PKR {capex_info['total_high']:,.0f}"
         )
 
     st.markdown(
@@ -822,9 +824,44 @@ APP_CSS = """
 .st-key-chat_head { flex-wrap: wrap; justify-content: space-between; row-gap: 12px; margin-bottom: 4px; }
 [data-testid="stMetricDelta"] div, [data-testid="stMetricDelta"] { white-space: normal !important;
   overflow: visible !important; text-overflow: clip !important; }
-[data-testid="stChatMessage"] { background: rgba(148,163,184,.10); border: 1px solid rgba(148,163,184,.22);
-  border-radius: 14px; padding: 10px 14px; }
-.st-key-starters button { min-height: 46px; border-radius: 12px; font-weight: 600; }
+[data-testid="stChatMessage"] { background: #FFFFFF; border: 1px solid rgba(148,163,184,.25);
+  border-radius: 16px; border-top-left-radius: 6px; padding: 10px 14px; box-shadow: 0 1px 2px rgba(15,23,42,.06);
+  max-width: 92%; }
+[data-testid="stChatMessage"][aria-label="Chat message from user"],
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {
+  flex-direction: row-reverse; margin-left: auto; background: #FEF3C7; border-color: #FCD34D;
+  border-top-left-radius: 16px; border-top-right-radius: 6px; max-width: 85%; }
+[data-testid="stChatMessage"][aria-label="Chat message from user"] [data-testid="stChatMessageContent"],
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) [data-testid="stChatMessageContent"] {
+  text-align: right; }
+@media (prefers-color-scheme: dark) {
+  [data-testid="stChatMessage"] { background: #152238; }
+  [data-testid="stChatMessage"][aria-label="Chat message from user"],
+  [data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) { background: #3B2F12; border-color: #92400E; }
+}
+.rc { border-radius: 16px; overflow: hidden; border: 1px solid rgba(148,163,184,.30); margin: 4px 0 10px; }
+.rc-hd { background: linear-gradient(135deg, #1B365D, #2E5E99); color: #fff; padding: 12px 14px; }
+.rc-stop .rc-hd { background: linear-gradient(135deg, #7F1D1D, #B91C1C); }
+.rc-k { font-size: .74rem; letter-spacing: .5px; opacity: .85; }
+.rc-v { font-size: 1.35rem; font-weight: 800; line-height: 1.25; margin-top: 2px; }
+.rc-s { font-size: .86rem; opacity: .9; margin-top: 3px; }
+.rc-bd { padding: 6px 14px; }
+.rc-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0;
+  border-bottom: 1px solid rgba(148,163,184,.22); font-size: .92rem; }
+.rc-row:last-child { border-bottom: 0; }
+.rc-row b { text-align: right; }
+.rc-row span { white-space: nowrap; }
+@media (max-width: 640px) {
+  .rc-row { flex-direction: column; gap: 1px; padding: 6px 0; }
+  .rc-row span { font-size: .8rem; opacity: .75; }
+  .rc-row b { text-align: left; }
+  .rc-v { font-size: 1.6rem; }
+}
+.rc-msg { font-size: .92rem; padding: 6px 0; }
+.rc-why { padding: 8px 14px 12px; font-size: .86rem; opacity: .9; border-top: 1px solid rgba(148,163,184,.22); }
+[class*="st-key-rc_actions"] { gap: 10px; flex-wrap: wrap; }
+[class*="st-key-rc_actions"] button, [class*="st-key-rc_actions"] a { min-height: 44px; border-radius: 12px; }
+.st-key-starters button { min-height: 46px; border-radius: 999px; font-weight: 600; border: 1.5px solid #F59E0B; }
 .st-key-starters { gap: 0.55rem; }
 .ss-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
 .ss-step { display: flex; gap: 10px; align-items: flex-start; border: 1px solid rgba(148,163,184,.30);
@@ -847,6 +884,116 @@ APP_CSS = """
 """
 
 
+APP_URL = "https://solarsizer-ai.streamlit.app"
+
+
+def result_card_data(result: dict[str, Any], bos_tier: str = "Standard",
+                     seller_config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Figures for the in-chat result card, from the same functions as the quote and the PDF (never recomputed)."""
+    checks = result.get("checks") or []
+    out: dict[str, Any] = {
+        "status": result.get("status"),
+        "n_checks": len(checks),
+        "n_pass": sum(1 for c in checks if c.get("passed")),
+        "n_adv": sum(1 for c in checks if c.get("severity") == "soft" and not c.get("passed")),
+        "basis": design_basis_text(result).removeprefix("Designed for: "),
+    }
+    if result.get("status") != "ok":
+        blocker = result.get("primary_blocker")
+        rec = next((c for c in checks if c.get("id") == blocker), None)
+        if rec is None:
+            rec = next((c for c in checks if c.get("severity") == "hard" and not c.get("passed")), None) or {}
+        out.update(block_name=rec.get("name") or "A required check did not pass",
+                   block_msg=rec.get("message") or "", block_fix=rec.get("fix") or "")
+        return out
+    d = result["design"]
+    try:
+        capex = compute_adjusted_capex(d["financials"], bos_tier=bos_tier, seller_config=seller_config, design=d)
+    except ValueError as exc:
+        out.update(status="price_error", block_name="Check the shop prices", block_msg=str(exc), block_fix="")
+        return out
+    strings, inv, bat = d["strings"], d["inverter"], d.get("battery")
+    panel_w = int(round(d["pv"].get("panel_p_mp", 580.0)))
+    out.update(
+        saving=capex.get("S_1"), payback=capex["payback_short"], is_seller=capex["is_seller"],
+        cost=(f"PKR {capex['total_custom']:,.0f}" if capex["is_seller"]
+              else f"PKR {capex['total_low']:,.0f} – {capex['total_high']:,.0f}"),
+        panels=f"{strings['N_mod_final']} × {panel_w} W = {strings['P_pv_real_final']:.2f} kWp",
+        inverter=(f"{inv['p_rated_kw']:g} kW " + ("3-phase " if inv.get("phase") == "three_phase" else "1-phase ")
+                  + str(inv.get("topology") or "hybrid").replace("_", "-")),
+        battery=(f"{bat['N_units']} × {'Lithium (LFP)' if str(bat.get('chemistry')).upper() == 'LFP' else 'Tubular'}"
+                 f" = {bat['E_batt_real']:.2f} kWh" if bat else "None (on-grid)"),
+    )
+    return out
+
+
+def result_card_html(c: dict[str, Any]) -> str:
+    """The result as one card: saving first, then the system, the honest check count and what it was sized for."""
+    e = _html.escape
+    checks = f"{c['n_pass']} of {c['n_checks']} passed"
+    if c.get("n_adv"):
+        checks += f" · {c['n_adv']} advisor{'y' if c['n_adv'] == 1 else 'ies'}"
+    if c["status"] != "ok":
+        fix = f"<div class='rc-why'><b>What to change:</b> {e(c['block_fix'])}</div>" if c.get("block_fix") else ""
+        return (f"<div class='rc rc-stop'><div class='rc-hd'><div class='rc-k'>DESIGN STOPPED BEFORE A QUOTE</div>"
+                f"<div class='rc-v'>Needs a change</div><div class='rc-s'>{e(c['block_name'])}</div></div>"
+                f"<div class='rc-bd'><div class='rc-msg'>{e(c['block_msg'])}</div></div>{fix}</div>")
+    has_saving = isinstance(c.get("saving"), (int, float))
+    label = "SAVES EVERY YEAR" if has_saving else "YOUR VERIFIED DESIGN"
+    head = f"PKR {c['saving']:,.0f}" if has_saving else "Ready to quote"
+    cost_label = "Quote total" if c.get("is_seller") else "Cost"
+    rows = [("Solar panels", c["panels"]), ("Inverter", c["inverter"]), ("Battery", c["battery"]),
+            ("Safety checks", checks)]
+    body = "".join(f"<div class='rc-row'><span>{e(k)}</span><b>{e(v)}</b></div>" for k, v in rows)
+    return (f"<div class='rc'><div class='rc-hd'><div class='rc-k'>{label}</div>"
+            f"<div class='rc-v'>{e(head)}</div>"
+            f"<div class='rc-s'>Payback {e(c['payback'])}</div>"
+            f"<div class='rc-s'>{cost_label} {e(c['cost'])}</div></div>"
+            f"<div class='rc-bd'>{body}</div>"
+            f"<div class='rc-why'><b>Sized for:</b> {e(c['basis'])}</div></div>")
+
+
+def share_summary_url(c: dict[str, Any]) -> str:
+    """A WhatsApp link with a short text summary (WhatsApp cannot attach the PDF this way)."""
+    parts = [f"SolarSizer AI design: {c['basis']}."]
+    if c["status"] == "ok":
+        parts.append(f"Panels {c['panels']}; inverter {c['inverter']}; battery {c['battery']}.")
+        if isinstance(c.get("saving"), (int, float)):
+            parts.append(f"Saves about PKR {c['saving']:,.0f} a year; payback {c['payback']}; cost {c['cost']}.")
+    parts.append(f"Try it: {APP_URL}")
+    return "https://wa.me/?text=" + _urlquote(" ".join(parts))
+
+
+_NOTE_PREFIXES = ("Note:", "Aap ne humein", "You left these")
+
+
+def render_result_message(msg: dict[str, Any], result: dict[str, Any], bos_tier: str,
+                          seller_config: dict[str, Any] | None) -> None:
+    """The assistant turn that produced the current design: its notes, the result card, PDF + share, full reply."""
+    text = str(msg.get("content", ""))
+    notes = [p for p in text.split("\n\n") if p.strip().startswith(_NOTE_PREFIXES)]
+    for p in notes:
+        st.markdown(p)
+    card = result_card_data(result, bos_tier=bos_tier, seller_config=seller_config)
+    st.markdown(result_card_html(card), unsafe_allow_html=True)
+    with st.container(horizontal=True, key=f"rc_actions_{id(msg)}"):
+        if card["status"] == "ok":
+            try:
+                pdf = build_quote_pdf(result, bos_tier=bos_tier, seller_config=seller_config)
+            except ValueError:
+                pdf = None
+            if pdf is not None:
+                shop = (seller_config or {}).get("shop_name", "").strip() if card.get("is_seller") else ""
+                st.download_button("Download PDF quote", data=pdf, file_name=make_quote_filename(shop, "pdf"),
+                                   mime="application/pdf", type="primary", key=f"rc_pdf_{id(msg)}")
+        st.link_button("Share summary", share_summary_url(card))
+    if text.strip() and not msg.get("source") == "preset":
+        with st.expander("Assistant's full reply"):
+            st.markdown(text)
+    elif text.strip():
+        st.caption(text)
+
+
 def _render_starters(turn: int) -> str | None:
     """Example requests on an empty chat: one tap starts a full design (read like the customer's own words)."""
     with st.container(key="starters"):
@@ -860,11 +1007,9 @@ def _render_starters(turn: int) -> str | None:
 CHAT_LANGUAGES = {"Auto": "auto", "English": "en", "Roman Urdu": "ru"}
 WELCOME_TEXT = {
     "ru": ("Assalam-o-Alaikum! Main **SolarSizer-AI** hoon. "
-           "Apna shehar (city), mahana bijli ka bill (units) ya appliances, aur backup ki zaroorat batayein — "
-           "ya sidebar se **Quick Demo Preset** chalayein."),
+           "Apna shehar (city), mahana bijli ka bill (units) ya appliances, aur backup ki zaroorat batayein."),
     "en": ("Assalam-o-Alaikum! I am **SolarSizer-AI**. "
-           "Tell me your city, monthly electricity units (from the bill) or appliances, and whether you need backup — "
-           "or run a **Quick Demo Preset** from the sidebar."),
+           "Tell me your city, monthly electricity units (from the bill) or appliances, and whether you need backup."),
 }
 CHAT_PLACEHOLDER = {
     "auto": "e.g. Quetta, 600 units, 4 h backup",
@@ -884,7 +1029,9 @@ QUICK_REPLY_CSS_TEMPLATE = """
 .st-key-qr_card [data-testid="stButtonGroup"] button {
     min-height: 44px; width: 100%; justify-content: center; text-align: center; font-size: 0.95rem;
     padding: 4px 8px; white-space: normal; line-height: 1.15; margin: 0; }
-.st-key-qr_card [data-testid="stButtonGroup"] button:last-child { border-style: dashed; }
+.st-key-qr_card [data-testid="stButtonGroup"] button { border-radius: 999px; border: 1.5px solid #F59E0B;
+  font-weight: 600; }
+.st-key-qr_card [data-testid="stButtonGroup"] button:last-child { border-style: dashed; border-color: #94A3B8; }
 .st-key-qr_card [data-testid="stFormSubmitButton"] button { min-height: 48px; }
 .st-key-qr_card [data-testid="stTextInput"] input { min-height: 48px; font-size: 1rem; }
 </style>
@@ -1060,7 +1207,8 @@ def main() -> None:
                 f"Design complete for **{preset}** (`status: {res['status']}`). "
                 "See the Safety Strip, One-Page Quote (with PDF download), and Inverter Settings Card below."
             )
-            st.session_state.messages.append({"role": "assistant", "content": status_msg, "source": "preset"})
+            st.session_state.messages.append({"role": "assistant", "content": status_msg, "source": "preset",
+                                              "has_result": True})
             st.session_state.quick_options = []
             st.rerun()  # re-render so Seller battery rate and report match the new result
 
@@ -1089,10 +1237,16 @@ def main() -> None:
             for msg in _all_msgs[:-_recent_n]:
                 with st.chat_message(msg["role"], avatar=AVATARS.get(msg["role"])):
                     st.markdown(msg["content"])
-    for msg in _all_msgs[-_recent_n:]:
+    _res_idx = max((i for i, m in enumerate(_all_msgs) if m.get("has_result")), default=None)
+    _latest = st.session_state.get("latest_result")
+    for i, msg in enumerate(_all_msgs):
+        if i < len(_all_msgs) - _recent_n:
+            continue
         with st.chat_message(msg["role"], avatar=AVATARS.get(msg["role"])):
             if msg.get("welcome"):  # the greeting follows the language switch
                 st.markdown(WELCOME_TEXT["en" if _lang == "en" else "ru"])
+            elif i == _res_idx and _latest is not None:  # the current design as a card inside the chat
+                render_result_message(msg, _latest, bos_tier, seller_config)
             else:
                 st.markdown(msg["content"])
 
@@ -1121,6 +1275,7 @@ def main() -> None:
             st.markdown(user_prompt)
 
         st.session_state.quick_options = []
+        _made_result = False
         if BACKEND_AVAILABLE and chat_turn_with_options is not None:
             reply_text, pipeline_result, st.session_state.quick_options = chat_turn_with_options(
                 user_prompt, st.session_state.messages, language=_lang
@@ -1128,6 +1283,7 @@ def main() -> None:
             if pipeline_result is not None:
                 st.session_state.latest_result = pipeline_result
                 st.session_state.run_signature = ("chat", panel_label, inv_label, bat_choice)
+                _made_result = True
         elif BACKEND_AVAILABLE and chat_backend_turn is not None:
             reply_text, pipeline_result = chat_backend_turn(
                 user_prompt, st.session_state.messages
@@ -1135,6 +1291,7 @@ def main() -> None:
             if pipeline_result is not None:
                 st.session_state.latest_result = pipeline_result
                 st.session_state.run_signature = ("chat", panel_label, inv_label, bat_choice)
+                _made_result = True
         else:
             lower = user_prompt.lower()
             if "quetta" in lower and ("shop" in lower or "dukan" in lower or "on-grid" in lower):
@@ -1154,13 +1311,17 @@ def main() -> None:
                 battery_override=sel_battery,
             )
             st.session_state.latest_result = res
+            _made_result = True
             reply_text = (
                 f"Engine run complete (`status: {res['status']}`). "
                 "Chat ke neeche report mein safety checks, PDF quote aur inverter settings dekhein. "
                 "*(Note: Running in direct engine mode until `agent.py` is connected.)*"
             )
 
-        st.session_state.messages.append({"role": "assistant", "content": reply_text})
+        _reply = {"role": "assistant", "content": reply_text}
+        if st.session_state.get("latest_result") is not None and _made_result:
+            _reply["has_result"] = True
+        st.session_state.messages.append(_reply)
         st.rerun()
 
     if st.session_state.latest_result is not None:
@@ -1173,14 +1334,15 @@ def main() -> None:
                         "describe the change in the chat box at the bottom to update this design.")
         elif _sig is not None and _sig != _now:
             st.warning("Sidebar selections changed since the last run. Press Run to update this quote.")
-        render_safety_strip(st.session_state.latest_result)
-        render_one_page_quote(
-            st.session_state.latest_result,
-            bos_tier=bos_tier,
-            seller_config=seller_config,
-        )
-        render_inverter_settings_card(st.session_state.latest_result)
-        render_checks_audit(st.session_state.latest_result)
+        with st.expander("Full quote, inverter settings and all checks", expanded=is_seller_mode):
+            render_safety_strip(st.session_state.latest_result)
+            render_one_page_quote(
+                st.session_state.latest_result,
+                bos_tier=bos_tier,
+                seller_config=seller_config,
+            )
+            render_inverter_settings_card(st.session_state.latest_result)
+            render_checks_audit(st.session_state.latest_result)
     else:
         st.markdown(HOW_IT_WORKS_HTML, unsafe_allow_html=True)
 
