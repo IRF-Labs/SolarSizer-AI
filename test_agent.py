@@ -110,5 +110,22 @@ class TestAgentIntake(unittest.TestCase):
         self.assertEqual(agent._rule_extract(msgs, {"Lahore": {}})["h_bk"], 4.0)
 
 
+    def test_appliance_hours_are_not_backup_hours(self):
+        f = lambda t: agent._extract_backup_hours([{"role": "user", "content": t}])
+        self.assertIsNone(f("Backup chahiye. Fridge 24 hours chalta hai"))
+        self.assertIsNone(f("Fridge runs 24 hours, need backup for fans"))
+        self.assertEqual(f("4 hours backup"), 4.0)
+        self.assertEqual(f("backup for 6 hours"), 6.0)
+        self.assertEqual(f("4 ghante ka backup chahiye"), 4.0)
+
+    def test_daily_units_are_not_read_as_monthly(self):
+        g = lambda t: agent._rule_extract([{"role": "user", "content": t}], {"Lahore": {}})
+        self.assertEqual(g("20 units daily")["bill_kwh_month"], 600.0)
+        self.assertEqual(g("roz 20 units")["bill_kwh_month"], 600.0)
+        self.assertEqual(g("600 units")["bill_kwh_month"], 600.0)
+        self.assertEqual(g("600 units, din mein 4 ghante AC")["bill_kwh_month"], 600.0)  # plain "din" is not a daily marker
+        self.assertEqual(g("7200 units yearly")["bill_kwh_year"], 7200.0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

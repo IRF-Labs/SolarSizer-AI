@@ -181,10 +181,11 @@ def _extract_backup_hours(messages: list[dict[str, Any]]) -> float | None:
     if not user_messages:
         return None
 
+    # Adjacent forms only: a wide window would pick up appliance hours ("fridge 24 hours ... need backup").
+    _H = r"(?:hours?|hrs?|hr|ghant(?:a|e|ay)?)"
     patterns = (
-        r"\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr|ghant(?:a|e|ay)?)\b.{0,45}\bbackup\b",
-        r"\bbackup\b.{0,45}?\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr|ghant(?:a|e|ay)?)\b",
-        r"\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr|ghant(?:a|e|ay)?)\s+(?:ka\s+)?backup\b",
+        rf"\b(\d+(?:\.\d+)?)\s*{_H}\s+(?:of\s+|ka\s+|ke\s+)?backup\b",
+        rf"\bbackup\s*(?:for|of|ke\s+liye|ka|:|=|-)?\s*(\d+(?:\.\d+)?)\s*{_H}\b",
     )
     for text in reversed(user_messages):
         for pattern in patterns:
@@ -593,8 +594,11 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
             tail = m.group(2).lower()
             if val <= 0:
                 continue
+            before = text[max(0, m.start() - 14):m.start()].lower()
             if re.search(r"year|annual|saal|yearly|/\s*yr", tail):
                 bill_y, bill_m = val, None
+            elif re.search(r"\bdaily\b|per\s*day|a\s*day|/\s*day|\broz\b|rozana|har\s+din", tail + " " + before):
+                bill_m, bill_y = round(val * 30, 1), None  # a daily figure, stated per month in the design basis
             else:
                 bill_m, bill_y = val, None
     out["bill_kwh_month"], out["bill_kwh_year"] = bill_m, bill_y
