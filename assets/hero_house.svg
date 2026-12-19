@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 340" role="img" aria-label="Flat-roof house with rooftop solar panels">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E0F2FE"/><stop offset="1" stop-color="#F0FDF4"/></linearGradient>
+    <linearGradient id="pv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E3A8A"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient>
+  </defs>
+  <rect width="560" height="340" rx="22" fill="url(#sky)"/>
+  <circle cx="470" cy="66" r="30" fill="#FCD34D"/>
+  <g stroke="#FCD34D" stroke-width="4" stroke-linecap="round" opacity=".7"><path d="M470 20v10M470 102v10M424 66h10M506 66h10M438 34l7 7M495 91l7 7M438 98l7-7M495 41l7-7"/></g>
+  <path d="M0 292 Q280 262 560 290 V340 H0z" fill="#86EFAC"/>
+  <!-- house body: 2 storeys, flat roof -->
+  <rect x="150" y="150" width="270" height="140" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="150" y="214" width="270" height="6" fill="#E2E8F0"/>
+  <!-- parapet -->
+  <rect x="142" y="136" width="286" height="16" rx="2" fill="#0B2545"/>
+  <!-- windows -->
+  <g fill="#BAE6FD" stroke="#94A3B8" stroke-width="2">
+    <rect x="178" y="166" width="54" height="36" rx="3"/><rect x="338" y="166" width="54" height="36" rx="3"/>
+    <rect x="178" y="236" width="54" height="36" rx="3"/><rect x="338" y="236" width="54" height="36" rx="3"/>
+  </g>
+  <path d="M205 166v36M178 184h54M365 166v36M338 184h54" stroke="#94A3B8" stroke-width="2"/>
+  <!-- door -->
+  <rect x="262" y="232" width="46" height="58" rx="3" fill="#15803D"/><circle cx="298" cy="262" r="3" fill="#DCFCE7"/>
+  <!-- water tank -->
+  
+  <!-- solar panels: tilted back on frames, facing the viewer -->
+  <g><path d="M180 128 v8 M226 128 v8" stroke="#475569" stroke-width="3" stroke-linecap="round"/><polygon points="166,128 238,128 248,96 176,96" fill="url(#pv)" stroke="#BFDBFE" stroke-width="1.6"/><g stroke="#93C5FD" stroke-width="1" opacity=".9"><path d="M184.0 128 L194.0 96"/><path d="M202.0 128 L212.0 96"/><path d="M220.0 128 L230.0 96"/><path d="M169.33333333333334 117.33333333333333 L241.33333333333334 117.33333333333333"/><path d="M172.66666666666666 106.66666666666667 L244.66666666666666 106.66666666666667"/></g><path d="M176 96 L248 96" stroke="#E0F2FE" stroke-width="2" opacity=".8"/><path d="M266 128 v8 M312 128 v8" stroke="#475569" stroke-width="3" stroke-linecap="round"/><polygon points="252,128 324,128 334,96 262,96" fill="url(#pv)" stroke="#BFDBFE" stroke-width="1.6"/><g stroke="#93C5FD" stroke-width="1" opacity=".9"><path d="M270.0 128 L280.0 96"/><path d="M288.0 128 L298.0 96"/><path d="M306.0 128 L316.0 96"/><path d="M255.33333333333334 117.33333333333333 L327.3333333333333 117.33333333333333"/><path d="M258.6666666666667 106.66666666666667 L330.6666666666667 106.66666666666667"/></g><path d="M262 96 L334 96" stroke="#E0F2FE" stroke-width="2" opacity=".8"/><g transform="translate(172 0)"><path d="M180 128 v8 M226 128 v8" stroke="#475569" stroke-width="3" stroke-linecap="round"/><polygon points="166,128 238,128 248,96 176,96" fill="url(#pv)" stroke="#BFDBFE" stroke-width="1.6"/><g stroke="#93C5FD" stroke-width="1" opacity=".9"><path d="M184.0 128 L194.0 96"/><path d="M202.0 128 L212.0 96"/><path d="M220.0 128 L230.0 96"/><path d="M169.33333333333334 117.33333333333333 L241.33333333333334 117.33333333333333"/><path d="M172.66666666666666 106.66666666666667 L244.66666666666666 106.66666666666667"/></g><path d="M176 96 L248 96" stroke="#E0F2FE" stroke-width="2" opacity=".8"/></g></g>
+  <!-- trees -->
+  <circle cx="92" cy="246" r="34" fill="#16A34A"/><circle cx="116" cy="262" r="22" fill="#22C55E"/><rect x="88" y="268" width="8" height="26" fill="#78350F"/>
+  <circle cx="478" cy="262" r="24" fill="#16A34A"/><rect x="474" y="278" width="7" height="18" fill="#78350F"/>
+</svg>
