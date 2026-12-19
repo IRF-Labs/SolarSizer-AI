@@ -86,7 +86,7 @@ class TestAgentIntake(unittest.TestCase):
         with mock.patch.object(agent, "_get_api_key", return_value=None):
             reply, res = agent.handle_chat_turn(msgs[0]["content"], msgs)
             self.assertIsNone(res)
-            self.assertIn(agent._PROMPTS_EN["h_bk"], reply)  # asks the backup hours, never guesses
+            self.assertIn(agent._H_BK_OFF_GRID["en"], reply)  # asks the (off-grid) backup hours, never guesses
             msgs += [{"role": "assistant", "content": reply}, {"role": "user", "content": "4 hours"}]
             reply, res = agent.handle_chat_turn("4 hours", msgs)
         self.assertIsNotNone(res, reply)
@@ -238,6 +238,28 @@ class TestAgentIntake(unittest.TestCase):
             self.assertIs(yn(text), True, text)
         for text in ("nahi ji", "no thanks", "nahi chahiye"):
             self.assertIs(yn(text), False, text)
+
+    def test_offgrid_backup_question_says_no_sun_and_answer_is_used(self):
+        for turns, marker in ((["Quetta, off-grid, 1 phase, 600 units, LFP"], "no sun"),
+                              (["Quetta mein ghar hai, off-grid, 1 phase, 600 units, LFP"], "dhoop na hone par")):
+            out = chat(turns + ["8"])
+            asked, _ = out[0]
+            self.assertIn(marker, asked)
+            self.assertNotIn("load-shedding", asked.lower())
+            reply, res = out[-1]
+            self.assertIsNotNone(res)
+            self.assertEqual(res["status"], "ok")
+            self.assertIn("8 h", reply)
+        # Hybrid keeps the plain load-shedding backup wording.
+        asked, _ = chat(["Lahore, hybrid, 3 phase, 600 units, zero export, LFP"])[0]
+        self.assertIn(agent._PROMPTS_EN["h_bk"], asked)
+
+    def test_intake_examples_work_when_pasted_as_is(self):
+        for text in ("Quetta, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP",
+                     "Quetta, 1 phase, 600 units, off-grid, 4 ghante backup, LFP"):
+            reply, res = chat([text])[0]
+            self.assertIsNotNone(res, reply)
+            self.assertEqual(res["status"], "ok", reply)
 
 
 if __name__ == "__main__":

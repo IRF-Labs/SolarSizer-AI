@@ -7,7 +7,6 @@ import os
 import re
 from typing import Any
 
-from groq import Groq
 from solarsizer_engine import run_design_pipeline
 
 _LOG = logging.getLogger("solarsizer.agent")  # the API key is never logged (gsk_ tokens are masked)
@@ -130,6 +129,8 @@ def _extract_requirements(messages: list[dict[str, Any]]) -> dict[str, Any]:
             "For city, use the closest exact city name only when unambiguous."
         )
     }
+    from groq import Groq  # lazy: the rule parser still works where groq is not installed
+
     client = Groq(api_key=api_key)
     response = client.chat.completions.create(
         model=_model_name(),
@@ -499,6 +500,13 @@ _PROMPTS_RU = {
     "battery_preference": "Battery: lithium (LFP) ya tubular lead-acid?",
     "approved_kw": "DISCO ne kitni kW export capacity formally approve ki hai?",
 }
+# Off-grid has no grid, so "backup" means the hours the battery alone runs the house (evening and night, no sun).
+_H_BK_OFF_GRID = {
+    "en": "Off-grid has no grid: how many hours of battery backup should run the house when there is no sun "
+          "(evening and night)? Example: 8 hours",
+    "ru": "Off-grid mein grid nahi hota: dhoop na hone par (shaam aur raat) battery backup kitne ghante ghar "
+          "chalaye? Maslan: 8 ghante",
+}
 _ASK_ORDER = ("city", "system_mode", "connection_phase", "usage", "appliance_details", "export_wanted",
               "sanctioned_load_kw", "backup_needed", "h_bk", "battery_preference", "approved_kw")
 _BOOL_FIELDS = ("backup_needed", "export_wanted")
@@ -539,6 +547,8 @@ def _asked_fields(text: str) -> list[str]:
     for key in _ASK_ORDER:
         if _PROMPTS_EN[key] in text or _PROMPTS_RU[key] in text:
             asked.append(key)
+    if "h_bk" not in asked and (_H_BK_OFF_GRID["en"] in text or _H_BK_OFF_GRID["ru"] in text):
+        asked.append("h_bk")
     if not asked:  # older/LLM wording: light keyword detection
         low = text.lower()
         if re.search(r"export|net billing|zero.?export", low):
@@ -714,7 +724,9 @@ def _detect_roman_urdu(messages: list[dict[str, Any]]) -> bool:
 
 def _ask_next(missing: list[str], data: dict[str, Any], roman_urdu: bool = False) -> str:
     """Ask every missing field in ONE short numbered message (batched intake)."""
-    prompts = _PROMPTS_RU if roman_urdu else _PROMPTS_EN
+    prompts = dict(_PROMPTS_RU if roman_urdu else _PROMPTS_EN)
+    if data.get("system_mode") == "off_grid":
+        prompts["h_bk"] = _H_BK_OFF_GRID["ru" if roman_urdu else "en"]
     keys = [k for k in _ASK_ORDER if k in missing]
     if not keys:
         return ("Yeh maloomat darkar hai: " if roman_urdu else "Please provide: ") + ", ".join(missing) + "."
@@ -723,7 +735,7 @@ def _ask_next(missing: list[str], data: dict[str, Any], roman_urdu: bool = False
     head = ("Design ke liye bas yeh batayein (aik hi message mein, mukhtasar jawab theek hai):" if roman_urdu
             else "To run the design, please answer these in one message (short answers are fine):")
     example = ("Maslan: \"Quetta, 1 phase, 600 units, off-grid, 4 ghante backup, LFP\"" if roman_urdu
-               else "Example: \"Quetta, 1 phase, 600 units, zero export, 4 hours backup, LFP\"")
+               else "Example: \"Quetta, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP\"")
     lines = [head] + [f"{i}. {prompts[k]}" for i, k in enumerate(keys, 1)] + [example]
     return "\n".join(lines)
 
