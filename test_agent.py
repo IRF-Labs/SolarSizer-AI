@@ -263,6 +263,27 @@ class TestAgentIntake(unittest.TestCase):
             self.assertIsNotNone(res, reply)
             self.assertEqual(res["status"], "ok", reply)
 
+    def test_one_phase_on_grid_lists_what_is_available(self):
+        reply, res = chat(["Islamabad, 1 phase, on-grid, 500 units, zero export"])[0]
+        self.assertIsNone(res)
+        self.assertIn("3-phase on-grid", reply)
+        self.assertIn("1-phase hybrid / off-grid", reply)
+        self.assertIn("choose hybrid", reply)
+
+    def test_zero_export_and_sell_to_grid_in_one_message_is_asked(self):
+        out = chat(["Lahore, 3 phase, 600 units, hybrid, zero export and sell extra to grid, 4 hours backup, LFP",
+                     "net billing, sanctioned load 10 kW"])
+        first, res = out[0]
+        self.assertIsNone(res)
+        self.assertIn("only one can apply", first)
+        self.assertIn(agent._PROMPTS_EN["export_wanted"], first)
+        _, res2 = out[1]
+        self.assertIsNotNone(res2)
+        # "sell to grid" alone means export
+        reply, res3 = chat(["Lahore, 3 phase, 600 units, hybrid, sell extra to grid, sanctioned load 10 kW, 4 hours backup, LFP"])[0]
+        self.assertNotIn(agent._PROMPTS_EN["export_wanted"], reply)
+        self.assertIsNotNone(res3)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

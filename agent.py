@@ -625,10 +625,15 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
         "hybrid": r"\bhybrid\b",
     }, joined)
 
-    out["export_wanted"] = _last_match({
+    export_pats = {
         False: r"\bzero\s*-?\s*exp\w*|\bno\s+export\b|export\s+(?:nahi|nahin|nai|na)\b|without\s+export|\bnon[\s-]*export",
-        True: r"\bnet\s*-?\s*(?:bill\w*|meter\w*)\b|\bexport\s+(?:karna|chahiye|chahta|chahti|wanted|yes)\b|\bwant\s+(?:to\s+)?export\b",
-    }, joined)
+        True: r"\bnet\s*-?\s*(?:bill\w*|meter\w*)\b|\bexport\s+(?:karna|chahiye|chahta|chahti|wanted|yes)\b|\bwant\s+(?:to\s+)?export\b"
+              r"|\bsell\w*\s+(?:\w+\s+){0,3}(?:to\s+|back\s+to\s+)?(?:the\s+)?grid\b|\bgrid\s+ko\s+(?:\w+\s+){0,2}(?:bech|baich)\w*",
+    }
+    out["export_wanted"] = _last_match(export_pats, joined)
+    # One message asking for both (e.g. "zero export and sell extra to grid"): ask instead of picking one.
+    latest = texts[-1] if texts else ""
+    out["export_conflict"] = all(re.search(pat, latest, re.I) for pat in export_pats.values())
 
     backup = _last_match({
         True: r"\bbackup\s+(?:chahiye|chahye|chaiye|needed|required|zaroori)\b|\bneed\s+(?:a\s+)?backup\b|\bwith\s+backup\b",
@@ -768,6 +773,9 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
         raw_appliances = extracted.get("appliances") or []
         appliances = _merge_appliances(raw_appliances)
         export_wanted = extracted.get("export_wanted")
+        export_conflict = bool(rules.get("export_conflict"))
+        if export_conflict:
+            export_wanted = None  # asked again below, with a short note
         backup_needed = extracted.get("backup_needed")
         sanctioned = extracted.get("sanctioned_load_kw")
         h_bk = _extract_backup_hours(messages)
@@ -820,6 +828,29 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
             if (mode in ("hybrid", "off_grid") or backup_needed is True) and battery_pref not in ("lfp", "tubular"):
                 missing.append("battery_preference")
 
+        catalog = [
+            item for item in app_module.INVERTER_CATALOG
+            if item.get("phase") == phase and item.get("topology", "hybrid") == ("on_grid" if mode == "on_grid" else "hybrid")
+        ]
+        if not catalog and phase in ("single_phase", "three_phase") and mode in ("hybrid", "on_grid", "off_grid"):
+            # Say which combinations ARE available, so the customer is not left guessing.
+            names = {"single_phase": "1-phase", "three_phase": "3-phase"}
+            combos = sorted({
+                f"{names.get(item.get('phase'), item.get('phase'))} "
+                + ("on-grid" if item.get("topology", "hybrid") == "on_grid" else "hybrid / off-grid")
+                for item in app_module.INVERTER_CATALOG
+            })
+            listed = ", ".join(combos)
+            hint_1ph = phase == "single_phase" and mode == "on_grid"
+            return notice + (f"Hamari equipment list mein is phase aur system ka inverter abhi nahi hai. Yeh dastiyab hain: {listed}."
+                             + (" 1-phase ghar ke liye hybrid chunein (battery ke saath; grid bhi istemal hota hai)." if hint_1ph else "")
+                             if roman_urdu else
+                             f"Our equipment list has no inverter for that phase and system yet. Available: {listed}."
+                             + (" For a 1-phase home, choose hybrid (with a battery; it still uses the grid)." if hint_1ph else "")), None
+        if export_conflict and mode != "off_grid":
+            notice += ("Note: aap ne zero export aur grid ko bijli bechna dono likha hai; dono aik saath nahi ho sakte.\n\n"
+                       if roman_urdu else
+                       "Note: you asked for both zero export and selling to the grid; only one can apply.\n\n")
         if missing:
             question = _ask_next(missing, extracted, roman_urdu)
             if question.strip() == _previous_assistant(messages).strip():
@@ -837,14 +868,6 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
             else:
                 battery_spec = app_module.BATTERY_LFP_51V
 
-        catalog = [
-            item for item in app_module.INVERTER_CATALOG
-            if item.get("phase") == phase and item.get("topology", "hybrid") == ("on_grid" if mode == "on_grid" else "hybrid")
-        ]
-        if not catalog:
-            return notice + ("Equipment catalog mein is phase aur system ke liye koi inverter mojood nahi. Doosra phase ya system chunein."
-                             if roman_urdu else
-                             "The current equipment catalog has no listed inverter matching that phase and system type. Please choose another phase or system type."), None
 
         all_user_text = " ".join(_user_texts(messages))
         profile = extracted.get("profile") or ("commercial" if re.search(r"\b(shop|dukan|store|business|commercial)\b", all_user_text, re.I) else "home")
