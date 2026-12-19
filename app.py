@@ -29,8 +29,10 @@ import streamlit as st
 from solarsizer_engine import run_design_pipeline
 from quote_pdf import (
     BOS_TIER_LABELS,
+    ONGRID_OUTAGE_NOTE,
     build_quote_pdf,
     compute_adjusted_capex,
+    customer_advisories,
     design_basis_text,
     make_quote_filename,
 )
@@ -607,9 +609,9 @@ def render_one_page_quote(
 
     panel_w = int(round(pv.get("panel_p_mp", 580.0)))
 
-    hdr_col, pdf_col = st.columns([3.0, 1.3])
+    hdr_col, pdf_col = st.container(), st.container()  # heading, then a full-width PDF button (narrow panel)
     with hdr_col:
-        heading = f"📄 {_md_safe(shop_name)} — Verified Quote" if shop_name else "📄 One-Page Verified Solar Quote"
+        heading = f"📄 {_md_safe(shop_name)} — Verified Quote" if shop_name else "📄 Verified Solar Quote"
         st.subheader(heading)
     with pdf_col:
         try:
@@ -779,8 +781,8 @@ STARTERS = [
      "Lahore home, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP"),
     ("Quetta shop · on-grid · net billing",
      "Quetta shop, 3 phase, on-grid, 900 units, net billing, sanctioned load 10 kW"),
-    ("Quetta off-grid · 8 ghante backup",
-     "Quetta mein ghar hai, off-grid, 1 phase, 500 units, 8 ghante backup, LFP"),
+    ("Multan · 5 kW system · 4 ghante backup",
+     "Multan, 3 phase, hybrid, zero export, 4 ghante backup, LFP, 5 kW system hi design kar dein"),
 ]
 HERO_HTML = """
 <div class="ss-hero">
@@ -788,7 +790,7 @@ HERO_HTML = """
     <div class="ss-brand"><span class="ss-sun">☀</span> SolarSizer <span class="ss-ai">AI</span></div>
     <span class="ss-mode">__MODE__</span>
   </div>
-  <div class="ss-tag">Verified rooftop solar for Pakistan — sized, safety-checked and quoted in minutes.</div>
+  <div class="ss-tag">Verified rooftop solar for Pakistan — sized, safety‑checked and quoted in minutes.</div>
   <div class="ss-chips">
     <span>✓ 53 engineering checks</span><span>8 cities</span><span>1-page PDF quote</span>
     <span>English · Roman Urdu</span>
@@ -802,6 +804,10 @@ HOW_IT_WORKS_HTML = """
   <div class="ss-step"><b>3</b><div><strong>Quote + settings</strong><br>One-page PDF and inverter settings card.</div></div>
 </div>
 <div class="ss-hint">Demo presets and Customer / Seller mode are in the sidebar (» at the top-left).</div>
+"""
+PANEL_EMPTY_HTML = """
+<div class="ss-empty"><div class="ss-empty-ic">☀</div><div><strong>Your design will appear here</strong><br>
+Saving, payback, the system and a one-page PDF quote, after a few answers in the chat.</div></div>
 """
 APP_CSS = """
 <style>
@@ -858,9 +864,16 @@ APP_CSS = """
   .rc-v { font-size: 1.6rem; }
 }
 .rc-msg { font-size: .92rem; padding: 6px 0; }
+.rc-notes { margin: 0 14px 8px; padding: 8px 10px; border-radius: 10px; background: rgba(245,158,11,.12);
+  border: 1px solid rgba(245,158,11,.35); font-size: .84rem; line-height: 1.4; }
+.rc-note { margin-top: 4px; }
+.rc-note::before { content: "⚠ "; }
 .rc-why { padding: 8px 14px 12px; font-size: .86rem; opacity: .9; border-top: 1px solid rgba(148,163,184,.22); }
-[class*="st-key-rc_actions"] { gap: 10px; flex-wrap: wrap; }
-[class*="st-key-rc_actions"] button, [class*="st-key-rc_actions"] a { min-height: 44px; border-radius: 12px; }
+[class*="st-key-rc_actions"] { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px; width: 100%; }
+[class*="st-key-rc_actions"] > div { width: 100% !important; min-width: 0 !important; }
+[class*="st-key-rc_actions"] button, [class*="st-key-rc_actions"] a { min-height: 44px; border-radius: 12px;
+  width: 100% !important; justify-content: center; white-space: nowrap; }
 .st-key-starters button { min-height: 46px; border-radius: 999px; font-weight: 600; border: 1.5px solid #F59E0B; }
 .st-key-starters { gap: 0.55rem; }
 .ss-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
@@ -869,15 +882,41 @@ APP_CSS = """
 .ss-step b { background: #F59E0B; color: #1B365D; border-radius: 999px; min-width: 26px; height: 26px;
   display: inline-flex; align-items: center; justify-content: center; }
 .ss-hint { margin-top: 10px; font-size: .82rem; opacity: .75; }
-[data-testid="stMetric"] { border: 1px solid rgba(148,163,184,.30); border-radius: 14px; padding: 10px 12px; }
-@media (max-width: 640px) {
-  .ss-brand { font-size: 1.35rem; } .ss-tag { font-size: .9rem; }
+.ss-empty { display: flex; gap: 12px; align-items: center; border: 1.5px dashed rgba(148,163,184,.45);
+  border-radius: 16px; padding: 16px; margin-bottom: 12px; font-size: .92rem; line-height: 1.4; }
+.ss-empty-ic { font-size: 1.6rem; color: #F59E0B; width: 46px; height: 46px; border-radius: 12px;
+  background: rgba(245,158,11,.14); display: flex; align-items: center; justify-content: center; flex: 0 0 46px; }
+@media (min-width: 641px) {
+  .block-container { max-width: 1320px; }
+  .st-key-rc_chat { display: none !important; }
   .ss-steps { grid-template-columns: 1fr; }
-  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) {
-    display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; }
-  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) > [data-testid="stColumn"] {
-    width: auto !important; min-width: 0 !important; }
-  [data-testid="stMetricValue"] { font-size: 1.45rem !important; }
+  [data-testid="stColumn"]:has(.st-key-rc_panelcard), [data-testid="stColumn"]:has(.ss-empty) {
+    position: sticky; top: 3.2rem; align-self: flex-start; }
+}
+@media (max-width: 640px) {
+  .st-key-rc_panelcard, .st-key-rc_note { display: none !important; }
+  [data-testid="stChatMessage"] { max-width: 100%; padding: 8px 10px; gap: 8px; }
+  [data-testid="stChatMessage"] [data-testid^="stChatMessageAvatar"] { width: 28px; height: 28px; }
+}
+[data-testid="stMetric"] { border: 1px solid rgba(148,163,184,.30); border-radius: 14px; padding: 10px 12px; }
+/* the quote's four figures: always 2 x 2 (the design panel is narrow on a desktop, a phone is narrow) */
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]):not(:has(.st-key-chat_head)) {
+  display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; }
+[data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]):not(:has(.st-key-chat_head)) > [data-testid="stColumn"] {
+  width: auto !important; min-width: 0 !important; }
+[data-testid="stMetricValue"] { font-size: 1.45rem !important; }
+[data-testid="stMetricValue"] div, [data-testid="stMetricValue"] { overflow: visible !important;
+  text-overflow: clip !important; white-space: nowrap; }
+@media (max-width: 640px) {
+  .ss-hero { padding: 12px 14px 10px; border-radius: 14px; margin-bottom: 8px; }
+  .ss-brand { font-size: 1.25rem; } .ss-tag { font-size: .84rem; margin-top: 3px; }
+  .ss-chips { flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .ss-chips span:nth-child(4) { display: none; }
+  .ss-chips span { font-size: .72rem; padding: 3px 9px; }
+  .ss-mode { font-size: .7rem; padding: 2px 8px; }
+  .st-key-starters button { min-height: 44px; }
+  .ss-steps { grid-template-columns: 1fr; }
+
   .block-container { padding-top: 1.4rem; }
 }
 </style>
@@ -924,6 +963,12 @@ def result_card_data(result: dict[str, Any], bos_tier: str = "Standard",
         battery=(f"{bat['N_units']} × {'Lithium (LFP)' if str(bat.get('chemistry')).upper() == 'LFP' else 'Tubular'}"
                  f" = {bat['E_batt_real']:.2f} kWh" if bat else "None (on-grid)"),
     )
+    # What the customer must know or act on, never hidden behind a click (same lines as the PDF).
+    notes = [str(n) for n in (result.get("required_notes") or []) if n]
+    notes += [re.sub(r"^\[C\d+\.\d+\]\s*", "", a) for a in customer_advisories(result)]
+    if bat is None and inv.get("topology") == "on_grid":
+        notes.append(ONGRID_OUTAGE_NOTE)
+    out["notes"] = notes
     return out
 
 
@@ -945,11 +990,13 @@ def result_card_html(c: dict[str, Any]) -> str:
     rows = [("Solar panels", c["panels"]), ("Inverter", c["inverter"]), ("Battery", c["battery"]),
             ("Safety checks", checks)]
     body = "".join(f"<div class='rc-row'><span>{e(k)}</span><b>{e(v)}</b></div>" for k, v in rows)
+    notes = "".join(f"<div class='rc-note'>{e(n)}</div>" for n in c.get("notes") or [])
+    notes = f"<div class='rc-notes'><b>Please note</b>{notes}</div>" if notes else ""
     return (f"<div class='rc'><div class='rc-hd'><div class='rc-k'>{label}</div>"
             f"<div class='rc-v'>{e(head)}</div>"
             f"<div class='rc-s'>Payback {e(c['payback'])}</div>"
             f"<div class='rc-s'>{cost_label} {e(c['cost'])}</div></div>"
-            f"<div class='rc-bd'>{body}</div>"
+            f"<div class='rc-bd'>{body}</div>{notes}"
             f"<div class='rc-why'><b>Sized for:</b> {e(c['basis'])}</div></div>")
 
 
@@ -964,6 +1011,25 @@ def share_summary_url(c: dict[str, Any]) -> str:
     return "https://wa.me/?text=" + _urlquote(" ".join(parts))
 
 
+def render_result_card_block(result: dict[str, Any], bos_tier: str, seller_config: dict[str, Any] | None,
+                             where: str) -> None:
+    """The result card plus its two actions (PDF quote, Share)."""
+    card = result_card_data(result, bos_tier=bos_tier, seller_config=seller_config)
+    st.markdown(result_card_html(card), unsafe_allow_html=True)
+    with st.container(horizontal=True, key=f"rc_actions_{where}"):
+        if card["status"] == "ok":
+            try:
+                pdf = build_quote_pdf(result, bos_tier=bos_tier, seller_config=seller_config)
+            except ValueError:
+                pdf = None
+            if pdf is not None:
+                shop = (seller_config or {}).get("shop_name", "").strip() if card.get("is_seller") else ""
+                st.download_button("PDF quote", data=pdf, file_name=make_quote_filename(shop, "pdf"),
+                                   mime="application/pdf", type="primary", key=f"rc_pdf_{where}",
+                                   icon=":material/download:")
+        st.link_button("Share", share_summary_url(card), icon=":material/share:")
+
+
 _NOTE_PREFIXES = ("Note:", "Aap ne humein", "You left these")
 
 
@@ -974,24 +1040,42 @@ def render_result_message(msg: dict[str, Any], result: dict[str, Any], bos_tier:
     notes = [p for p in text.split("\n\n") if p.strip().startswith(_NOTE_PREFIXES)]
     for p in notes:
         st.markdown(p)
-    card = result_card_data(result, bos_tier=bos_tier, seller_config=seller_config)
-    st.markdown(result_card_html(card), unsafe_allow_html=True)
-    with st.container(horizontal=True, key=f"rc_actions_{id(msg)}"):
-        if card["status"] == "ok":
-            try:
-                pdf = build_quote_pdf(result, bos_tier=bos_tier, seller_config=seller_config)
-            except ValueError:
-                pdf = None
-            if pdf is not None:
-                shop = (seller_config or {}).get("shop_name", "").strip() if card.get("is_seller") else ""
-                st.download_button("Download PDF quote", data=pdf, file_name=make_quote_filename(shop, "pdf"),
-                                   mime="application/pdf", type="primary", key=f"rc_pdf_{id(msg)}")
-        st.link_button("Share summary", share_summary_url(card))
+    with st.container(key="rc_chat"):  # phone: the card in the chat
+        render_result_card_block(result, bos_tier, seller_config, "chat")
+    with st.container(key="rc_note"):  # desktop: the card is in the design panel
+        st.markdown("Your design is ready — see **Your design** on the right.")
     if text.strip() and not msg.get("source") == "preset":
         with st.expander("Assistant's full reply"):
             st.markdown(text)
     elif text.strip():
         st.caption(text)
+
+
+def render_design_panel(result: dict[str, Any] | None, bos_tier: str, seller_config: dict[str, Any] | None,
+                        is_seller_mode: bool, now_sig: tuple) -> None:
+    """The design panel (right column on a desktop, below the chat on a phone): the result card, then the full
+    quote, the inverter settings and every check in tabs; before a design, how it works."""
+    if result is None:
+        st.markdown(PANEL_EMPTY_HTML + HOW_IT_WORKS_HTML, unsafe_allow_html=True)
+        return
+    _sig = st.session_state.get("run_signature")
+    if _sig is not None and _sig[0] == "chat":
+        if _sig[1:] != now_sig[1:]:
+            st.info("This design came from the chat. Sidebar equipment changes apply to demo presets only - "
+                    "describe the change in the chat box at the bottom to update this design.")
+    elif _sig is not None and _sig != now_sig:
+        st.warning("Sidebar selections changed since the last run. Press Run to update this quote.")
+    with st.container(key="rc_panelcard"):  # desktop only (on a phone the card sits in the chat)
+        st.markdown("<div class='ss-section'>Your design</div>", unsafe_allow_html=True)
+        render_result_card_block(result, bos_tier, seller_config, "panel")
+    tab_q, tab_s, tab_c = st.tabs(["Quote", "Inverter settings", "All checks"])
+    with tab_q:
+        render_safety_strip(result)
+        render_one_page_quote(result, bos_tier=bos_tier, seller_config=seller_config)
+    with tab_s:
+        render_inverter_settings_card(result)
+    with tab_c:
+        render_checks_audit(result)
 
 
 def _render_starters(turn: int) -> str | None:
@@ -1006,9 +1090,9 @@ def _render_starters(turn: int) -> str | None:
 
 CHAT_LANGUAGES = {"Auto": "auto", "English": "en", "Roman Urdu": "ru"}
 WELCOME_TEXT = {
-    "ru": ("Assalam-o-Alaikum! Main **SolarSizer-AI** hoon. "
+    "ru": ("Assalam-o-Alaikum! Main **SolarSizer\u00a0AI** hoon. "
            "Apna shehar (city), mahana bijli ka bill (units) ya appliances, aur backup ki zaroorat batayein."),
-    "en": ("Assalam-o-Alaikum! I am **SolarSizer-AI**. "
+    "en": ("Assalam-o-Alaikum! I am **SolarSizer\u00a0AI**. "
            "Tell me your city, monthly electricity units (from the bill) or appliances, and whether you need backup."),
 }
 CHAT_PLACEHOLDER = {
@@ -1224,43 +1308,46 @@ def main() -> None:
     st.markdown(HERO_HTML.replace("__MODE__", mode_tag), unsafe_allow_html=True)
 
     # --- Stacked Layout (Phone-Friendly: Chat above, Report below) ---
-    with st.container(key="chat_head", horizontal=True, vertical_alignment="center"):
-        st.markdown("<div class='ss-section'>Chat with the assistant</div>", unsafe_allow_html=True)
-        _lang_label = st.segmented_control("Reply language", list(CHAT_LANGUAGES), default="Auto", key="chat_lang",
-                                           label_visibility="collapsed",
-                                           help="Auto replies in the language you type. Tap options stay in English.")
-    _lang = CHAT_LANGUAGES.get(_lang_label or "Auto", "auto")
-    _all_msgs = st.session_state.messages
-    _recent_n = 6
-    if len(_all_msgs) > _recent_n:
-        with st.expander(f"Earlier messages ({len(_all_msgs) - _recent_n})", expanded=False):
-            for msg in _all_msgs[:-_recent_n]:
-                with st.chat_message(msg["role"], avatar=AVATARS.get(msg["role"])):
+    # Desktop: chat on the left, the design panel on the right (stacked on phones).
+    _col_chat, _col_panel = st.columns([1.12, 1], gap="large")
+    with _col_chat:
+        with st.container(key="chat_head", horizontal=True, vertical_alignment="center"):
+            st.markdown("<div class='ss-section'>Chat with the assistant</div>", unsafe_allow_html=True)
+            _lang_label = st.segmented_control("Reply language", list(CHAT_LANGUAGES), default="Auto", key="chat_lang",
+                                               label_visibility="collapsed",
+                                               help="Auto replies in the language you type. Tap options stay in English.")
+        _lang = CHAT_LANGUAGES.get(_lang_label or "Auto", "auto")
+        _all_msgs = st.session_state.messages
+        _recent_n = 6
+        if len(_all_msgs) > _recent_n:
+            with st.expander(f"Earlier messages ({len(_all_msgs) - _recent_n})", expanded=False):
+                for msg in _all_msgs[:-_recent_n]:
+                    with st.chat_message(msg["role"], avatar=AVATARS.get(msg["role"])):
+                        st.markdown(msg["content"])
+        _res_idx = max((i for i, m in enumerate(_all_msgs) if m.get("has_result")), default=None)
+        _latest = st.session_state.get("latest_result")
+        for i, msg in enumerate(_all_msgs):
+            if i < len(_all_msgs) - _recent_n:
+                continue
+            with st.chat_message(msg["role"], avatar=AVATARS.get(msg["role"])):
+                if msg.get("welcome"):  # the greeting follows the language switch
+                    st.markdown(WELCOME_TEXT["en" if _lang == "en" else "ru"])
+                elif i == _res_idx and _latest is not None:  # the current design as a card inside the chat
+                    render_result_message(msg, _latest, bos_tier, seller_config)
+                else:
                     st.markdown(msg["content"])
-    _res_idx = max((i for i, m in enumerate(_all_msgs) if m.get("has_result")), default=None)
-    _latest = st.session_state.get("latest_result")
-    for i, msg in enumerate(_all_msgs):
-        if i < len(_all_msgs) - _recent_n:
-            continue
-        with st.chat_message(msg["role"], avatar=AVATARS.get(msg["role"])):
-            if msg.get("welcome"):  # the greeting follows the language switch
-                st.markdown(WELCOME_TEXT["en" if _lang == "en" else "ru"])
-            elif i == _res_idx and _latest is not None:  # the current design as a card inside the chat
-                render_result_message(msg, _latest, bos_tier, seller_config)
-            else:
-                st.markdown(msg["content"])
 
-    # st.chat_input at top level is pinned to the bottom of the screen on desktop and mobile,
-    # so all on-screen wording refers to "the chat box at the bottom of the screen".
-    # Tap options for the bot's open questions: a tap is sent exactly like a typed reply.
-    tapped, tapped_source = None, "tap"
-    if not any(m.get("role") == "user" for m in _all_msgs):
-        _starter = _render_starters(len(_all_msgs))
-        if _starter:
-            tapped, tapped_source = _starter, "typed"  # an example request, read like the customer's own words
-    _opts = st.session_state.get("quick_options") or []
-    if _opts and _all_msgs and _all_msgs[-1].get("role") == "assistant":
-        tapped, tapped_source = _render_quick_reply_card(_opts, len(_all_msgs))
+        # st.chat_input at top level is pinned to the bottom of the screen on desktop and mobile,
+        # so all on-screen wording refers to "the chat box at the bottom of the screen".
+        # Tap options for the bot's open questions: a tap is sent exactly like a typed reply.
+        tapped, tapped_source = None, "tap"
+        if not any(m.get("role") == "user" for m in _all_msgs):
+            _starter = _render_starters(len(_all_msgs))
+            if _starter:
+                tapped, tapped_source = _starter, "typed"  # an example request, read like the customer's own words
+        _opts = st.session_state.get("quick_options") or []
+        if _opts and _all_msgs and _all_msgs[-1].get("role") == "assistant":
+            tapped, tapped_source = _render_quick_reply_card(_opts, len(_all_msgs))
 
     user_prompt = st.chat_input(CHAT_PLACEHOLDER[_lang])
     _source = None
@@ -1324,27 +1411,9 @@ def main() -> None:
         st.session_state.messages.append(_reply)
         st.rerun()
 
-    if st.session_state.latest_result is not None:
-        st.divider()
-        _sig = st.session_state.get("run_signature")
-        _now = (preset, panel_label, inv_label, bat_choice)
-        if _sig is not None and _sig[0] == "chat":
-            if _sig[1:] != _now[1:]:
-                st.info("This design came from the chat. Sidebar equipment changes apply to demo presets only - "
-                        "describe the change in the chat box at the bottom to update this design.")
-        elif _sig is not None and _sig != _now:
-            st.warning("Sidebar selections changed since the last run. Press Run to update this quote.")
-        with st.expander("Full quote, inverter settings and all checks", expanded=is_seller_mode):
-            render_safety_strip(st.session_state.latest_result)
-            render_one_page_quote(
-                st.session_state.latest_result,
-                bos_tier=bos_tier,
-                seller_config=seller_config,
-            )
-            render_inverter_settings_card(st.session_state.latest_result)
-            render_checks_audit(st.session_state.latest_result)
-    else:
-        st.markdown(HOW_IT_WORKS_HTML, unsafe_allow_html=True)
+    with _col_panel:
+        render_design_panel(st.session_state.get("latest_result"), bos_tier, seller_config, is_seller_mode,
+                            (preset, panel_label, inv_label, bat_choice))
 
 
 if __name__ == "__main__":

@@ -47,7 +47,7 @@ def main():
         assert res["status"] == status, f"{name}: status {res['status']} != {status}"
         downloads = at.get("download_button")
         if status == "ok":
-            assert len(downloads) == 2, f"{name}: PDF button missing (result card + full quote)"
+            assert len(downloads) == 3, f"{name}: PDF button missing (chat card, panel card, full quote)"
             assert pdf_pages(build_quote_pdf(res)) == 1, f"{name}: PDF is not exactly one page"
             assert design_basis_text(res).startswith("Designed for: "), f"{name}: design basis missing"
         else:
@@ -78,7 +78,7 @@ def main():
     at.sidebar.text_input[0].set_value("Noor Solar").run()
     at.sidebar.selectbox[0].select("Lahore Home — 10 kW 3-Phase Hybrid with LFP").run()
     [b for b in at.sidebar.button if "Run Selected" in b.label][0].click().run()
-    assert at.session_state.latest_result["status"] == "ok" and len(at.get("download_button")) == 2, "Seller Mode run failed"
+    assert at.session_state.latest_result["status"] == "ok" and len(at.get("download_button")) == 3, "Seller Mode run failed"
     assert any("Noor Solar" in s.value for s in at.subheader), "Seller shop name missing from the quote heading"
     at = run("Quetta Winter Overvoltage Auto-Fix (Demo Moment)")
     at.sidebar.selectbox[1].select("Canadian Solar TOPBiHiKu7-Ntype 720W").run()
@@ -110,7 +110,7 @@ def main():
     res = at.session_state.latest_result
     assert res and res["status"] == "ok", f"chat did not produce a design: {res and res['status']}"
     assert res["design"]["battery"]["N_units"] == 4, "off-grid bill-only backup must be the whole load (4 x 5.12 kWh)"
-    assert len(at.get("download_button")) == 2, "chat design: PDF button missing (result card + full quote)"
+    assert len(at.get("download_button")) == 3, "chat design: PDF button missing (chat card, panel card, full quote)"
     assert "Design ki bunyad" in at.session_state.messages[-1]["content"], "chat reply lacks the design basis"
     # sidebar change after a chat design must NOT offer to replace it with a preset
     at.sidebar.selectbox[3].select(at.sidebar.selectbox[3].options[-1]).run()
