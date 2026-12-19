@@ -70,7 +70,7 @@ class TestQuoteFigures(unittest.TestCase):
         self.assertEqual(short, "24.2 yrs")
         self.assertIn("24.20 years", line)
         self.assertIn("simple payback over 25 years", line)
-        import agent
+        import agent, app
         fin = {"PB_flat": None, "PB_escalated": 24.2, "escalation": 0.05, "C_cap_low": 1.0, "C_cap_high": 2.0,
                "S_1": 1.0}
         res = {"status": "ok", "design": {"pv": {"E_yr_1": 1.0}, "inverter": {"selected_model": "x", "p_rated_kw": 5},
@@ -125,7 +125,7 @@ class TestQuoteContent(unittest.TestCase):
         self.assertIn("[C4.7]", text)
         self.assertIn("DISCO", text)
         self.assertIn("[C1.5]", text)
-        import agent
+        import agent, app
         reply = agent._format_result(res)
         self.assertIn("[C4.7]", reply)
         self.assertIn("DISCO", reply)
@@ -141,7 +141,7 @@ class TestQuoteContent(unittest.TestCase):
         self.assertIn(res["fixes_applied"][0]["action"][:40], text)
 
     def test_pdf_advisories_skip_installer_only_warnings(self):
-        import agent
+        import agent, app
         from unittest import mock
         nulls = {k: None for k in ("city", "connection_phase", "system_mode", "bill_kwh_month", "bill_kwh_year",
                                    "export_wanted", "backup_needed", "sanctioned_load_kw", "h_bk", "a_roof_m2",
@@ -291,19 +291,158 @@ class TestResultCardInChat(unittest.TestCase):
 
     def test_every_example_button_gives_a_passing_design_with_a_sensible_payback(self):
         from unittest import mock
-        import agent
+        import agent, app
         nulls = {k: None for k in ("city", "connection_phase", "system_mode", "bill_kwh_month", "bill_kwh_year",
                                    "export_wanted", "backup_needed", "sanctioned_load_kw", "h_bk", "a_roof_m2",
                                    "export_approved", "approved_kw", "grid_status", "profile", "battery_preference")}
         nulls["appliances"] = []
+        self.assertTrue(A.STARTERS[0][1].startswith(A.PRESET_STARTER_PREFIX), "first starter must run the Quetta auto-fix preset")
         for label, text in A.STARTERS:
-            msgs = [{"role": "assistant", "content": "hi"}, {"role": "user", "content": text}]
-            with mock.patch.object(agent, "_extract_requirements", side_effect=lambda m: dict(nulls)):
-                _, res, _ = agent.chat_turn_with_options(text, msgs)
+            if text.startswith(A.PRESET_STARTER_PREFIX):
+                res = A.run_preset(text.removeprefix(A.PRESET_STARTER_PREFIX))
+                self.assertTrue(res.get("fixes_applied"), f"{label}: preset starter must demonstrate the auto-fix")
+            else:
+                msgs = [{"role": "assistant", "content": "hi"}, {"role": "user", "content": text}]
+                with mock.patch.object(agent, "_extract_requirements", side_effect=lambda m: dict(nulls)):
+                    _, res, _ = agent.chat_turn_with_options(text, msgs)
             self.assertIsNotNone(res, label)
             self.assertEqual(res["status"], "ok", label)
             pb = res["design"]["financials"]["PB_flat"]
             self.assertLess(pb, 6.0, f"{label}: a showcase example should not show a long payback ({pb} y)")
+
+
+
+    def test_design_brief_export_label_matches_engine_export_mode(self):
+        """Design Brief Export chip must match result['design']['financials']['model_inputs']['export_mode']."""
+        import agent, app
+
+        _, nb_res, _ = agent.chat_turn_with_options(
+            "Quetta shop, 3 phase, on-grid, 900 units, net billing, sanctioned load 10 kW",
+            [],
+            language="en",
+        )
+        self.assertIsNotNone(nb_res)
+        self.assertEqual(nb_res["status"], "ok")
+        nb_brief = {k: v for k, v, _ in app._design_brief_items(nb_res, [])}
+        self.assertEqual(nb_brief.get("Export"), "Net billing")
+
+        _, ze_res, _ = agent.chat_turn_with_options(
+            "Lahore home, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP",
+            [],
+            language="en",
+        )
+        self.assertIsNotNone(ze_res)
+        self.assertEqual(ze_res["status"], "ok")
+        ze_brief = {k: v for k, v, _ in app._design_brief_items(ze_res, [])}
+        self.assertEqual(ze_brief.get("Export"), "Zero export")
+
+
+
+    def test_no_what_if_buttons_after_preset(self):
+        """Preset runs must not render What-if buttons and must show plain demo wording + chat hint."""
+        import os
+        from streamlit.testing.v1 import AppTest
+        import agent
+
+        orig_key = agent._get_api_key
+        agent._get_api_key = lambda: None
+        try:
+            app_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")
+            at = AppTest.from_file(app_path, default_timeout=60).run()
+            quetta_btn = [b for b in at.button if "Quetta" in b.label and "auto-fix" in b.label][0]
+            quetta_btn.click().run()
+            self.assertFalse(at.exception)
+            labels = [b.label for b in at.button]
+            for forbidden in ("More backup (6 h)", "Tubular battery", "Net billing"):
+                self.assertNotIn(forbidden, labels)
+            captions = " ".join(c.value for c in at.caption)
+            self.assertIn("Want to try changes? Type them in the chat", captions)
+            asst_msgs = [m["content"] for m in at.session_state.messages if m.get("role") == "assistant"]
+            self.assertTrue(any("Demo design ready: Quetta winter" in m for m in asst_msgs))
+            self.assertFalse(any("status: ok" in m for m in asst_msgs))
+        finally:
+            agent._get_api_key = orig_key
+
+    def test_what_changed_line_same_basis_and_no_change_needed(self):
+        """_what_changed_line compares only same-basis designs and explains plainly when nothing changed."""
+        import agent, app
+
+        msgs = []
+        base_prompt = "Lahore home, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP"
+        msgs.append({"role": "user", "content": base_prompt})
+        reply1, r1, _ = agent.chat_turn_with_options(base_prompt, msgs, language="en")
+        msgs.append({"role": "assistant", "content": reply1})
+        self.assertIsNotNone(r1)
+        self.assertEqual(r1["status"], "ok")
+
+        # 6 h backup on the same Lahore design: 10.24 kWh battery already covers 6 h
+        msgs.append({"role": "user", "content": "6 hours backup"})
+        reply2, r2, _ = agent.chat_turn_with_options("6 hours backup", msgs, language="en")
+        msgs.append({"role": "assistant", "content": reply2})
+        self.assertIsNotNone(r2)
+        self.assertEqual(r2["status"], "ok")
+        no_chg = app._what_changed_line(r1, r2, what_if_phrase="6 hours backup")
+        self.assertTrue(
+            no_chg.startswith("No change needed:") or no_chg.startswith("Changed:"),
+            f"Unexpected diff line: {no_chg}",
+        )
+        if no_chg.startswith("No change needed:"):
+            self.assertIn("already covers 6 h backup", no_chg)
+
+        # Tubular swap on the same Lahore design: should report a real change
+        msgs.append({"role": "user", "content": "tubular battery"})
+        _, r3, _ = agent.chat_turn_with_options("tubular battery", msgs, language="en")
+        self.assertIsNotNone(r3)
+        self.assertEqual(r3["status"], "ok")
+        tub_chg = app._what_changed_line(r2, r3, what_if_phrase="tubular battery")
+        self.assertTrue(tub_chg.startswith("Changed:"), f"Expected Changed: line, got {tub_chg}")
+        self.assertIn("LFP → Tubular", tub_chg)
+        self.assertIn("cost PKR", tub_chg)
+
+        # Different city/basis (Quetta preset vs Lahore chat): must return empty string
+        q_preset = app.run_preset("Quetta Winter Overvoltage Auto-Fix (Demo Moment)")
+        self.assertEqual(app._what_changed_line(q_preset, r1, what_if_phrase="6 hours backup"), "")
+
+
+
+    def test_desktop_pointer_is_status_aware(self):
+        """Desktop chat pointer must say ready only for status==ok and warn for blocked designs."""
+        import agent, app
+
+        _, ok_res, _ = agent.chat_turn_with_options(
+            "Lahore home, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP",
+            [],
+            language="en",
+        )
+        self.assertIsNotNone(ok_res)
+        self.assertEqual(ok_res["status"], "ok")
+        ok_txt = app._desktop_pointer_text(ok_res)
+        self.assertIn("Your design is ready", ok_txt)
+
+        _, blk_res, _ = agent.chat_turn_with_options(
+            "Islamabad, 1 phase, on-grid, 1500 units, net billing, sanctioned load 10 kW, export approved 10 kW",
+            [],
+            language="en",
+        )
+        self.assertIsNotNone(blk_res)
+        self.assertNotEqual(blk_res["status"], "ok")
+        blk_txt = app._desktop_pointer_text(blk_res)
+        self.assertIn("needs a change before a quote", blk_txt)
+        self.assertNotIn("ready", blk_txt.lower())
+
+    def test_all_preset_messages_plain_and_status_aware(self):
+        """Every preset gets a plain message with no '(' tags, and blocked Islamabad never says 'ready'."""
+        import app
+
+        for name in app.PRESET_NAMES:
+            res = app.run_preset(name)
+            msg = app._preset_ready_message(name, res["status"])
+            self.assertNotIn("(", msg, f"Preset message contains internal tag: {msg}")
+            if res["status"] == "ok":
+                self.assertIn("Demo design ready:", msg)
+            else:
+                self.assertNotIn("ready", msg.lower(), f"Non-ok preset must not say ready: {msg}")
+                self.assertIn("needs a change before a quote", msg)
 
 
 if __name__ == "__main__":

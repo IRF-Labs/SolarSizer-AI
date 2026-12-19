@@ -589,5 +589,43 @@ class TestReplyLanguageSwitch(unittest.TestCase):
             self.assertTrue(agent.chat_turn_with_options("Quetta mein ghar hai", msgs)[0].startswith("Design ke liye"))
 
 
+
+class TestWhatIfFollowUps(unittest.TestCase):
+    """What-if follow-ups sent after a passing design yield a new passing design or the expected next question."""
+
+    BASE_DESIGN = "Lahore home, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP"
+
+    def _after_base(self, followup: str):
+        msgs = [{"role": "assistant", "content": "hi"}, {"role": "user", "content": self.BASE_DESIGN}]
+        with mock.patch.object(agent, "_extract_requirements", side_effect=lambda m: dict(NULLS)):
+            reply0, res0, _ = agent.chat_turn_with_options(self.BASE_DESIGN, msgs)
+            self.assertIsNotNone(res0)
+            self.assertEqual(res0["status"], "ok")
+            msgs.append({"role": "assistant", "content": reply0})
+            msgs.append({"role": "user", "content": followup})
+            reply1, res1, opts1 = agent.chat_turn_with_options(followup, msgs)
+        return res0, reply1, res1, opts1
+
+    def test_more_backup_6h_increases_battery(self):
+        res0, _, res1, _ = self._after_base("6 hours backup")
+        self.assertIsNotNone(res1)
+        self.assertEqual(res1["status"], "ok")
+        self.assertGreaterEqual(
+            res1["design"]["battery"]["E_batt_real"],
+            res0["design"]["battery"]["E_batt_real"],
+        )
+
+    def test_cheaper_battery_switches_to_tubular(self):
+        _, _, res1, _ = self._after_base("tubular battery")
+        self.assertIsNotNone(res1)
+        self.assertEqual(res1["status"], "ok")
+        self.assertNotEqual(str(res1["design"]["battery"]["chemistry"]).upper(), "LFP")
+
+    def test_net_billing_asks_sanctioned_load(self):
+        _, _, res1, opts1 = self._after_base("net billing")
+        self.assertIsNone(res1)
+        self.assertTrue(opts1)
+        self.assertEqual(opts1[0]["field"], "sanctioned_load_kw")
+
 if __name__ == "__main__":
     unittest.main()
