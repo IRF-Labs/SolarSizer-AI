@@ -873,7 +873,7 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
         out["export_conflict"] = True
 
     backup = _last_match({
-        True: (r"\bbackup\s+(?:chahiye|chahye|chaiye|needed|required|zaroori)\b"
+        True: (r"(?<!\bno\s)\bbackup\s+(?:chahiye|chahye|chaiye|needed|required|zaroori)\b"
                r"|(?<!n't\s)(?<!dont\s)(?<!not\s)\bneed\s+(?:a\s+)?backup\b|\bwith\s+backup\b"),
         False: (r"\bno\s+backup\b|\bbackup\s+(?:nahi|nahin|nai|na)\b|\bwithout\s+backup\b|\bbackup\s+not\s+needed\b"
                 r"|\b(?:don'?t|do\s+not|does\s+not|doesn'?t)\s+need\s+(?:a\s+|any\s+)?backup\b"
@@ -1103,8 +1103,13 @@ def _merge_extractions(llm: dict[str, Any], rules: dict[str, Any]) -> dict[str, 
 
 
 def _detect_roman_urdu(messages: list[dict[str, Any]]) -> bool:
-    """Roman Urdu if any of the last 3 user messages uses common Roman Urdu words."""
-    recent = " ".join(_user_texts(messages)[-3:])
+    """Roman Urdu if any of the last 3 typed user messages uses common Roman Urdu words. Tapped options ("500 units",
+    "1 phase") carry no language, so they never switch the reply language."""
+    taps = _tap_texts()
+    users = [m for m in _customer_messages(messages)
+             if m.get("role") == "user" and isinstance(m.get("content", ""), str)]
+    typed = [str(m["content"]) for m in users if m.get("source") != "tap" and str(m["content"]).strip() not in taps]
+    recent = " ".join(typed[-3:] or [str(m["content"]) for m in users][-3:])
     return bool(re.search(
         r"\b(hai|hain|hoon|mein|mujhe|humein|chahiye|chahye|ghar|dukan|bijli|kitne|kitna|ka|ki|ko|aur|nahin|nahi|"
         r"ghante|ghanta|haan|jee|shehar|wala|wali|karna|batayein)\b", recent, re.I))
@@ -1130,8 +1135,8 @@ def _ask_next(missing: list[str], data: dict[str, Any], roman_urdu: bool = False
     else:
         example = ("Maslan: \"Quetta, 3 phase, 600 units, hybrid, zero export, 4 ghante backup, LFP\"" if roman_urdu
                    else "Example: \"Quetta, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP\"")
-    lines = [head] + [f"{i}. {prompts[k]}" for i, k in enumerate(keys, 1)] + [example]
-    return "\n".join(lines)
+    lines = [head] + [f"{i}. {prompts[k]}" for i, k in enumerate(keys, 1)]
+    return "\n".join(lines) + "\n\n" + example  # blank line: the example is not part of the last numbered item
 
 
 def _max_backup_hint(result: Any, run_kwargs: dict[str, Any], mode: str | None, phase: str | None,
@@ -1154,6 +1159,152 @@ def _max_backup_hint(result: Any, run_kwargs: dict[str, Any], mode: str | None, 
             return (f"\n\nSuggestion: on {ph}, the inverters we list can carry at most {h} hours of backup. "
                     f"Reply \"{h} hours\"" + (", or tell us if you have a 3-phase connection." if phase == "single_phase" else "."))
     return ""
+
+
+# "You choose" / "khud se design kar do": the customer leaves a choice to us. A safe default is used and stated.
+_DELEGATE_RE = re.compile(
+    r"\bkhud\s+(?:se\s+)?(?:design|chun|choose|decide|faisla|select)|\bkhud\s+se\b[^.\n]{0,25}?\b(?:design|bana|kar|kr|chun)"
+    r"|\b(?:aap|ap|tum)\s+(?:hi\s+|khud\s+)?(?:chun|choose|decide|select|faisla\s+kar|dekh)\w*"
+    r"|\byou\s+(?:choose|decide|pick|select)\b|\byour\s+choice\b|\bapni\s+marzi\b|\bjo\s+(?:behtar|best|munasib)\b"
+    r"|\bwhatever\s+is\s+best\b|\bnot\s+sure\b|\bpata\s+nahi\b|\bmaloom\s+nahi\b|\bdon'?t\s+know\b", re.I)
+# Field named just before a "you choose" ("Battery: aap chun lein"); no field named = every choice field.
+_DELEGATE_FIELDS = (("battery_preference", r"batter|bateri"), ("export_wanted", r"export|billing|metering"),
+                    ("system_mode", r"system"), ("h_bk", r"backup|ghante|hours"), ("connection_phase", r"phase"))
+_SIZE_DESIGN_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(?:kwp|kw)\s+(?:ka\s+)?system\s+(?:hi\s+)?(?:design|bana|laga)"
+    r"|design\s+(?:me\s+|us\s+)?(?:a\s+)?(\d+(?:\.\d+)?)\s*(?:kwp|kw)\s+system", re.I)
+
+
+def _delegated_fields(texts: list[str]) -> set[str]:
+    """Fields the customer left to us across their messages ("aap chun lein", "you choose", "khud se design kar do")."""
+    fields: set[str] = set()
+    for text in texts:
+        for m in _DELEGATE_RE.finditer(text or ""):
+            before = text[max(0, m.start() - 25):m.start()].lower()
+            # the field must be named right before ("Battery: aap chun lein", "battery ka aap dekh lein")
+            named = [f for f, pat in _DELEGATE_FIELDS
+                     if re.search(rf"(?:{pat})\w*\s*(?:[:\-]\s*)?(?:(?:ka|ki|ke|type)\s+)?$", before)]
+            if named:
+                fields.add(named[-1])
+            elif not re.search(r"not\s+sure|pata\s+nahi|maloom\s+nahi|don'?t\s+know", m.group(0), re.I):
+                # A bare "you choose": every choice we can safely make (never the phase, which only the site knows).
+                fields.update(("battery_preference", "export_wanted", "system_mode", "h_bk"))
+    return fields
+
+
+def _size_design_kw(texts: list[str]) -> float | None:
+    """'Design a 7 kW system' / '7 kW system hi design kar dein': the latest system size the customer asked us to use."""
+    found = None
+    for text in texts:
+        for m in _SIZE_DESIGN_RE.finditer(text or ""):
+            value = float(m.group(1) or m.group(2))
+            if 0.5 <= value <= 100.0:
+                found = value
+    return found
+
+
+def _quick_replies(missing: list[str], roman_urdu: bool, cities: dict[str, Any], size_kw: str | None) -> list[dict[str, Any]]:
+    """Tap options for each open question: {"field", "title", "choices": [(button label, text sent as the reply)]}.
+    Every reply text is wording the parser already reads, so a tap and a typed answer give the same result.
+    Options are always in English (short and clear on a button); the chat replies stay in the customer's language,
+    and taps never change that language."""
+    ru = False
+    you = "Aap chun lein" if ru else "You choose"
+    groups: dict[str, tuple[str, list[tuple[str, str]]]] = {
+        "city": ("Shehar" if ru else "City", [(c, c) for c in cities]),
+        "system_mode": ("System" if ru else "System", [
+            ("Hybrid", "hybrid"), ("On-grid", "on-grid"), ("Off-grid", "off-grid"),
+            (you, "System: aap chun lein" if ru else "System: you choose")]),
+        "connection_phase": ("Phase", [
+            ("1-phase", "1 phase"), ("3-phase", "3 phase"),
+            ("Pata nahi" if ru else "Not sure", "Phase: pata nahi" if ru else "Phase: not sure")]),
+        "usage": ("Mahana units (bill par)" if ru else "Monthly units (on the bill)",
+                  [(f"{u} units", f"{u} units") for u in (300, 500, 800, 1200)]),
+        "export_wanted": ("Grid export", [
+            ("Net billing", "net billing"), ("Zero export", "zero export"),
+            (you, "Export: aap chun lein" if ru else "Export: you choose")]),
+        "sanctioned_load_kw": ("Sanctioned load (bill par)" if ru else "Sanctioned load (on the bill)",
+                               [(f"{k} kW", f"sanctioned load {k} kW") for k in (3, 5, 7, 10, 15)]),
+        "backup_needed": ("Battery backup", [
+            ("Haan" if ru else "Yes", "Haan, backup chahiye" if ru else "Yes, I need backup"),
+            ("Nahi" if ru else "No", "Backup nahi chahiye" if ru else "No backup")]),
+        "h_bk": ("Backup ghante" if ru else "Backup hours", [
+            (f"{h} h", f"{h} ghante backup" if ru else f"{h} hours backup") for h in (2, 4, 6, 8)] + [
+            (you, "Backup: aap chun lein" if ru else "Backup: you choose")]),
+        "battery_preference": ("Battery", [
+            ("Lithium (LFP)", "LFP battery"), ("Tubular", "tubular battery"),
+            (you, "Battery: aap chun lein" if ru else "Battery: you choose")]),
+    }
+    out = []
+    for key in _ASK_ORDER:
+        if key not in missing or key not in groups:
+            continue
+        title, choices = groups[key]
+        choices = list(choices)
+        if key == "usage" and size_kw:
+            choices.append((f"{size_kw} kW system hi design kar dein" if ru else f"Design a {size_kw} kW system",
+                            f"{size_kw} kW system hi design kar dein" if ru else f"Design a {size_kw} kW system"))
+        out.append({"field": key, "title": title, "choices": choices,
+                    "own_label": "✏️ Likhein" if ru else "✏️ Other", "roman_urdu": ru,
+                    "own_hint": _OWN_INPUT.get(key, ("", ""))[0]})
+    return out
+
+
+_OWN_INPUT = {  # "type your own" box per question: (placeholder, how a bare number is sent)
+    "city": ("Quetta", "{v}"), "system_mode": ("hybrid / on-grid / off-grid", "{v}"),
+    "connection_phase": ("1 phase / 3 phase", "{v}"), "usage": ("650", "{v} units"),
+    "export_wanted": ("net billing / zero export", "{v}"), "sanctioned_load_kw": ("8", "sanctioned load {v} kW"),
+    "backup_needed": ("haan / nahi", "{v}"), "h_bk": ("5", "{v} hours backup"),
+    "battery_preference": ("LFP / tubular", "{v}"),
+}
+
+
+def own_answer_text(field: str, value: str, roman_urdu: bool = False) -> str:
+    """What a 'type your own' entry sends: a bare number gets its unit ("650" -> "650 units"), words go as typed."""
+    value = (value or "").strip()
+    if not value:
+        return ""
+    if re.fullmatch(r"\d+(?:\.\d+)?", value) and field in _OWN_INPUT:
+        fmt = _OWN_INPUT[field][1]
+        if field == "h_bk" and roman_urdu:
+            fmt = "{v} ghante backup"
+        return fmt.format(v=value)
+    return value
+
+
+def _tap_texts() -> set[str]:
+    """Every text a tap option can send (both languages), so the language check can ignore taps."""
+    every = list(_ASK_ORDER)
+    out: set[str] = set()
+    for ru in (False, True):
+        for group in _quick_replies(every, ru, {}, None):
+            out.update(text for _, text in group["choices"])
+    return out
+
+
+def _units_for_size(target_kw: float, run_kwargs: dict[str, Any]) -> float:
+    """Monthly units for which the engine sizes the array closest to (not above) target_kw AND the design passes every
+    hard check, so a customer who only knows the system size gets a real engine design of (at most) that size. When
+    the connection cannot take the full size (e.g. the 1-phase inverter limit) this is the largest design that can.
+    Searched in steps of 10 units."""
+    def fits(units: float) -> bool:
+        kw = dict(run_kwargs, appliances=None, bill_kwh_month=units, bill_kwh_year=None)
+        res = run_design_pipeline(**kw) or {}
+        pv = (res.get("design") or {}).get("pv") or {}
+        val = pv.get("P_pv_real")
+        return (isinstance(val, (int, float)) and float(val) <= target_kw + 1e-6
+                and res.get("status") != "hard_fail")
+
+    lo, hi = 3, 800  # x 10 units: 30 .. 8,000 units/month
+    if not fits(lo * 10.0):
+        return lo * 10.0
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if fits(mid * 10.0):
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo * 10.0
 
 
 def _system_size_kw(text: str) -> str | None:
@@ -1186,6 +1337,13 @@ def _array_failed(result: Any) -> bool:
 
 def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[str, dict[str, Any] | None]:
     """Handle one Streamlit chat turn and return (reply_text, pipeline_result_or_none)."""
+    reply, result, _options = chat_turn_with_options(user_prompt, messages)
+    return reply, result
+
+
+def chat_turn_with_options(user_prompt: str, messages: list[dict[str, Any]]
+                           ) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]]]:
+    """One chat turn: (reply_text, pipeline_result_or_none, tap options for the open questions)."""
     try:
         # Import lazily: app.py imports this module before its fixture dictionaries exist.
         import app as app_module
@@ -1236,6 +1394,20 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
                       "Note: that number could answer more than one question. Please add the unit, e.g. \"600 units\" "
                       "or \"4 hours\".\n\n")
 
+        user_texts = _user_texts(messages)
+        delegated = _delegated_fields(user_texts)
+        size_target = _size_design_kw(user_texts)
+        assumed: list[str] = []  # choices the customer left to us, stated in the design basis
+        if phase not in ("single_phase", "three_phase") and "connection_phase" in delegated:
+            notice += ("Phase check karne ka tareeqa: meter par \"3 Phase\" ya \"3Φ\" likha ho aur ghar mein 3 alag "
+                       "phase wires aati hon to three-phase hai; warna aam tor par ghar single-phase hota hai.\n\n"
+                       if roman_urdu else
+                       "How to check the phase: if the meter says \"3 Phase\" or \"3Φ\" and three separate phase wires "
+                       "come in, it is three-phase; otherwise a home is usually single-phase.\n\n")
+        if mode not in ("hybrid", "on_grid", "off_grid") and "system_mode" in delegated:
+            mode = "on_grid" if backup_needed is False else "hybrid"
+            assumed.append(f"{mode.replace('_', '-')} system")
+
         # Mode-aware routing: never ask grid questions on off-grid, or battery questions on on-grid.
         if mode == "off_grid":
             export_wanted, backup_needed, sanctioned = False, True, None
@@ -1249,6 +1421,9 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
             backup_needed = True  # hybrid means solar + grid + battery
         if isinstance(h_bk, (int, float)) and h_bk > 0 and backup_needed is None:
             backup_needed = True
+        if mode != "off_grid" and export_wanted not in (True, False) and "export_wanted" in delegated:
+            export_wanted = False  # zero export: no net-metering paperwork
+            assumed.append("zero export")
         if mode is None and backup_needed is True and export_wanted in (True, False):
             # A battery plus a grid-export choice (net billing or zero export) is only possible on a hybrid.
             mode = "hybrid"
@@ -1256,6 +1431,11 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
                        "(solar + grid + battery). Off-grid chahiye to bata dein.\n\n" if roman_urdu else
                        "Note: battery backup together with a grid export choice means a hybrid system "
                        "(solar + grid + battery). Say off-grid if there is no grid.\n\n")
+        if (mode in ("hybrid", "off_grid") or backup_needed is True) and mode != "on_grid" \
+                and battery_pref not in ("lfp", "tubular") and "battery_preference" in delegated:
+            battery_pref = "lfp"
+            assumed.append("LFP battery")
+        h_bk_delegated = "h_bk" in delegated and h_bk is None
 
         missing: list[str] = []
         if city_name is None:
@@ -1266,7 +1446,7 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
             missing.append("connection_phase")
         if (bill_month is None and bill_year is None and raw_appliances and len(appliances) != len(raw_appliances)):
             missing.append("appliance_details")
-        if (bill_month is None and bill_year is None and not appliances) or (
+        if (bill_month is None and bill_year is None and not appliances and size_target is None) or (
             bill_month is not None and (not isinstance(bill_month, (int, float)) or bill_month <= 0)
         ) or (bill_year is not None and (not isinstance(bill_year, (int, float)) or bill_year <= 0)):
             missing.append("usage")
@@ -1280,7 +1460,7 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
         if mode != "on_grid":
             if backup_needed not in (True, False):
                 missing.append("backup_needed")
-            if backup_needed is True and h_bk is None:
+            if backup_needed is True and h_bk is None and not h_bk_delegated:
                 missing.append("h_bk")
             if (mode in ("hybrid", "off_grid") or backup_needed is True) and battery_pref not in ("lfp", "tubular"):
                 missing.append("battery_preference")
@@ -1306,7 +1486,7 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
                              + (" 1-phase ghar ke liye hybrid chunein (battery ke saath; grid bhi istemal hota hai)." if hint_1ph else "")
                              if roman_urdu else
                              f"Our equipment list has no inverter for that phase and system yet. Available: {listed}."
-                             + (" For a 1-phase home, choose hybrid (with a battery; it still uses the grid)." if hint_1ph else "")), None
+                             + (" For a 1-phase home, choose hybrid (with a battery; it still uses the grid)." if hint_1ph else "")), None, []
         if export_conflict and mode == "off_grid":
             notice += ("Note: off-grid system mein grid connection nahi hota, is liye net metering / export nahi ho "
                        "sakta. Design off-grid ke hisaab se hai.\n\n" if roman_urdu else
@@ -1318,6 +1498,11 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
                        "Note: you asked for both zero export and selling to the grid; only one can apply.\n\n")
         if missing:
             size_kw = _system_size_kw(all_user_text) if "usage" in missing else None
+            options = _quick_replies(missing, roman_urdu, app_module.CITIES, size_kw)
+            if assumed:
+                notice += (f"Aap ne humein chunne ko kaha, is liye: {', '.join(assumed)} (badalna ho to bata dein).\n\n"
+                           if roman_urdu else
+                           f"You left these to us, so: {', '.join(assumed)} (tell me to change any).\n\n")
             if size_kw is not None:
                 notice += (f"Note: {size_kw} kW system ka size hai. Sahi size engine aap ki mahana bijli units se "
                            "nikalta hai (bill par \"units\" likhe hote hain, maslan 600 units), taake system na chhota "
@@ -1330,7 +1515,7 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
                 # The last reply answered none of the open questions: say so instead of looping verbatim.
                 question = ("Shukriya. Is jawab se yeh sawal abhi baqi hain:\n" if roman_urdu
                             else "Thanks. That reply did not cover these yet:\n") + question
-            return notice + question, None
+            return notice + question, None, options
 
         battery_spec = None
         prices = app_module.PRICES_PKR
@@ -1376,7 +1561,20 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
             profile=profile,
             auto_fix=True,
         )
+        units_from_size = None
+        if size_target is not None and bill_month is None and bill_year is None and not appliances:
+            # Only a system size was given: design the array the engine sizes closest to it, and say so.
+            units_from_size = _units_for_size(size_target, run_kwargs)
+            bill_month = units_from_size
+            run_kwargs.update(appliances=None, bill_kwh_month=units_from_size)
         pipeline_result = run_design_pipeline(**run_kwargs)
+        if units_from_size is not None and isinstance(pipeline_result, dict):
+            got = ((pipeline_result.get("design") or {}).get("pv") or {}).get("P_pv_real")
+            if isinstance(got, (int, float)) and got < size_target - float(app_module.PANEL_580W["p_mp"]) / 1000.0:
+                notice += (f"Note: {size_target:g} kW is connection aur inverter par pura nahi ban sakta; sab checks "
+                           f"pass karne wala sab se bara design {got:.2f} kWp hai.\n\n" if roman_urdu else
+                           f"Note: a full {size_target:g} kW does not fit this connection and inverter; the largest "
+                           f"design that passes every check is {got:.2f} kWp.\n\n")
         hint = _max_backup_hint(pipeline_result, run_kwargs, mode, phase, h_bk, roman_urdu)
         if isinstance(pipeline_result, dict):
             load = (pipeline_result.get("design") or {}).get("load") or {}
@@ -1399,9 +1597,13 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
             }
             if h_bk_assumed:
                 pipeline_result["design_basis"]["h_bk_assumed"] = True
+            if units_from_size is not None:
+                pipeline_result["design_basis"]["size_kw"] = size_target
+            if assumed:
+                pipeline_result["design_basis"]["assumed"] = assumed
         backup_advice = mode in ("hybrid", "off_grid") and h_bk_used > 1.0 and (bool(hint) or not _array_failed(
             pipeline_result))
-        return notice + _format_result(pipeline_result, roman_urdu, backup_advice) + hint, pipeline_result
+        return notice + _format_result(pipeline_result, roman_urdu, backup_advice) + hint, pipeline_result, []
 
     except Exception as exc:
         # Keep the UI responsive without exposing secrets or issuing an unverified quote.
@@ -1410,4 +1612,4 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
             "I could not complete this chat turn because of a configuration or processing error. "
             "No quotation has been issued. Please check the application logs and confirm that "
             f"the required dependencies and API secret are configured. (Details: {type(exc).__name__})"
-        ), None
+        ), None, []

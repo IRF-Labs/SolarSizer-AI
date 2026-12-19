@@ -108,7 +108,10 @@ def design_basis_text(result: dict[str, Any]) -> str:
             label = f"{label} supply ({inv_label} inverter selected)"
         parts.append(label)
     e_day = load.get("E_day")
-    if basis.get("units_month"):  # the figure the customer gave (a yearly bill is shown per month)
+    if basis.get("units_month") and basis.get("size_kw"):  # only a system size was given
+        parts.append(f"{float(basis['size_kw']):g} kW size asked (covers about {float(basis['units_month']):,.0f} "
+                     "units/month)")
+    elif basis.get("units_month"):  # the figure the customer gave (a yearly bill is shown per month)
         parts.append(f"about {float(basis['units_month']):,.0f} units/month")
     elif e_day:
         parts.append(f"about {e_day * 30:,.0f} units/month ({e_day:.1f} kWh/day)")
@@ -122,6 +125,9 @@ def design_basis_text(result: dict[str, Any]) -> str:
         parts.append("LFP battery" if chem == "LFP" else "tubular lead-acid battery")
     elif mode:
         parts.append("no battery")
+    assumed = [str(a) for a in (basis.get("assumed") or []) if a]
+    if parts and assumed:
+        parts[-1] += f"; our choice (you asked us to choose): {', '.join(assumed)}"
     return "Designed for: " + ", ".join(parts) if parts else ""
 
 
