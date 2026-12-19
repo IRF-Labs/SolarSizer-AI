@@ -1156,6 +1156,18 @@ def _max_backup_hint(result: Any, run_kwargs: dict[str, Any], mode: str | None, 
     return ""
 
 
+def _system_size_kw(text: str) -> str | None:
+    """A system size the customer named in kW ("7kw tak", "5 kW system"), not a sanctioned load or export approval."""
+    for m in re.finditer(r"(?<![\d.\-])(\d+(?:\.\d+)?)\s*(?:kwp|kw|kilo\s?watts?)\b", text or "", re.I):
+        around = text[max(0, m.start() - 30):m.end() + 15].lower()
+        if any(w in around for w in ("sanction", "approv", "load", "manzoor")):
+            continue
+        value = float(m.group(1))
+        if 0 < value <= 1000:
+            return f"{value:g}"
+    return None
+
+
 def _profile_from_text(text: str) -> str:
     """Commercial only from clear shop / business wording; "store" counts only as a noun ("my store", "general
     store"), never the verb ("a battery to store power for my home")."""
@@ -1237,6 +1249,13 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
             backup_needed = True  # hybrid means solar + grid + battery
         if isinstance(h_bk, (int, float)) and h_bk > 0 and backup_needed is None:
             backup_needed = True
+        if mode is None and backup_needed is True and export_wanted in (True, False):
+            # A battery plus a grid-export choice (net billing or zero export) is only possible on a hybrid.
+            mode = "hybrid"
+            notice += ("Note: battery backup aur grid export ka intikhab, dono ka matlab hybrid system hai "
+                       "(solar + grid + battery). Off-grid chahiye to bata dein.\n\n" if roman_urdu else
+                       "Note: battery backup together with a grid export choice means a hybrid system "
+                       "(solar + grid + battery). Say off-grid if there is no grid.\n\n")
 
         missing: list[str] = []
         if city_name is None:
@@ -1298,6 +1317,14 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
                        if roman_urdu else
                        "Note: you asked for both zero export and selling to the grid; only one can apply.\n\n")
         if missing:
+            size_kw = _system_size_kw(all_user_text) if "usage" in missing else None
+            if size_kw is not None:
+                notice += (f"Note: {size_kw} kW system ka size hai. Sahi size engine aap ki mahana bijli units se "
+                           "nikalta hai (bill par \"units\" likhe hote hain, maslan 600 units), taake system na chhota "
+                           "ho na zaroorat se bara.\n\n" if roman_urdu else
+                           f"Note: {size_kw} kW is a system size. The engine works out the right size from your monthly "
+                           "units (printed on the bill, e.g. \"600 units\"), so the system is neither too small nor "
+                           "oversized.\n\n")
             question = _ask_next(missing, extracted, roman_urdu, smart)
             if question.strip() == _previous_assistant(messages).strip():
                 # The last reply answered none of the open questions: say so instead of looping verbatim.

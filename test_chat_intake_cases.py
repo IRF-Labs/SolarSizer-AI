@@ -326,5 +326,53 @@ class TestChatReplyText(unittest.TestCase):
         self.assertIn("lower monthly usage", reply)
 
 
+class TestIntakeFollowUpQuestions(unittest.TestCase):
+    """Follow-up questions use what the customer already said and explain what a system size in kW cannot answer."""
+
+    TURNS = ["Mujhay bhi solar setup lagwana hai..", "Khud se koi system design kr k de do.. 7kw tk..Quetta mein",
+             "Quetta, 1 phase, 7kw, battery backup 5 hours, zero export"]
+
+    def test_battery_backup_with_an_export_choice_is_a_hybrid(self):
+        reply, res = chat(self.TURNS)[-1]
+        self.assertIsNone(res)
+        self.assertNotIn(agent._PROMPTS_RU["system_mode"], reply)
+        self.assertIn("hybrid", reply.lower())
+        self.assertIn("600 units", reply)  # monthly units are still asked
+        self.assertIn(agent._PROMPTS_RU["battery_preference"], reply)
+
+    def test_that_hybrid_is_designed_once_units_and_battery_are_given(self):
+        reply, res = chat(self.TURNS + ["600 units, LFP"])[-1]
+        self.assertIsNotNone(res, reply)
+        self.assertEqual(res["status"], "ok")
+        self.assertIn("hybrid", res["design"]["inverter"]["model"].lower())
+
+    def test_system_size_in_kw_is_explained_when_units_are_missing(self):
+        reply, _ = chat(self.TURNS)[-1]
+        self.assertIn("7 kW", reply)
+        self.assertIn("units", reply)
+
+    def test_english_system_size_note(self):
+        reply, _ = chat(["I want a 5 kW system in Lahore, 3 phase, hybrid, net billing, LFP, 4 hours backup"])[-1]
+        self.assertIn("5 kW", reply)
+        self.assertIn("monthly units", reply.lower())
+
+    def test_sanctioned_load_is_not_read_as_a_system_size(self):
+        reply, _ = chat(["Lahore, 3 phase, hybrid, net billing, sanctioned load 10 kW, LFP, 4 hours backup"])[-1]
+        self.assertNotIn("10 kW", reply)
+
+    def test_no_system_size_note_once_units_are_given(self):
+        reply, res = chat(["Quetta, 1 phase, 7kw, 600 units, battery backup 5 hours, zero export, LFP"])[-1]
+        self.assertIsNotNone(res, reply)
+        self.assertNotIn("is the system size", reply)
+
+    def test_off_grid_and_on_grid_choices_are_kept(self):
+        _, res = chat(["Quetta, 1 phase, off-grid, 600 units, 8 hours backup, LFP"])[-1]
+        self.assertIsNotNone(res)
+        self.assertEqual(res["design"]["battery"]["chemistry"], "LFP")
+        reply, _ = chat(["Lahore, 3 phase, on-grid, 600 units, zero export"])[-1]
+        self.assertNotIn(agent._PROMPTS_EN["battery_preference"], reply)
+        self.assertNotIn("hybrid", reply.split("\n")[0].lower())
+
+
 if __name__ == "__main__":
     unittest.main()
