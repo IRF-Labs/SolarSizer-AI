@@ -182,7 +182,7 @@ def _extract_backup_hours(messages: list[dict[str, Any]]) -> float | None:
         return None
 
     # Adjacent forms only: a wide window would pick up appliance hours ("fridge 24 hours ... need backup").
-    _H = r"(?:hours?|hrs?|hr|ghant(?:a|e|ay|y|ey)?)"
+    _H = r"(?:hours?|hrs?|hr|h|ghant(?:a|e|ay|y|ey|on|o)?)"
     patterns = (
         rf"\b(\d+(?:\.\d+)?)\s*{_H}\s+(?:of\s+|ka\s+|ki\s+|ke\s+)?(?:battery\s+|power\s+|ups\s+)?backup\b",
         rf"\bbackup\s*(?:should\s+be|time|duration|for|of|ke\s+liye|ka|ki|:|=|-|chahiye)?\s*(?:of\s+|about\s+|around\s+)?(\d+(?:\.\d+)?)\s*{_H}\b",
@@ -209,7 +209,7 @@ def _extract_backup_hours(messages: list[dict[str, Any]]) -> float | None:
         if re.search(r"backup.{0,50}(?:how many|hours?|kitne|ghante)|(?:how many|kitne).{0,50}backup", previous_assistant, re.I):
             answer = user_messages[-1]
             match = re.fullmatch(
-                r"\s*(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr|ghant(?:a|e|ay)?)?\s*",
+                r"\s*(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr|h|ghant(?:a|e|ay|y|ey|on|o)?)?\s*",
                 answer, re.I,
             )
             if match:
@@ -552,14 +552,46 @@ def _asked_fields(text: str) -> list[str]:
     return asked
 
 
-def _last_match(patterns: dict[Any, str], text: str) -> Any:
-    """Return the value whose pattern matches latest in the text (later statements win)."""
+def _last_match(patterns: dict[Any, str], text: str, skip_negated: bool = False) -> Any:
+    """Return the value whose pattern matches latest in the text (later statements win).
+    With skip_negated, a match that is negated ("teen phase nahi hai", "not 3 phase") is ignored."""
     best, best_pos = None, -1
     for value, pat in patterns.items():
         for m in re.finditer(pat, text, re.I):
+            if skip_negated and (
+                re.match(r"\s*(?:hai\s*)?(?:nahi|nahin|nai|not)\b", text[m.end():m.end() + 14], re.I)
+                or re.search(r"\b(?:not|no|nahi)\s*$", text[max(0, m.start() - 6):m.start()], re.I)
+            ):
+                continue
             if m.start() >= best_pos:
                 best, best_pos = value, m.start()
     return best
+
+
+_NUM_WORDS = {"one": 1, "ek": 1, "aik": 1, "two": 2, "do": 2, "three": 3, "teen": 3, "four": 4, "char": 4, "chaar": 4,
+              "five": 5, "panch": 5, "paanch": 5, "six": 6, "chhe": 6, "chay": 6, "seven": 7, "saat": 7,
+              "eight": 8, "aath": 8, "nine": 9, "nau": 9, "ten": 10, "das": 10}
+_DURATION_RE = re.compile(
+    r"\b(\d+(?:\.\d+)?)\+?(?:\s*(?:-|to|se)\s*(\d+(?:\.\d+)?))?\s*(?:hours?|hrs?|hr|h|ghant(?:a|e|ay|y|ey|on|o)?)\b", re.I)
+_FILLER = frozenset("""mujhe mujhay mujhko chahiye chahie chahiyen chahiya about around approx approximately takriban
+taqriban lagbhag roughly at least minimum kam se bas ji jee tak kafi backup ka ki ke liye raat ko i need want for of please
+haan yes the a hai ho jaye jata jaata jati jaati hoti hota load shedding bijli battery power ups time duration should be is
+and aur ya sirf only just total hours hour hrs hr ghante ghanta""".split())
+
+
+def _clause_backup_hours(clause: str) -> float | None:
+    """The backup duration in one clause if the clause is only that duration plus filler words, else None."""
+    text = clause.lower()
+    text = re.sub(r"\b(" + "|".join(_NUM_WORDS) + r")\b(?=\s*(?:hours?|hrs?|hr|h|ghant\w*)\b)",
+                  lambda m: str(_NUM_WORDS[m.group(1)]), text)
+    found = _DURATION_RE.findall(text)
+    if len(found) != 1:
+        return None
+    rest = _DURATION_RE.sub(" ", text)
+    if any(tok not in _FILLER for tok in re.findall(r"[a-z']+|\d+(?:\.\d+)?", rest)):
+        return None
+    v = max(float(x) for x in found[0] if x)
+    return v if 0 < v <= 24 else None
 
 
 def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dict[str, Any]:
@@ -575,7 +607,7 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
     out["connection_phase"] = _last_match({
         "single_phase": r"\b(?:1|one|single|ek|aik)\s*-?\s*(?:phase|ph)\b",
         "three_phase": r"\b(?:3|three|teen)\s*-?\s*(?:phase|ph)\b",
-    }, joined)
+    }, joined, skip_negated=True)
 
     out["system_mode"] = _last_match({
         "off_grid": r"\boff\s*-?\s*grid\b|\boffgrid\b|grid\s+(?:nahi|nahin|nai)\s+hai|\bno\s+grid\b|without\s+grid",
@@ -607,14 +639,16 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
             tail = m.group(2).lower()
             if val <= 0:
                 continue
-            before = text[max(0, m.start() - 14):m.start()].lower()
+            before = text[max(0, m.start() - 26):m.start()].lower()
             monthly = re.match(r"\s*(?:per\s*month|/\s*month|monthly|mahana|mahine)", tail)
-            daily = (re.match(r"\s*(?:daily|per\s*day|a\s+day|/\s*day|roz(?:ana)?|har\s+din)\b", tail)
-                     or re.search(r"\b(?:roz|rozana|har\s+din|daily|per\s+day)\s*$", before))
+            daily = (re.match(r"\s*(?:daily|per\s*day|a\s+day|/\s*day|every\s*day|each\s+day|roz(?:ana)?|har\s+din|din\s+(?:ka|ke|ki))\b", tail)
+                     or re.search(r"\b(?:roz|rozana|har\s+din|daily|per\s+day|every\s*day)(?:\s+(?:ka|ke|ki|usage|use|consumption|is|:|=))*\s*$", before))
             if re.search(r"year|annual|saal|yearly|/\s*yr", tail):
                 bill_y, bill_m = val, None
             elif daily and not monthly:
-                bill_m, bill_y = round(val * 30, 1), None  # a daily figure, stated per month in the design basis
+                # a daily figure, stated per month in the design basis; an implausible monthly total (> 3000)
+                # means the marker probably belonged to another phrase ("600 units roz load shedding"): ask instead.
+                bill_m, bill_y = (round(val * 30, 1) if val * 30 <= 3000 else None), None
             else:
                 bill_m, bill_y = val, None
     out["bill_kwh_month"], out["bill_kwh_year"] = bill_m, bill_y
@@ -626,21 +660,14 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
             sanc = float(m.group(1) or m.group(2))
     out["sanctioned_load_kw"] = sanc
 
-    # A duration counts as backup hours ONLY when it answers the backup-hours question. Each comma-separated clause
-    # is judged alone: it must hold one duration and no appliance / daily-usage words (so "AC chalta hai 8 hours",
-    # "8 hours AC chalta hai", "evening 6 hours" are asked about, never guessed), while "mujhe 4 ghante chahiye",
-    # "about 4 hours" and "4-5 hours" (the larger value) are accepted.
+    # A duration counts as backup hours ONLY when it answers the backup-hours question, and only when the rest of its
+    # clause is plain filler ("mujhe 4 ghante chahiye", "about 4 hours", "4-5 hours" -> the larger value). Anything
+    # else in the clause ("AC chalta hai 8 hours", "lights 6 hours", "shaam ko 4 ghante") is asked about, never guessed.
     hb = None
-    _dur = re.compile(r"\b(\d+(?:\.\d+)?)(?:\s*(?:-|to|se)\s*(\d+(?:\.\d+)?))?\s*(?:hours?|hrs?|hr|ghant(?:a|e|ay|y|ey)?)\b", re.I)
-    _run = re.compile(r"\b(?:ac|a/c|fans?|fridge|freezer|motor|pump|tv|geyser|iron|chalta|chalti|chalte|chalu|runs?|running|istemal|"
-                      r"evening|morning|shaam|subah|daytime|daily|roz|rozana|har\s+din|per\s+day|a\s+day)\b", re.I)
     for text in _texts_answering(messages, "h_bk"):
-        for clause in re.split(r"[,;\n]", text):
-            found = _dur.findall(clause)
-            if len(found) != 1 or _run.search(clause):
-                continue
-            v = max(float(x) for x in found[0] if x)
-            if 0 < v <= 72:
+        for clause in re.split(r"[,;\n]|\.(?!\d)", text):
+            v = _clause_backup_hours(clause)
+            if v is not None:
                 hb = v
     out["h_bk"] = hb
 
@@ -649,16 +676,17 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
     asked = _asked_fields(_previous_assistant(messages))
     asked_bools = [f for f in asked if f in _BOOL_FIELDS]
     if len(asked_bools) == 1 and out.get(asked_bools[0]) is None:
-        if re.fullmatch(rf"\s*{_YES}[\s.!]*", latest):
+        if re.fullmatch(rf"\s*{_YES}(?:\s+(?:ji|jee|please|plz|chahiye|chahiya|bilkul|zaroor|thanks))*[\s.!]*", latest):
             out[asked_bools[0]] = True
-        elif re.fullmatch(rf"\s*{_NO}[\s.!]*", latest):
+        elif re.fullmatch(rf"\s*(?:ji\s+)?{_NO}(?:\s+(?:ji|jee|thanks|thank you|chahiye|chahiya))*[\s.!]*", latest):
             out[asked_bools[0]] = False
     if out.get("connection_phase") is None:
         for answer in _texts_answering(messages, "connection_phase"):  # remembered on later turns too
             for clause in re.split(r"[,;\n]", answer):
-                if re.fullmatch(r"\s*(?:1|one|single|ek|aik)[\s.!]*", clause, re.I):
+                clause = re.sub(r"^\s*\d+[.)]\s+(?=\S)", "", clause)  # numbered reply "3. single"
+                if re.fullmatch(r"\s*(?:ji\s+)?(?:1|one|single|ek|aik)(?:\s+(?:hai|wala|wali|ji))?[\s.!?]*", clause, re.I):
                     out["connection_phase"] = "single_phase"
-                elif re.fullmatch(r"\s*(?:3|three|teen)[\s.!]*", clause, re.I):
+                elif re.fullmatch(r"\s*(?:ji\s+)?(?:3|three|teen)(?:\s+(?:hai|wala|wali|ji))?[\s.!?]*", clause, re.I):
                     out["connection_phase"] = "three_phase"
     if "usage" in asked and bill_m is None and bill_y is None:
         m = re.fullmatch(r"\s*(\d[\d,]*(?:\.\d+)?)\s*", latest)

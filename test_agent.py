@@ -196,5 +196,49 @@ class TestAgentIntake(unittest.TestCase):
         self.assertEqual(phase("single, 4 ghante", True), "single_phase")
 
 
+    def test_ambiguous_daily_marker_asks_instead_of_guessing_units(self):
+        g = lambda x: agent._rule_extract([{"role": "user", "content": x}], {"Lahore": {}})["bill_kwh_month"]
+        self.assertIsNone(g("600 units roz load shedding hoti hai"))   # would be 18000 a month: ask instead
+        self.assertIsNone(g("600 units roz 8 ghante bijli jati hai"))
+        for text in ("roz ke 20 units", "roz ka 20 unit kharch hota hai", "daily usage 20 units", "Daily usage is 20 kWh",
+                     "per day consumption 20 kwh", "20 units every day", "20 units din ka", "har roz 20 units", "20 units/day"):
+            self.assertEqual(g(text), 600.0, text)
+
+    def test_backup_hours_answer_must_be_only_the_duration_plus_filler(self):
+        q = agent._PROMPTS_EN["h_bk"]
+
+        def answer(text):
+            m = [{"role": "assistant", "content": q}, {"role": "user", "content": text}]
+            return agent._extract_backup_hours(m) or agent._rule_extract(m, {"Lahore": {}})["h_bk"]
+
+        for text in ("4 ghanton ka backup chahiye", "4 ghanton", "four hours", "char ghante", "4+ hours", "4h",
+                     "at least 4 hours", "kam se kam 4 ghante", "raat ko 4 ghante", "4"):
+            self.assertEqual(answer(text), 4.0, text)
+        self.assertEqual(answer("4.5 hrs"), 4.5)
+        self.assertEqual(answer("load shedding 6 ghante hoti hai"), 6.0)
+        for text in ("lights 6 hours", "10 bulb 5 ghante", "shaam ko 4 ghante", "4 hours in the evening",
+                     "4 hours for fans and lights", "48 hours", "4 ya 5 hours"):
+            self.assertIsNone(answer(text), text)
+
+    def test_negated_phase_and_more_phase_answer_forms(self):
+        ask = agent._PROMPTS_EN["connection_phase"]
+        ph = lambda x: agent._rule_extract([{"role": "assistant", "content": ask}, {"role": "user", "content": x}],
+                                           {"Lahore": {}})["connection_phase"]
+        self.assertEqual(ph("teen phase nahi hai, single hai"), "single_phase")
+        self.assertEqual(ph("three phase nahi, single"), "single_phase")
+        self.assertIsNone(agent._rule_extract([{"role": "user", "content": "Lahore, 3 phase nahi hai"}], {"Lahore": {}})["connection_phase"])
+        for text in ("single hai", "ji single", "Single wala", "Single ?", "1. Lahore\n2. hybrid\n3. single\n4. 600 units"):
+            self.assertEqual(ph(text), "single_phase", text)
+
+    def test_polite_yes_no_answers(self):
+        ask = agent._PROMPTS_EN["backup_needed"]
+        yn = lambda x: agent._rule_extract([{"role": "assistant", "content": ask}, {"role": "user", "content": x}],
+                                           {"Lahore": {}})["backup_needed"]
+        for text in ("haan ji", "ji bilkul", "yes please", "han chahiye"):
+            self.assertIs(yn(text), True, text)
+        for text in ("nahi ji", "no thanks", "nahi chahiye"):
+            self.assertIs(yn(text), False, text)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
