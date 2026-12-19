@@ -632,7 +632,10 @@ def render_one_page_quote(
     c1, c2, c3, c4 = st.columns(4)
     _m = {"delta_color": "off", "delta_arrow": "off"}  # subtitles, not up/down changes
     c1.metric("PV", f"{strings['P_pv_real_final']:.2f} kWp", f"{strings['N_mod_final']} × {panel_w}W", **_m)
-    c2.metric("Inverter", f"{inv['p_rated_kw']} kW", inv["selected_model"], **_m)
+    # short type on the card (no cut-off text); the full model name is in the quote table and the PDF
+    _inv_type = (("3-phase " if inv.get("phase") == "three_phase" else "1-phase ")
+                 + str(inv.get("topology") or "hybrid").replace("_", "-"))
+    c2.metric("Inverter", f"{inv['p_rated_kw']} kW", _inv_type, **_m)
     if bat:
         c3.metric("Battery", f"{bat['E_batt_real']:.2f} kWh", f"{bat['N_units']} units ({bat['chemistry']})", **_m)
     else:
@@ -767,6 +770,92 @@ def render_checks_audit(result: dict[str, Any]) -> None:
 # =============================================================================
 # MAIN APP LAYOUT
 # =============================================================================
+
+AVATARS = {"assistant": "☀️", "user": "🏠"}
+STARTERS = [
+    ("Lahore home · 600 units · 4 h backup",
+     "Lahore home, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP"),
+    ("Quetta shop · on-grid · net billing",
+     "Quetta shop, 3 phase, on-grid, 900 units, net billing, sanctioned load 10 kW"),
+    ("Quetta off-grid · 8 ghante backup",
+     "Quetta mein ghar hai, off-grid, 1 phase, 500 units, 8 ghante backup, LFP"),
+]
+HERO_HTML = """
+<div class="ss-hero">
+  <div class="ss-hero-top">
+    <div class="ss-brand"><span class="ss-sun">☀</span> SolarSizer <span class="ss-ai">AI</span></div>
+    <span class="ss-mode">__MODE__</span>
+  </div>
+  <div class="ss-tag">Verified rooftop solar for Pakistan — sized, safety-checked and quoted in minutes.</div>
+  <div class="ss-chips">
+    <span>✓ 53 engineering checks</span><span>8 cities</span><span>1-page PDF quote</span>
+    <span>English · Roman Urdu</span>
+  </div>
+</div>
+"""
+HOW_IT_WORKS_HTML = """
+<div class="ss-steps">
+  <div class="ss-step"><b>1</b><div><strong>Describe</strong><br>City, monthly units, backup. Type or tap.</div></div>
+  <div class="ss-step"><b>2</b><div><strong>Engine checks</strong><br>Every number computed and safety-checked.</div></div>
+  <div class="ss-step"><b>3</b><div><strong>Quote + settings</strong><br>One-page PDF and inverter settings card.</div></div>
+</div>
+<div class="ss-hint">Demo presets and Customer / Seller mode are in the sidebar (» at the top-left).</div>
+"""
+APP_CSS = """
+<style>
+.block-container { padding-top: 2.2rem; max-width: 1100px; }
+.ss-hero { background: linear-gradient(135deg, #1B365D 0%, #234B7E 60%, #2E5E99 100%); color: #fff;
+  border-radius: 18px; padding: 20px 22px 16px; margin-bottom: 14px; box-shadow: 0 6px 20px rgba(27,54,93,.18); }
+.ss-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ss-brand { font-size: 1.65rem; font-weight: 750; letter-spacing: .2px; white-space: nowrap; }
+.ss-sun { color: #FBBF24; margin-right: 2px; }
+.ss-ai { background: #F59E0B; color: #1B365D; border-radius: 8px; padding: 0 8px; font-size: 1.1rem;
+  vertical-align: middle; }
+.ss-mode { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.28); border-radius: 999px;
+  padding: 3px 11px; font-size: .78rem; white-space: nowrap; }
+.ss-tag { margin-top: 6px; font-size: .98rem; opacity: .92; }
+.ss-chips { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+.ss-chips span { background: rgba(255,255,255,.12); border-radius: 999px; padding: 4px 11px; font-size: .8rem;
+  white-space: nowrap; }
+.ss-section { font-weight: 700; font-size: 1.05rem; line-height: 1.7; padding: 2px 0; }
+.st-key-chat_head [data-testid="stMarkdownContainer"] p { margin: 0; }
+.st-key-chat_head { flex-wrap: wrap; justify-content: space-between; row-gap: 12px; margin-bottom: 4px; }
+[data-testid="stMetricDelta"] div, [data-testid="stMetricDelta"] { white-space: normal !important;
+  overflow: visible !important; text-overflow: clip !important; }
+[data-testid="stChatMessage"] { background: rgba(148,163,184,.10); border: 1px solid rgba(148,163,184,.22);
+  border-radius: 14px; padding: 10px 14px; }
+.st-key-starters button { min-height: 46px; border-radius: 12px; font-weight: 600; }
+.st-key-starters { gap: 0.55rem; }
+.ss-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
+.ss-step { display: flex; gap: 10px; align-items: flex-start; border: 1px solid rgba(148,163,184,.30);
+  border-radius: 14px; padding: 12px; font-size: .88rem; line-height: 1.35; }
+.ss-step b { background: #F59E0B; color: #1B365D; border-radius: 999px; min-width: 26px; height: 26px;
+  display: inline-flex; align-items: center; justify-content: center; }
+.ss-hint { margin-top: 10px; font-size: .82rem; opacity: .75; }
+[data-testid="stMetric"] { border: 1px solid rgba(148,163,184,.30); border-radius: 14px; padding: 10px 12px; }
+@media (max-width: 640px) {
+  .ss-brand { font-size: 1.35rem; } .ss-tag { font-size: .9rem; }
+  .ss-steps { grid-template-columns: 1fr; }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) {
+    display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) > [data-testid="stColumn"] {
+    width: auto !important; min-width: 0 !important; }
+  [data-testid="stMetricValue"] { font-size: 1.45rem !important; }
+  .block-container { padding-top: 1.4rem; }
+}
+</style>
+"""
+
+
+def _render_starters(turn: int) -> str | None:
+    """Example requests on an empty chat: one tap starts a full design (read like the customer's own words)."""
+    with st.container(key="starters"):
+        st.caption("Try an example, or type your own below:")
+        for i, (label, text) in enumerate(STARTERS):
+            if st.button(label, key=f"starter_{turn}_{i}", width="stretch"):
+                return text
+    return None
+
 
 CHAT_LANGUAGES = {"Auto": "auto", "English": "en", "Roman Urdu": "ru"}
 WELCOME_TEXT = {
@@ -981,28 +1070,27 @@ def main() -> None:
             st.session_state.quick_options = []
             st.rerun()
 
-    # --- Header with Mode Badge ---
+    # --- Header ---
     mode_tag = "Seller Mode" if is_seller_mode else ("Live AI" if _smart_chat_on() else ("Basic chat" if BACKEND_AVAILABLE else "Demo mode"))
-    st.markdown(
-        f"## ☀️ SolarSizer-AI &nbsp; "
-        f"<span style='font-size:0.85rem; color:#6c757d; font-weight:normal;'>{mode_tag}</span>",
-        unsafe_allow_html=True,
-    )
+    st.markdown(APP_CSS, unsafe_allow_html=True)
+    st.markdown(HERO_HTML.replace("__MODE__", mode_tag), unsafe_allow_html=True)
 
     # --- Stacked Layout (Phone-Friendly: Chat above, Report below) ---
-    st.subheader("💬 Bilingual Solar Assistant (English / Roman Urdu)")
-    _lang_label = st.segmented_control("Reply language", list(CHAT_LANGUAGES), default="Auto", key="chat_lang",
-                                       help="Auto replies in the language you type. Tap options stay in English.")
+    with st.container(key="chat_head", horizontal=True, vertical_alignment="center"):
+        st.markdown("<div class='ss-section'>Chat with the assistant</div>", unsafe_allow_html=True)
+        _lang_label = st.segmented_control("Reply language", list(CHAT_LANGUAGES), default="Auto", key="chat_lang",
+                                           label_visibility="collapsed",
+                                           help="Auto replies in the language you type. Tap options stay in English.")
     _lang = CHAT_LANGUAGES.get(_lang_label or "Auto", "auto")
     _all_msgs = st.session_state.messages
     _recent_n = 6
     if len(_all_msgs) > _recent_n:
         with st.expander(f"Earlier messages ({len(_all_msgs) - _recent_n})", expanded=False):
             for msg in _all_msgs[:-_recent_n]:
-                with st.chat_message(msg["role"]):
+                with st.chat_message(msg["role"], avatar=AVATARS.get(msg["role"])):
                     st.markdown(msg["content"])
     for msg in _all_msgs[-_recent_n:]:
-        with st.chat_message(msg["role"]):
+        with st.chat_message(msg["role"], avatar=AVATARS.get(msg["role"])):
             if msg.get("welcome"):  # the greeting follows the language switch
                 st.markdown(WELCOME_TEXT["en" if _lang == "en" else "ru"])
             else:
@@ -1012,6 +1100,10 @@ def main() -> None:
     # so all on-screen wording refers to "the chat box at the bottom of the screen".
     # Tap options for the bot's open questions: a tap is sent exactly like a typed reply.
     tapped, tapped_source = None, "tap"
+    if not any(m.get("role") == "user" for m in _all_msgs):
+        _starter = _render_starters(len(_all_msgs))
+        if _starter:
+            tapped, tapped_source = _starter, "typed"  # an example request, read like the customer's own words
     _opts = st.session_state.get("quick_options") or []
     if _opts and _all_msgs and _all_msgs[-1].get("role") == "assistant":
         tapped, tapped_source = _render_quick_reply_card(_opts, len(_all_msgs))
@@ -1025,7 +1117,7 @@ def main() -> None:
         if _source == "tap":
             _msg["source"] = "tap"  # a tapped option: not the customer's own wording (language check)
         st.session_state.messages.append(_msg)
-        with st.chat_message("user"):
+        with st.chat_message("user", avatar=AVATARS["user"]):
             st.markdown(user_prompt)
 
         st.session_state.quick_options = []
@@ -1071,8 +1163,8 @@ def main() -> None:
         st.session_state.messages.append({"role": "assistant", "content": reply_text})
         st.rerun()
 
-    st.divider()
     if st.session_state.latest_result is not None:
+        st.divider()
         _sig = st.session_state.get("run_signature")
         _now = (preset, panel_label, inv_label, bat_choice)
         if _sig is not None and _sig[0] == "chat":
@@ -1090,11 +1182,7 @@ def main() -> None:
         render_inverter_settings_card(st.session_state.latest_result)
         render_checks_audit(st.session_state.latest_result)
     else:
-        st.info(
-            "Open the sidebar (the » / ☰ icon at the top-left) to pick a **Quick Demo Preset** "
-            "or switch between **Customer / Seller Mode**, or type in the chat box at the bottom of the "
-            "screen in English / Roman Urdu to generate a verified solar design."
-        )
+        st.markdown(HOW_IT_WORKS_HTML, unsafe_allow_html=True)
 
 
 if __name__ == "__main__":
