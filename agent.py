@@ -1505,6 +1505,30 @@ def chat_turn_with_options(user_prompt: str, messages: list[dict[str, Any]], lan
         if missing:
             size_kw = _system_size_kw(all_user_text) if "usage" in missing else None
             options = _quick_replies(missing, roman_urdu, app_module.CITIES, size_kw)
+            if options:  # what the chat already understood, shown above the next question
+                known: list[tuple[str, str]] = []
+                if city_name:
+                    known.append(("City", city_name))
+                if mode in ("hybrid", "on_grid", "off_grid"):
+                    known.append(("System", mode.replace("_", "-") + (" (our choice)" if any(
+                        a.endswith("system") for a in assumed) else "")))
+                if phase in ("single_phase", "three_phase"):
+                    known.append(("Phase", "1-phase" if phase == "single_phase" else "3-phase"))
+                if isinstance(bill_month, (int, float)) and bill_month > 0:
+                    known.append(("Monthly units", f"{bill_month:g}"))
+                elif isinstance(bill_year, (int, float)) and bill_year > 0:
+                    known.append(("Yearly units", f"{bill_year:g}"))
+                elif appliances:
+                    known.append(("Appliances", str(len(appliances))))
+                if mode != "off_grid" and export_wanted in (True, False):
+                    known.append(("Export", ("net billing" if export_wanted else "zero export")
+                                  + (" (our choice)" if "zero export" in assumed else "")))
+                if isinstance(h_bk, (int, float)) and h_bk > 0 and mode != "on_grid":
+                    known.append(("Backup", f"{h_bk:g} h"))
+                if battery_pref in ("lfp", "tubular") and mode != "on_grid":
+                    known.append(("Battery", ("LFP" if battery_pref == "lfp" else "Tubular")
+                                  + (" (our choice)" if "LFP battery" in assumed else "")))
+                options[0]["known"] = known
             if assumed:
                 notice += (f"Aap ne humein chunne ko kaha, is liye: {', '.join(assumed)} (badalna ho to bata dein).\n\n"
                            if roman_urdu else

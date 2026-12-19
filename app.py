@@ -864,6 +864,15 @@ APP_CSS = """
   .rc-v { font-size: 1.6rem; }
 }
 .rc-msg { font-size: .92rem; padding: 6px 0; }
+.rc-stages { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 2px; }
+.rc-stages span { font-size: .74rem; font-weight: 600; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+.rc-stages .st-ok { background: rgba(22,163,74,.14); color: #15803D; }
+.rc-stages .st-note { background: rgba(245,158,11,.18); color: #B45309; }
+.rc-stages .st-stop { background: rgba(220,38,38,.15); color: #B91C1C; }
+@media (prefers-color-scheme: dark) { .rc-stages .st-ok { color: #4ADE80; } .rc-stages .st-note { color: #FBBF24; }
+  .rc-stages .st-stop { color: #F87171; } }
+.rc-fix { margin: 8px 14px 0; padding: 8px 10px; border-radius: 10px; background: rgba(22,163,74,.12);
+  border: 1px solid rgba(22,163,74,.35); font-size: .84rem; line-height: 1.4; }
 .rc-notes { margin: 0 14px 8px; padding: 8px 10px; border-radius: 10px; background: rgba(245,158,11,.12);
   border: 1px solid rgba(245,158,11,.35); font-size: .84rem; line-height: 1.4; }
 .rc-note { margin-top: 4px; }
@@ -926,6 +935,27 @@ APP_CSS = """
 APP_URL = "https://solarsizer-ai.streamlit.app"
 
 
+STAGE_NAMES = {"C1": "Load", "C2": "Panels", "C3": "Strings", "C4": "Inverter", "C5": "Battery",
+               "C6": "Cables", "C7": "Cost", "C8": "Settings"}
+
+
+def check_stages(checks: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """The engine's 8 stages with their state from the real checks: ok, note (a soft advisory) or stop (hard fail)."""
+    out = []
+    for key, name in STAGE_NAMES.items():
+        group = [c for c in checks if str(c.get("id", "")).split(".")[0] == key]
+        if not group:
+            continue
+        if any(c.get("severity") == "hard" and not c.get("passed") for c in group):
+            state = "stop"
+        elif any(c.get("severity") == "soft" and not c.get("passed") for c in group):
+            state = "note"
+        else:
+            state = "ok"
+        out.append((name, state))
+    return out
+
+
 def result_card_data(result: dict[str, Any], bos_tier: str = "Standard",
                      seller_config: dict[str, Any] | None = None) -> dict[str, Any]:
     """Figures for the in-chat result card, from the same functions as the quote and the PDF (never recomputed)."""
@@ -936,6 +966,10 @@ def result_card_data(result: dict[str, Any], bos_tier: str = "Standard",
         "n_pass": sum(1 for c in checks if c.get("passed")),
         "n_adv": sum(1 for c in checks if c.get("severity") == "soft" and not c.get("passed")),
         "basis": design_basis_text(result).removeprefix("Designed for: "),
+        "n_hard": sum(1 for c in checks if c.get("severity") == "hard"),
+        "hard_pass": sum(1 for c in checks if c.get("severity") == "hard" and c.get("passed")),
+        "stages": check_stages(checks),
+        "fixes": [str(f.get("action")) for f in (result.get("fixes_applied") or []) if f.get("action")],
     }
     if result.get("status") != "ok":
         blocker = result.get("primary_blocker")
@@ -975,14 +1009,22 @@ def result_card_data(result: dict[str, Any], bos_tier: str = "Standard",
 def result_card_html(c: dict[str, Any]) -> str:
     """The result as one card: saving first, then the system, the honest check count and what it was sized for."""
     e = _html.escape
-    checks = f"{c['n_pass']} of {c['n_checks']} passed"
+    if c.get("n_hard") and c.get("hard_pass") == c.get("n_hard"):
+        checks = f"All {c['n_hard']} hard checks passed"
+    else:
+        checks = f"{c.get('hard_pass', 0)} of {c.get('n_hard', 0)} hard checks passed"
     if c.get("n_adv"):
         checks += f" · {c['n_adv']} advisor{'y' if c['n_adv'] == 1 else 'ies'}"
+    sym = {"ok": "✓", "note": "!", "stop": "✕"}
+    stages = "".join(f"<span class='st-{st}'>{i}&nbsp;{e(n)}&nbsp;{sym[st]}</span>"
+                     for i, (n, st) in enumerate(c.get("stages") or [], 1))
+    stages = f"<div class='rc-stages'>{stages}</div>" if stages else ""
+    fixes = "".join(f"<div class='rc-fix'><b>Engine auto-fix:</b> {e(f)}</div>" for f in c.get("fixes") or [])
     if c["status"] != "ok":
         fix = f"<div class='rc-why'><b>What to change:</b> {e(c['block_fix'])}</div>" if c.get("block_fix") else ""
         return (f"<div class='rc rc-stop'><div class='rc-hd'><div class='rc-k'>DESIGN STOPPED BEFORE A QUOTE</div>"
                 f"<div class='rc-v'>Needs a change</div><div class='rc-s'>{e(c['block_name'])}</div></div>"
-                f"<div class='rc-bd'><div class='rc-msg'>{e(c['block_msg'])}</div></div>{fix}</div>")
+                f"{stages}<div class='rc-bd'><div class='rc-msg'>{e(c['block_msg'])}</div></div>{fix}</div>")
     has_saving = isinstance(c.get("saving"), (int, float))
     label = "SAVES EVERY YEAR" if has_saving else "YOUR VERIFIED DESIGN"
     head = f"PKR {c['saving']:,.0f}" if has_saving else "Ready to quote"
@@ -996,7 +1038,7 @@ def result_card_html(c: dict[str, Any]) -> str:
             f"<div class='rc-v'>{e(head)}</div>"
             f"<div class='rc-s'>Payback {e(c['payback'])}</div>"
             f"<div class='rc-s'>{cost_label} {e(c['cost'])}</div></div>"
-            f"<div class='rc-bd'>{body}</div>{notes}"
+            f"{stages}{fixes}<div class='rc-bd'>{body}</div>{notes}"
             f"<div class='rc-why'><b>Sized for:</b> {e(c['basis'])}</div></div>")
 
 
@@ -1117,6 +1159,10 @@ QUICK_REPLY_CSS_TEMPLATE = """
   font-weight: 600; }
 .st-key-qr_card [data-testid="stButtonGroup"] button:last-child { border-style: dashed; border-color: #94A3B8; }
 .st-key-qr_card [data-testid="stFormSubmitButton"] button { min-height: 48px; }
+.qr-known { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.qr-known span { font-size: .78rem; font-weight: 600; border-radius: 999px; padding: 3px 10px; white-space: nowrap;
+  background: rgba(27,54,93,.10); color: #1B365D; }
+@media (prefers-color-scheme: dark) { .qr-known span { background: rgba(148,163,184,.18); color: #E2E8F0; } }
 .st-key-qr_card [data-testid="stTextInput"] input { min-height: 48px; font-size: 1rem; }
 </style>
 """
@@ -1133,6 +1179,15 @@ def _render_quick_reply_card(options: list[dict[str, Any]], turn: int) -> tuple[
     cols = 3 if max(len(x) for x in labels) <= 11 else 2
     st.markdown(QUICK_REPLY_CSS_TEMPLATE.replace("__COLS__", str(cols)), unsafe_allow_html=True)
     with st.container(key="qr_card"):
+        known = group.get("known") or []
+        if known:
+            suffix = {"Monthly units": " units/month", "Yearly units": " units/year", "Appliances": " appliances",
+                      "Backup": " backup", "Battery": " battery"}
+            def _fmt(k: str, v: str) -> str:  # "LFP (our choice)" -> "LFP battery (our choice)"
+                base, _, note = v.partition(" (")
+                return base + suffix.get(k, "") + (f" ({note}" if note else "")
+            st.markdown("<div class='qr-known'>" + "".join(
+                f"<span>✓ {_html.escape(_fmt(k, v))}</span>" for k, v in known) + "</div>", unsafe_allow_html=True)
         n = len(options)
         step = (f"{n} sawal baqi" if ru else f"{n} questions left") if n > 1 else ("Aakhri sawal" if ru else "Last question")
         st.markdown(f"**{group['title']}** &nbsp;<span style='color:#6c757d;font-size:0.85rem'>{step}</span>",

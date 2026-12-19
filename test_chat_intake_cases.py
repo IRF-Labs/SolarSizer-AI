@@ -524,6 +524,28 @@ class TestTapOptionsAndChoicesLeftToUs(unittest.TestCase):
 
 
 
+class TestKnownSoFar(unittest.TestCase):
+    """The open-question card shows what the chat already understood, from the same values the design will use."""
+
+    def test_known_answers_are_listed_with_their_values(self):
+        _, res, opts = chat_options(["Lahore mein ghar hai, 600 units, 1 phase"])[-1]
+        self.assertIsNone(res)
+        known = dict(opts[0]["known"])
+        self.assertEqual(known["City"], "Lahore")
+        self.assertEqual(known["Monthly units"], "600")
+        self.assertEqual(known["Phase"], "1-phase")
+        self.assertNotIn("Battery", known)
+
+    def test_choices_left_to_us_are_marked(self):
+        _, _, opts = chat_options(["Lahore, 3 phase, 600 units, hybrid, 4 hours backup", "Battery: you choose"])[-1]
+        known = dict(opts[0]["known"])
+        self.assertEqual(known["Battery"], "LFP (our choice)")
+
+    def test_nothing_known_yet(self):
+        _, _, opts = chat_options(["Mujhe solar lagwana hai"])[-1]
+        self.assertEqual(opts[0]["known"], [])
+
+
 class TestPhaseIsNeverGuessed(unittest.TestCase):
     """The phase decides the inverter and the 1-phase export limit: an extractor value counts only when the customer
     mentioned the phase."""

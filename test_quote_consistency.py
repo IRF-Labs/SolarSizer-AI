@@ -225,10 +225,28 @@ class TestResultCardInChat(unittest.TestCase):
         checks = res["checks"]
         adv = sum(1 for c in checks if c["severity"] == "soft" and not c["passed"])
         html = A.result_card_html(A.result_card_data(res))
-        self.assertIn(f"{sum(1 for c in checks if c['passed'])} of {len(checks)} passed", html)
-        if adv:
-            self.assertIn("advisor", html)
-            self.assertNotIn(f"{len(checks)} of {len(checks)} passed", html)
+        n_hard = sum(1 for c in checks if c["severity"] == "hard")
+        self.assertIn(f"All {n_hard} hard checks passed", html)
+        self.assertGreater(adv, 0)
+        self.assertIn(f"{adv} advisor", html)  # an advisory is never hidden behind "all passed"
+
+    def test_stage_chips_follow_the_real_checks(self):
+        res = A.run_preset("Lahore Home — 10 kW 3-Phase Hybrid with LFP")
+        stages = dict(A.check_stages(res["checks"]))
+        self.assertEqual(list(stages), ["Load", "Panels", "Strings", "Inverter", "Battery", "Cables", "Cost", "Settings"])
+        for key, name in A.STAGE_NAMES.items():
+            soft_fail = any(c["id"].startswith(key + ".") and c["severity"] == "soft" and not c["passed"]
+                            for c in res["checks"])
+            self.assertEqual(stages[name], "note" if soft_fail else "ok", name)
+        blocked = A.run_preset("Islamabad 1-Phase Export Blocker (NEPRA Cap)")
+        self.assertIn("stop", dict(A.check_stages(blocked["checks"])).values())
+
+    def test_auto_fix_is_shown_on_the_card(self):
+        res = A.run_preset("Quetta Winter Overvoltage Auto-Fix (Demo Moment)")
+        html = A.result_card_html(A.result_card_data(res))
+        self.assertTrue(res["fixes_applied"])
+        self.assertIn("Engine auto-fix", html)
+        self.assertIn(res["fixes_applied"][0]["action"].split(" ")[0], html)
 
     def test_card_shows_every_note_the_pdf_shows(self):
         from quote_pdf import ONGRID_OUTAGE_NOTE, customer_advisories
