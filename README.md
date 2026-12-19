@@ -2,6 +2,42 @@
 
 Solar system sizing assistant: a deterministic sizing engine plus a Groq-hosted tool-calling agent, served through a Streamlit app.
 
+**Live app:** https://solarsizer-ai.streamlit.app
+
+## What it does
+
+Describe a home or shop in plain English or Roman Urdu (city, monthly units or appliances, 1-phase or 3-phase, backup hours), and SolarSizer-AI designs a complete solar system for Pakistan:
+
+- panels, inverter, battery, string layout, cables and protection, sized for the city's sun and temperature (8 cities)
+- on-grid, hybrid and off-grid; LFP and tall tubular batteries; net billing or zero export
+- cost range, first-year saving and payback under 2026 net-billing tariffs
+- a one-page PDF quote, plus a hybrid inverter settings card (program numbers) for the installer
+- Customer mode (budget price range) and Seller mode (shop name and own prices)
+
+## How it works
+
+```
+User (chat or form)
+   -> AI agent: understands the request, asks for anything missing
+   -> Sizing engine (pure Python): computes every number
+   -> 53 engineering checks: a failed hard check stops the quote and says what to change,
+                             a soft check adds a warning
+   -> AI agent: explains the result; quote PDF + settings card
+```
+
+The AI never calculates or changes a number. Every figure in the chat and the PDF comes from the tested engine functions.
+
+## Demo cases (sidebar presets)
+
+| Case | Design | Year-1 saving | Payback |
+|---|---|---|---|
+| Quetta home, 5 kW hybrid | 5.8 kWp, 2 x LFP, zero export; winter string-voltage auto-fix and settings card | PKR 339,758 | 3.5 - 3.7 years |
+| Lahore home, 10 kW 3-phase hybrid | 9.28 kWp, 2 x LFP, net billing | PKR 470,248 | 3.2 - 3.4 years |
+| Quetta shop, 5 kW 3-phase on-grid | 6.96 kWp, no battery, net billing | PKR 547,807 | 1.7 years |
+| Islamabad, 1-phase export | Stopped before a quote: a 1-phase connection may export up to 5 kW only | - | - |
+
+Payback range: lower figure with a 5 % yearly tariff rise, higher figure with flat tariffs. Prices are indicative.
+
 ## Layout
 
 | File | Purpose |
