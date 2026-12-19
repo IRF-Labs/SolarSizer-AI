@@ -225,10 +225,42 @@ class TestResultCardInChat(unittest.TestCase):
         checks = res["checks"]
         adv = sum(1 for c in checks if c["severity"] == "soft" and not c["passed"])
         html = A.result_card_html(A.result_card_data(res))
-        self.assertIn(f"{sum(1 for c in checks if c['passed'])} of {len(checks)} passed", html)
-        if adv:
-            self.assertIn("advisor", html)
-            self.assertNotIn(f"{len(checks)} of {len(checks)} passed", html)
+        n_hard = sum(1 for c in checks if c["severity"] == "hard")
+        self.assertIn(f"All {n_hard} hard checks passed", html)
+        self.assertGreater(adv, 0)
+        self.assertIn(f"{adv} advisor", html)  # an advisory is never hidden behind "all passed"
+
+    def test_stage_chips_follow_the_real_checks(self):
+        res = A.run_preset("Lahore Home — 10 kW 3-Phase Hybrid with LFP")
+        stages = dict(A.check_stages(res["checks"]))
+        self.assertEqual(list(stages), ["Load", "Panels", "Strings", "Inverter", "Battery", "Cables", "Cost", "Settings"])
+        for key, name in A.STAGE_NAMES.items():
+            soft_fail = any(c["id"].startswith(key + ".") and c["severity"] == "soft" and not c["passed"]
+                            for c in res["checks"])
+            self.assertEqual(stages[name], "note" if soft_fail else "ok", name)
+        blocked = A.run_preset("Islamabad 1-Phase Export Blocker (NEPRA Cap)")
+        self.assertIn("stop", dict(A.check_stages(blocked["checks"])).values())
+
+    def test_auto_fix_is_shown_on_the_card(self):
+        res = A.run_preset("Quetta Winter Overvoltage Auto-Fix (Demo Moment)")
+        html = A.result_card_html(A.result_card_data(res))
+        self.assertTrue(res["fixes_applied"])
+        self.assertIn("Engine auto-fix", html)
+        self.assertIn(res["fixes_applied"][0]["action"].split(" ")[0], html)
+
+    def test_card_shows_every_note_the_pdf_shows(self):
+        from quote_pdf import ONGRID_OUTAGE_NOTE, customer_advisories
+        for name in ("Quetta Shop — 5 kW 3-Phase On-Grid", "Lahore Home — 10 kW 3-Phase Hybrid with LFP",
+                     "Quetta Winter Overvoltage Auto-Fix (Demo Moment)"):
+            res = A.run_preset(name)
+            card = A.result_card_data(res)
+            html = A.result_card_html(card)
+            for n in res.get("required_notes") or []:
+                self.assertIn(__import__("html").escape(n[:40]), html, name)
+            self.assertEqual(len(card["notes"]), len(res.get("required_notes") or []) + len(customer_advisories(res))
+                             + (1 if res["design"]["inverter"].get("topology") == "on_grid" else 0), name)
+        shop = A.result_card_html(A.result_card_data(A.run_preset("Quetta Shop — 5 kW 3-Phase On-Grid")))
+        self.assertIn("switches off during grid outages", shop)
 
     def test_blocked_design_card_says_why_and_has_no_price(self):
         res = A.run_preset("Islamabad 1-Phase Export Blocker (NEPRA Cap)")
@@ -255,6 +287,23 @@ class TestResultCardInChat(unittest.TestCase):
         url = A.share_summary_url(A.result_card_data(res))
         self.assertTrue(url.startswith("https://wa.me/?text="))
         self.assertIn("solarsizer-ai.streamlit.app", url.replace("%3A", ":").replace("%2F", "/"))
+
+
+    def test_every_example_button_gives_a_passing_design_with_a_sensible_payback(self):
+        from unittest import mock
+        import agent
+        nulls = {k: None for k in ("city", "connection_phase", "system_mode", "bill_kwh_month", "bill_kwh_year",
+                                   "export_wanted", "backup_needed", "sanctioned_load_kw", "h_bk", "a_roof_m2",
+                                   "export_approved", "approved_kw", "grid_status", "profile", "battery_preference")}
+        nulls["appliances"] = []
+        for label, text in A.STARTERS:
+            msgs = [{"role": "assistant", "content": "hi"}, {"role": "user", "content": text}]
+            with mock.patch.object(agent, "_extract_requirements", side_effect=lambda m: dict(nulls)):
+                _, res, _ = agent.chat_turn_with_options(text, msgs)
+            self.assertIsNotNone(res, label)
+            self.assertEqual(res["status"], "ok", label)
+            pb = res["design"]["financials"]["PB_flat"]
+            self.assertLess(pb, 6.0, f"{label}: a showcase example should not show a long payback ({pb} y)")
 
 
 if __name__ == "__main__":
