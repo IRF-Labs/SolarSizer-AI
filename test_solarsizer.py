@@ -1325,5 +1325,20 @@ class TestSolarSizerEngine(unittest.TestCase):
         bat_c = offgrid(custom)["design"]["battery"]
         self.assertEqual((bat_c["dod"], bat_c["eta_dis"]), (0.90, 0.95))
 
+    def test_c3_7_advice_matches_the_side_of_the_ratio(self):
+        """A small array on a big inverter is told to add panels / pick a smaller inverter, never to remove a panel."""
+        res = run_design_pipeline(
+            city=CITIES["Quetta"], module=PANEL_580W, inverter_catalog=INVERTER_CATALOG,
+            battery_spec=BATTERY_LFP_51V, ampacity_table=AMPACITY_TABLE, prices=PRICES_PKR,
+            t_imp=55.0, t_exp=0.0, lengths_m=DEFAULT_LENGTHS_M,
+            bill_kwh_year=8.0 * 365.0, system_mode="hybrid", grid_status="frequent_outages",
+            backup_needed=True, export_wanted=False, connection_phase="three_phase", h_bk=4.0,
+        )
+        c37 = _get_check(res["checks"], "C3.7")
+        self.assertLess(c37["value"], 0.9)
+        self.assertFalse(c37["passed"])
+        self.assertIn("add panels", c37["fix"])
+        self.assertNotIn("Reduce array", c37["fix"])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

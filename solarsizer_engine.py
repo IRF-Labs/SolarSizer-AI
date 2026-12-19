@@ -941,7 +941,9 @@ def size_strings(
         "C3.7", "DC/AC oversizing ratio", "soft", c3_7_ok,
         round(r_dc_ac, 2), "0.9-1.3", "",
         f"DC/AC ratio is {r_dc_ac:.2f} ({p_pv_real_final:.2f} kWp on {inverter['p_rated_kw']} kW AC).",
-        "Reduce array by 1 panel (or accept minor peak-noon clipping) to keep DC/AC <= 1.30."
+        ("Array is small for this inverter: add panels if the roof allows, or choose a smaller inverter, "
+         "to bring DC/AC up to 0.90 or more." if r_dc_ac < 0.9 else
+         "Reduce array by 1 panel (or accept minor peak-noon clipping) to keep DC/AC <= 1.30.")
     ))
 
     # C3.8 (Spec v0.2): String homogeneity & MPPT capacity (HARD)
