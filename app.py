@@ -47,6 +47,11 @@ try:
 except Exception:
     chat_backend_turn = None
     BACKEND_AVAILABLE = False
+try:
+    from agent import chat_turn_with_options, own_answer_text  # type: ignore
+except Exception:
+    chat_turn_with_options = None
+    own_answer_text = None
 
 try:
     from agent import _get_api_key as _agent_api_key  # type: ignore
@@ -763,6 +768,57 @@ def render_checks_audit(result: dict[str, Any]) -> None:
 # MAIN APP LAYOUT
 # =============================================================================
 
+QUICK_REPLY_CSS_TEMPLATE = """
+<style>
+.st-key-qr_card { border: 1px solid rgba(128,128,128,0.35); border-radius: 14px; padding: 14px 14px 6px 14px; }
+.st-key-qr_card [data-testid="stElementContainer"], .st-key-qr_card [data-testid="stButtonGroup"] {
+    width: 100% !important; max-width: 100% !important; }
+.st-key-qr_card [data-testid="stButtonGroup"] > div {
+    display: grid !important; grid-template-columns: repeat(__COLS__, minmax(0, 1fr)) !important;
+    gap: 10px !important; width: 100% !important; max-width: 100% !important; }
+.st-key-qr_card [data-testid="stButtonGroup"] button {
+    min-height: 44px; width: 100%; justify-content: center; text-align: center; font-size: 0.95rem;
+    padding: 4px 8px; white-space: normal; line-height: 1.15; margin: 0; }
+.st-key-qr_card [data-testid="stButtonGroup"] button:last-child { border-style: dashed; }
+.st-key-qr_card [data-testid="stFormSubmitButton"] button { min-height: 48px; }
+.st-key-qr_card [data-testid="stTextInput"] input { min-height: 48px; font-size: 1rem; }
+</style>
+"""
+
+
+def _render_quick_reply_card(options: list[dict[str, Any]], turn: int) -> tuple[str | None, str]:
+    """The next open question as one card with large, evenly spaced tap options (one question at a time keeps the
+    targets big on a phone); its last option opens a box for the customer's own value. Returns (text, source)."""
+    group = options[0]
+    own = group.get("own_label") or ""
+    ru = bool(group.get("roman_urdu"))
+    labels = [label for label, _ in group["choices"]] + ([own] if own else [])
+    # 3 per row for short answers, 2 per row when an answer is longer, so no label wraps needlessly on a phone.
+    cols = 3 if max(len(x) for x in labels) <= 11 else 2
+    st.markdown(QUICK_REPLY_CSS_TEMPLATE.replace("__COLS__", str(cols)), unsafe_allow_html=True)
+    with st.container(key="qr_card"):
+        n = len(options)
+        step = (f"{n} sawal baqi" if ru else f"{n} questions left") if n > 1 else ("Aakhri sawal" if ru else "Last question")
+        st.markdown(f"**{group['title']}** &nbsp;<span style='color:#6c757d;font-size:0.85rem'>{step}</span>",
+                    unsafe_allow_html=True)
+        pick = st.pills(group["title"], labels, selection_mode="single", label_visibility="collapsed",
+                        key=f"qr_{turn}_{group['field']}")
+        if pick and pick == own:
+            with st.form(key=f"qr_form_{turn}_{group['field']}", border=False, clear_on_submit=True):
+                hint = group.get("own_hint") or ""
+                val = st.text_input(group["title"], label_visibility="collapsed",
+                                    placeholder=(f"Maslan: {hint}" if ru else f"e.g. {hint}") if hint else "")
+                sent = st.form_submit_button("Bhejein ➤" if ru else "Send ➤", width="stretch", type="primary")
+            if sent and val and val.strip():
+                text = own_answer_text(group["field"], val, ru) if own_answer_text else val.strip()
+                return text, "typed"
+            return None, "tap"
+        st.caption("Galat tap? Chat mein sahi jawab likh dein." if ru else "Wrong tap? Type the right answer in the chat.")
+    if pick:
+        return dict(group["choices"]).get(pick), "tap"
+    return None, "tap"
+
+
 def main() -> None:
     st.set_page_config(
         page_title="SolarSizer-AI",
@@ -909,11 +965,13 @@ def main() -> None:
                 "See the Safety Strip, One-Page Quote (with PDF download), and Inverter Settings Card below."
             )
             st.session_state.messages.append({"role": "assistant", "content": status_msg, "source": "preset"})
+            st.session_state.quick_options = []
             st.rerun()  # re-render so Seller battery rate and report match the new result
 
         if st.button("🗑️ Clear Chat", width="stretch"):
             st.session_state.messages = st.session_state.messages[:1]
             st.session_state.latest_result = None
+            st.session_state.quick_options = []
             st.rerun()
 
     # --- Header with Mode Badge ---
@@ -939,13 +997,33 @@ def main() -> None:
 
     # st.chat_input at top level is pinned to the bottom of the screen on desktop and mobile,
     # so all on-screen wording refers to "the chat box at the bottom of the screen".
+    # Tap options for the bot's open questions: a tap is sent exactly like a typed reply.
+    tapped, tapped_source = None, "tap"
+    _opts = st.session_state.get("quick_options") or []
+    if _opts and _all_msgs and _all_msgs[-1].get("role") == "assistant":
+        tapped, tapped_source = _render_quick_reply_card(_opts, len(_all_msgs))
+
     user_prompt = st.chat_input("e.g., Quetta mein ghar hai, 750 units bill, 4 ghante backup chahiye...")
+    _source = None
+    if not user_prompt and tapped:
+        user_prompt, _source = tapped, tapped_source
     if user_prompt:
-        st.session_state.messages.append({"role": "user", "content": user_prompt})
+        _msg = {"role": "user", "content": user_prompt}
+        if _source == "tap":
+            _msg["source"] = "tap"  # a tapped option: not the customer's own wording (language check)
+        st.session_state.messages.append(_msg)
         with st.chat_message("user"):
             st.markdown(user_prompt)
 
-        if BACKEND_AVAILABLE and chat_backend_turn is not None:
+        st.session_state.quick_options = []
+        if BACKEND_AVAILABLE and chat_turn_with_options is not None:
+            reply_text, pipeline_result, st.session_state.quick_options = chat_turn_with_options(
+                user_prompt, st.session_state.messages
+            )
+            if pipeline_result is not None:
+                st.session_state.latest_result = pipeline_result
+                st.session_state.run_signature = ("chat", panel_label, inv_label, bat_choice)
+        elif BACKEND_AVAILABLE and chat_backend_turn is not None:
             reply_text, pipeline_result = chat_backend_turn(
                 user_prompt, st.session_state.messages
             )

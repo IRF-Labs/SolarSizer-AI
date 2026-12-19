@@ -326,5 +326,201 @@ class TestChatReplyText(unittest.TestCase):
         self.assertIn("lower monthly usage", reply)
 
 
+class TestIntakeFollowUpQuestions(unittest.TestCase):
+    """Follow-up questions use what the customer already said and explain what a system size in kW cannot answer."""
+
+    TURNS = ["Mujhay bhi solar setup lagwana hai..", "Khud se koi system design kr k de do.. 7kw tk..Quetta mein",
+             "Quetta, 1 phase, 7kw, battery backup 5 hours, zero export"]
+
+    def test_battery_backup_with_an_export_choice_is_a_hybrid(self):
+        reply, res = chat(["Quetta mein ghar hai", "Quetta, 1 phase, 7kw, battery backup 5 hours, zero export"])[-1]
+        self.assertIsNone(res)
+        self.assertNotIn(agent._PROMPTS_RU["system_mode"], reply)
+        self.assertIn("hybrid", reply.lower())
+        self.assertIn("600 units", reply)  # monthly units are still asked
+        self.assertIn(agent._PROMPTS_RU["battery_preference"], reply)
+
+    def test_design_it_yourself_picks_the_battery_and_asks_only_the_units(self):
+        reply, res = chat(self.TURNS)[-1]
+        self.assertIsNone(res)
+        self.assertNotIn(agent._PROMPTS_RU["battery_preference"], reply)
+        self.assertIn("LFP battery", reply)  # the choice made for the customer is stated
+        self.assertIn("600 units", reply)
+
+    def test_that_hybrid_is_designed_once_units_and_battery_are_given(self):
+        reply, res = chat(self.TURNS + ["600 units, LFP"])[-1]
+        self.assertIsNotNone(res, reply)
+        self.assertEqual(res["status"], "ok")
+        self.assertIn("hybrid", res["design"]["inverter"]["model"].lower())
+
+    def test_system_size_in_kw_is_explained_when_units_are_missing(self):
+        reply, _ = chat(self.TURNS)[-1]
+        self.assertIn("7 kW", reply)
+        self.assertIn("units", reply)
+
+    def test_english_system_size_note(self):
+        reply, _ = chat(["I want a 5 kW system in Lahore, 3 phase, hybrid, net billing, LFP, 4 hours backup"])[-1]
+        self.assertIn("5 kW", reply)
+        self.assertIn("monthly units", reply.lower())
+
+    def test_sanctioned_load_is_not_read_as_a_system_size(self):
+        reply, _ = chat(["Lahore, 3 phase, hybrid, net billing, sanctioned load 10 kW, LFP, 4 hours backup"])[-1]
+        self.assertNotIn("10 kW", reply)
+
+    def test_no_system_size_note_once_units_are_given(self):
+        reply, res = chat(["Quetta, 1 phase, 7kw, 600 units, battery backup 5 hours, zero export, LFP"])[-1]
+        self.assertIsNotNone(res, reply)
+        self.assertNotIn("is the system size", reply)
+
+    def test_off_grid_and_on_grid_choices_are_kept(self):
+        _, res = chat(["Quetta, 1 phase, off-grid, 600 units, 8 hours backup, LFP"])[-1]
+        self.assertIsNotNone(res)
+        self.assertEqual(res["design"]["battery"]["chemistry"], "LFP")
+        reply, _ = chat(["Lahore, 3 phase, on-grid, 600 units, zero export"])[-1]
+        self.assertNotIn(agent._PROMPTS_EN["battery_preference"], reply)
+        self.assertNotIn("hybrid", reply.split("\n")[0].lower())
+
+
+def chat_options(turns, llm=None):
+    """Like chat(), but returns (reply, result, tap options) for every turn."""
+    msgs = [{"role": "assistant", "content": "Assalam-o-Alaikum! Main SolarSizer-AI hoon."}]
+    out = []
+    with mock.patch.object(agent, "_extract_requirements", side_effect=lambda m: dict(llm or NULLS)):
+        for t in turns:
+            msgs.append({"role": "user", "content": t})
+            reply, res, opts = agent.chat_turn_with_options(t, msgs)
+            msgs.append({"role": "assistant", "content": reply})
+            out.append((reply, res, opts))
+    return out
+
+
+class TestTapOptionsAndChoicesLeftToUs(unittest.TestCase):
+    """Every open question comes with tap options; a tap reads exactly like the typed answer; 'you choose' picks a
+    stated safe default (never the phase); a system size in kW can be designed directly."""
+
+    def test_first_message_offers_options_for_every_open_question(self):
+        _, res, opts = chat_options(["Mujhe solar lagwana hai"])[-1]
+        self.assertIsNone(res)
+        self.assertEqual([g["field"] for g in opts],
+                         ["city", "system_mode", "connection_phase", "usage", "export_wanted", "backup_needed"])
+        city = next(g for g in opts if g["field"] == "city")
+        self.assertEqual(len(city["choices"]), 8)
+
+    def test_each_tap_answers_its_own_question(self):
+        start = "Lahore mein ghar hai"
+        _, _, opts = chat_options([start])[-1]
+        for group in opts:
+            for label, text in group["choices"]:
+                if group["field"] == "connection_phase" and text not in ("1 phase", "3 phase"):
+                    continue  # the phase is never guessed: "not sure" gets how-to-check help instead
+                _, res, after = chat_options([start, text])[-1]
+                fields = [g["field"] for g in after]
+                self.assertNotIn(group["field"], fields, f"{group['field']} still asked after tapping {label!r}")
+
+    def test_full_design_by_taps_only(self):
+        taps = ["Mujhe solar lagwana hai", "Quetta", "hybrid", "1 phase", "500 units", "zero export",
+                "4 ghante backup", "LFP battery"]
+        reply, res, opts = chat_options(taps)[-1]
+        self.assertIsNotNone(res, reply)
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(opts, [])
+
+    def test_you_choose_battery_and_export_are_stated_in_the_quote_basis(self):
+        reply, res, _ = chat_options(["Lahore, 3 phase, 600 units, hybrid, 4 hours backup",
+                                      "Battery: you choose", "Export: you choose"])[-1]
+        self.assertIsNotNone(res, reply)
+        self.assertEqual(res["design"]["battery"]["chemistry"], "LFP")
+        self.assertEqual(res["design_basis"]["assumed"], ["zero export", "LFP battery"])
+        from quote_pdf import design_basis_text
+        self.assertIn("you asked us to choose", design_basis_text(res))
+        self.assertIn("you asked us to choose", reply)
+
+    def test_phase_not_sure_explains_how_to_check_and_never_guesses(self):
+        reply, res, opts = chat_options(["Lahore, 600 units, hybrid, zero export, 4 hours backup, LFP",
+                                         "Phase: not sure"])[-1]
+        self.assertIsNone(res)
+        self.assertIn("3 Phase", reply)
+        self.assertEqual([g["field"] for g in opts], ["connection_phase"])
+
+    def test_design_a_kw_system_gives_that_size(self):
+        turns = ["Quetta, 1 phase, hybrid, zero export, 5 hours backup, LFP, 5kw system chahiye"]
+        reply, res, opts = chat_options(turns)[-1]
+        self.assertIsNone(res)
+        usage = next(g for g in opts if g["field"] == "usage")
+        label, text = usage["choices"][-1]
+        self.assertEqual(text, "Design a 5 kW system")
+        reply, res, _ = chat_options(turns + [text])[-1]
+        self.assertIsNotNone(res, reply)
+        self.assertEqual(res["status"], "ok")
+        kwp = res["design"]["pv"]["P_pv_real"]
+        self.assertLessEqual(kwp, 5.0)
+        self.assertGreater(kwp, 5.0 - 2 * 0.58)  # within about two panels of the size asked
+        self.assertIn("5 kW size asked", reply)
+
+    def test_roman_urdu_kw_design_tap(self):
+        turns = ["Mujhay bhi solar setup lagwana hai..", "Khud se koi system design kr k de do.. 7kw tk..Quetta mein",
+                 "Quetta, 1 phase, 7kw, battery backup 5 hours, zero export"]
+        _, _, opts = chat_options(turns)[-1]
+        usage = next(g for g in opts if g["field"] == "usage")
+        self.assertEqual(usage["choices"][-1][1], "Design a 7 kW system")  # options are always English
+        reply, res, _ = chat_options(turns + ["Design a 7 kW system"])[-1]
+        self.assertIsNotNone(res, reply)
+        self.assertNotEqual(res["status"], "hard_fail", reply)  # never a blocked quote for a size we chose
+        kwp = res["design"]["pv"]["P_pv_real"]
+        self.assertLessEqual(kwp, 7.0)
+        if kwp < 7.0 - 0.58:  # the 1-phase inverter limit: say that the full size does not fit
+            self.assertIn("pura nahi ban sakta", reply)
+
+    def test_full_kw_size_on_three_phase(self):
+        turns = ["Lahore, 3 phase, hybrid, zero export, 4 hours backup, LFP", "Design a 7 kW system"]
+        reply, res, _ = chat_options(turns)[-1]
+        self.assertIsNotNone(res, reply)
+        self.assertNotEqual(res["status"], "hard_fail", reply)
+        self.assertGreater(res["design"]["pv"]["P_pv_real"], 7.0 - 2 * 0.58)
+        self.assertNotIn("does not fit", reply)
+
+    def test_doing_it_myself_is_not_a_choice_left_to_us(self):
+        self.assertEqual(agent._delegated_fields(["Main khud kar lunga, Lahore 3 phase"]), set())
+        self.assertEqual(agent._delegated_fields(["khud se design kar do"]),
+                         {"battery_preference", "export_wanted", "system_mode", "h_bk"})
+        self.assertEqual(agent._delegated_fields(["Battery: aap chun lein"]), {"battery_preference"})
+
+    def test_taps_keep_the_customers_language(self):
+        taps = ["Mujhay bhi solar setup lagwana hai..", "Quetta", "hybrid", "1 phase", "500 units", "zero export",
+                "Battery: you choose"]
+        replies = chat_options(taps)
+        for (reply, _, opts), sent in zip(replies, taps):
+            self.assertTrue(reply.startswith(("Design ke liye", "Kitne ghante", "Note:", "Battery:", "Shukriya",
+                                              "Load-shedding", "Aap ne humein")), f"after {sent!r}: {reply[:60]}")
+        self.assertEqual(replies[-1][2][-1]["choices"][-1][0], "You choose")  # English options, Urdu replies
+
+    def test_type_your_own_value_gets_its_unit(self):
+        self.assertEqual(agent.own_answer_text("usage", "650"), "650 units")
+        self.assertEqual(agent.own_answer_text("usage", "650 units"), "650 units")
+        self.assertEqual(agent.own_answer_text("h_bk", "5", roman_urdu=True), "5 ghante backup")
+        self.assertEqual(agent.own_answer_text("sanctioned_load_kw", "8"), "sanctioned load 8 kW")
+        self.assertEqual(agent.own_answer_text("city", "Quetta"), "Quetta")
+        _, _, opts = chat_options(["Mujhe solar lagwana hai"])[-1]
+        self.assertTrue(all(g["own_label"] for g in opts))
+        for field, typed in (("usage", "650"), ("h_bk", "5"), ("sanctioned_load_kw", "8")):
+            sent = agent.own_answer_text(field, typed)
+            self.assertIn(typed, sent)
+        r = rules(agent.own_answer_text("usage", "650"))
+        self.assertEqual(r["bill_kwh_month"], 650.0)
+        self.assertEqual(rules(agent.own_answer_text("sanctioned_load_kw", "8"))["sanctioned_load_kw"], 8.0)
+
+    def test_no_backup_needed_means_no_backup(self):
+        self.assertIs(rules("No backup needed")["backup_needed"], False)
+        self.assertIs(rules("Backup needed")["backup_needed"], True)
+
+    def test_the_quote_pdf_with_a_stated_choice_stays_one_page(self):
+        from quote_pdf import build_quote_pdf
+        _, res, _ = chat_options(["Lahore, 3 phase, 600 units, 4 hours backup, khud se design kar do"])[-1]
+        self.assertIsNotNone(res)
+        data = build_quote_pdf(res)
+        import re as _re
+        self.assertEqual(len(_re.findall(rb"/Type\s*/Page\b(?!s)", data)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
