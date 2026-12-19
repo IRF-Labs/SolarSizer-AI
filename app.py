@@ -768,6 +768,22 @@ def render_checks_audit(result: dict[str, Any]) -> None:
 # MAIN APP LAYOUT
 # =============================================================================
 
+CHAT_LANGUAGES = {"Auto": "auto", "English": "en", "Roman Urdu": "ru"}
+WELCOME_TEXT = {
+    "ru": ("Assalam-o-Alaikum! Main **SolarSizer-AI** hoon. "
+           "Apna shehar (city), mahana bijli ka bill (units) ya appliances, aur backup ki zaroorat batayein — "
+           "ya sidebar se **Quick Demo Preset** chalayein."),
+    "en": ("Assalam-o-Alaikum! I am **SolarSizer-AI**. "
+           "Tell me your city, monthly electricity units (from the bill) or appliances, and whether you need backup — "
+           "or run a **Quick Demo Preset** from the sidebar."),
+}
+CHAT_PLACEHOLDER = {
+    "auto": "e.g. Quetta, 600 units, 4 h backup",
+    "en": "e.g. Lahore, 600 units, 4 h backup",
+    "ru": "Maslan: Quetta, 600 units, 4 ghante",
+}
+
+
 QUICK_REPLY_CSS_TEMPLATE = """
 <style>
 .st-key-qr_card { border: 1px solid rgba(128,128,128,0.35); border-radius: 14px; padding: 14px 14px 6px 14px; }
@@ -828,16 +844,7 @@ def main() -> None:
     )
 
     if "messages" not in st.session_state:
-        st.session_state.messages = [
-            {
-                "role": "assistant",
-                "content": (
-                    "Assalam-o-Alaikum! Main **SolarSizer-AI** hoon. "
-                    "Apna shehar (city), mahana bijli ka bill (units) ya appliances, aur backup ki zaroorat batayein — "
-                    "ya sidebar se **Quick Demo Preset** chalayein."
-                ),
-            }
-        ]
+        st.session_state.messages = [{"role": "assistant", "content": WELCOME_TEXT["ru"], "welcome": True}]
     if "latest_result" not in st.session_state:
         st.session_state.latest_result = None
     if "active_preset" not in st.session_state:
@@ -984,6 +991,9 @@ def main() -> None:
 
     # --- Stacked Layout (Phone-Friendly: Chat above, Report below) ---
     st.subheader("💬 Bilingual Solar Assistant (English / Roman Urdu)")
+    _lang_label = st.segmented_control("Reply language", list(CHAT_LANGUAGES), default="Auto", key="chat_lang",
+                                       help="Auto replies in the language you type. Tap options stay in English.")
+    _lang = CHAT_LANGUAGES.get(_lang_label or "Auto", "auto")
     _all_msgs = st.session_state.messages
     _recent_n = 6
     if len(_all_msgs) > _recent_n:
@@ -993,7 +1003,10 @@ def main() -> None:
                     st.markdown(msg["content"])
     for msg in _all_msgs[-_recent_n:]:
         with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
+            if msg.get("welcome"):  # the greeting follows the language switch
+                st.markdown(WELCOME_TEXT["en" if _lang == "en" else "ru"])
+            else:
+                st.markdown(msg["content"])
 
     # st.chat_input at top level is pinned to the bottom of the screen on desktop and mobile,
     # so all on-screen wording refers to "the chat box at the bottom of the screen".
@@ -1003,7 +1016,7 @@ def main() -> None:
     if _opts and _all_msgs and _all_msgs[-1].get("role") == "assistant":
         tapped, tapped_source = _render_quick_reply_card(_opts, len(_all_msgs))
 
-    user_prompt = st.chat_input("e.g., Quetta mein ghar hai, 750 units bill, 4 ghante backup chahiye...")
+    user_prompt = st.chat_input(CHAT_PLACEHOLDER[_lang])
     _source = None
     if not user_prompt and tapped:
         user_prompt, _source = tapped, tapped_source
@@ -1018,7 +1031,7 @@ def main() -> None:
         st.session_state.quick_options = []
         if BACKEND_AVAILABLE and chat_turn_with_options is not None:
             reply_text, pipeline_result, st.session_state.quick_options = chat_turn_with_options(
-                user_prompt, st.session_state.messages
+                user_prompt, st.session_state.messages, language=_lang
             )
             if pipeline_result is not None:
                 st.session_state.latest_result = pipeline_result

@@ -1064,7 +1064,10 @@ def _clean_llm(llm: Any, cities: dict[str, Any], user_text: str) -> dict[str, An
         out["city"] = hits[0] if len(hits) == 1 else None
     else:
         out["city"] = None
-    out["connection_phase"] = _enum(raw.get("connection_phase"), _PHASE_WORDS)
+    # The phase decides the inverter and the 1-phase export limit: kept only when the customer mentioned the phase.
+    phase_words = r"\bphase\b|\bph\b|\bphases\b|\bsingle\b|\bthree\b|\bteen\b|3\s*Φ|1\s*Φ"
+    out["connection_phase"] = (_enum(raw.get("connection_phase"), _PHASE_WORDS)
+                               if re.search(phase_words, user_text, re.I) else None)
     out["system_mode"] = _enum(raw.get("system_mode"), _MODE_WORDS)
     out["battery_preference"] = _enum(raw.get("battery_preference"), _BATTERY_WORDS)
     out["grid_status"] = _enum(raw.get("grid_status"), {"reliable": "reliable", "frequent outages": "frequent_outages"})
@@ -1341,9 +1344,10 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
     return reply, result
 
 
-def chat_turn_with_options(user_prompt: str, messages: list[dict[str, Any]]
+def chat_turn_with_options(user_prompt: str, messages: list[dict[str, Any]], language: str = "auto"
                            ) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]]]:
-    """One chat turn: (reply_text, pipeline_result_or_none, tap options for the open questions)."""
+    """One chat turn: (reply_text, pipeline_result_or_none, tap options for the open questions).
+    language: "auto" follows the customer's own words; "en" / "ru" (Roman Urdu) fix the reply language."""
     try:
         # Import lazily: app.py imports this module before its fixture dictionaries exist.
         import app as app_module
@@ -1355,7 +1359,9 @@ def chat_turn_with_options(user_prompt: str, messages: list[dict[str, Any]]
             if last_user is None or str(last_user.get("content", "")) != user_prompt:
                 messages = messages + [{"role": "user", "content": user_prompt}]
 
-        roman_urdu = _detect_roman_urdu(messages)
+        roman_urdu = {"en": False, "ru": True}.get(language)
+        if roman_urdu is None:
+            roman_urdu = _detect_roman_urdu(messages)
         rules = _rule_extract(messages, app_module.CITIES)
         smart = bool(_get_api_key())  # basic mode (rule parser only) without the online extractor
         try:
