@@ -974,6 +974,9 @@ class TestSolarSizerEngine(unittest.TestCase):
         self.assertAlmostEqual(s_small["self_consumption_share"], 0.4768, places=3)
         self.assertAlmostEqual(s_big["self_consumption_share"], 1.0, places=6)
         self.assertEqual(s_mid["S_1"], 328176.0)
+        # When the yearly load is smaller than what the share would claim, the reported share is the real one.
+        tiny = run("zero_export", lfp, e_day=10.0)
+        self.assertAlmostEqual(tiny["self_consumption_share"], 3650.0 / 9500.0, places=6)
         # Off-grid with no known daily load: no cap, and the reported share is 1.0 (no grid, nothing exported).
         self.assertEqual(run("off_grid", None, e_day=0.0)["self_consumption_share"], 1.0)
         # Savings can never exceed the energy the house actually uses (2 kWh/day -> tiny savings).

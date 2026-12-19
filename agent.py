@@ -734,8 +734,12 @@ def _ask_next(missing: list[str], data: dict[str, Any], roman_urdu: bool = False
         return prompts[keys[0]]
     head = ("Design ke liye bas yeh batayein (aik hi message mein, mukhtasar jawab theek hai):" if roman_urdu
             else "To run the design, please answer these in one message (short answers are fine):")
-    example = ("Maslan: \"Quetta, 1 phase, 600 units, off-grid, 4 ghante backup, LFP\"" if roman_urdu
-               else "Example: \"Quetta, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP\"")
+    if data.get("system_mode") == "off_grid":  # the example follows the mode already chosen
+        example = ("Maslan: \"Quetta, 1 phase, 600 units, off-grid, 4 ghante backup, LFP\"" if roman_urdu
+                   else "Example: \"Quetta, 1 phase, 600 units, off-grid, 4 hours backup, LFP\"")
+    else:
+        example = ("Maslan: \"Quetta, 3 phase, 600 units, hybrid, zero export, 4 ghante backup, LFP\"" if roman_urdu
+                   else "Example: \"Quetta, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP\"")
     lines = [head] + [f"{i}. {prompts[k]}" for i, k in enumerate(keys, 1)] + [example]
     return "\n".join(lines)
 

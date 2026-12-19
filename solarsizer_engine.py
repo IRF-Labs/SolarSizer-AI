@@ -1583,10 +1583,14 @@ def calc_cost_and_payback(
         if battery is not None:
             dod = float(battery.get("dod", 0.80 if is_lfp else 0.50))
             eta_dis = float(battery.get("eta_dis", 0.97 if is_lfp else 0.85))
-            usable_batt_day = float(battery["E_batt_real"]) * dod * eta_dis * float(inverter.get("eta_inv", 0.95))
+            usable_batt_day = float(battery.get("E_batt_real", 0.0)) * dod * eta_dis * float(inverter.get("eta_inv", 0.95))
         served_day = min(e_day, f_day * e_day + usable_batt_day)
         annual_served_kwh = 365.0 * served_day
         s_share = served_day / e_day
+
+    if export_mode != "off_grid" and e_day > 0:
+        e_yr_1_est = e_yr_1 if e_yr_1 > 0 else (365.0 * p_kwp * 4.5 * 0.95)
+        s_share = min(base_share, annual_load_kwh / e_yr_1_est)  # report the share actually used when the load cap binds
 
     # F7.3 - F7.5: Annual savings & 25-year cashflow
     c_om = max(12000.0, om_rate * c_cap_mid)

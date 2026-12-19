@@ -256,6 +256,8 @@ class TestAgentIntake(unittest.TestCase):
 
     def test_intake_examples_work_when_pasted_as_is(self):
         for text in ("Quetta, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP",
+                     "Quetta, 3 phase, 600 units, hybrid, zero export, 4 ghante backup, LFP",
+                     "Quetta, 1 phase, 600 units, off-grid, 4 hours backup, LFP",
                      "Quetta, 1 phase, 600 units, off-grid, 4 ghante backup, LFP"):
             reply, res = chat([text])[0]
             self.assertIsNotNone(res, reply)
