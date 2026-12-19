@@ -156,5 +156,45 @@ class TestAgentIntake(unittest.TestCase):
         self.assertIn("about 600 units/month", reply)
 
 
+    def test_units_daily_marker_must_sit_next_to_the_number(self):
+        g = lambda x: agent._rule_extract([{"role": "user", "content": x}], {"Lahore": {}})["bill_kwh_month"]
+        for text in ("600 units, roz 8 ghante load shedding hoti hai", "600 units ka bill. Roz load shedding",
+                     "600 units per month, aur har din 8 ghante bijli jati hai", "bijli roz jati, 600 units",
+                     "600 units, zyada daytime use", "600 units, mera day time load zyada hai"):
+            self.assertEqual(g(text), 600.0, text)
+        for text in ("20 units daily", "roz 20 units", "20 units a day", "20 units per day", "rozana 20 units"):
+            self.assertEqual(g(text), 600.0, text)
+
+    def test_natural_hour_answers_and_adjacent_backup_forms(self):
+        q = agent._PROMPTS_EN["h_bk"]
+
+        def answer(text):
+            m = [{"role": "assistant", "content": q}, {"role": "user", "content": text}]
+            return agent._extract_backup_hours(m) or agent._rule_extract(m, {"Lahore": {}})["h_bk"]
+
+        for text in ("4", "4 hours", "mujhe 4 ghante chahiye", "I need 4 hours", "about 4 hours", "ji 4 ghante", "4 ghanty"):
+            self.assertEqual(answer(text), 4.0, text)
+        self.assertEqual(answer("4-5 hours"), 5.0)  # a range: size for the larger value
+        for text in ("8 hours AC chalta hai", "6 hours evening mein AC chalta hai"):
+            self.assertIsNone(answer(text), text)
+        first = lambda x: agent._extract_backup_hours([{"role": "user", "content": x}])
+        for text in ("Quetta, off-grid, 1 phase, 600 units, 4 hours battery backup, LFP", "4 ghante ki backup chahiye",
+                     "backup should be 4 hours", "4 ghanty backup", "4 hours backup"):
+            self.assertEqual(first(text), 4.0, text)
+
+    def test_phase_answers_with_punctuation_and_in_a_comma_list(self):
+        def phase(text, batched=False):
+            q = ("1. " + agent._PROMPTS_EN["connection_phase"] + "\n2. " + agent._PROMPTS_EN["h_bk"]) if batched \
+                else agent._PROMPTS_EN["connection_phase"]
+            m = [{"role": "assistant", "content": q}, {"role": "user", "content": text}]
+            return agent._rule_extract(m, {"Lahore": {}})["connection_phase"]
+
+        self.assertEqual(phase("Single."), "single_phase")
+        self.assertEqual(phase("Three!"), "three_phase")
+        self.assertEqual(phase("3."), "three_phase")
+        self.assertEqual(phase("hybrid, single, 600 units, zero export, 4 hours, LFP", True), "single_phase")
+        self.assertEqual(phase("single, 4 ghante", True), "single_phase")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
