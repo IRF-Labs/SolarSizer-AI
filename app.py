@@ -1495,6 +1495,10 @@ APP_CSS = """
 /* ---- Responsive Desktop vs Phone ---- */
 @media (min-width: 641px) {
   .st-key-rc_chat { display: none !important; }
+}
+/* Side-by-side scrolling panes only when the window is tall enough to read them;
+   shorter laptop windows keep the normal page flow. */
+@media (min-width: 641px) and (min-height: 820px) {
   [data-testid="stColumn"]:has(.st-key-chat_head),
   [data-testid="stColumn"]:has(.st-key-rc_panelcard),
   [data-testid="stColumn"]:has(.ss-empty) {
@@ -2819,7 +2823,7 @@ def main() -> None:
                 f"""<script>
                 (function() {{
                   var doc = window.parent && window.parent.document;
-                  if (!doc || window.parent.innerWidth < 641) return;
+                  if (!doc || window.parent.innerWidth < 641 || window.parent.innerHeight < 820) return;
                   var syncPanes = function() {{
                     var el = doc.querySelector('.ss-hero');
                     while (el) {{
