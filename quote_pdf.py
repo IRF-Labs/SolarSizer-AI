@@ -97,11 +97,13 @@ def design_basis_text(result: dict[str, Any]) -> str:
     mode = basis.get("mode") or inv.get("topology")
     if mode:
         parts.append(str(mode).replace("_", "-"))
-    phase = inv.get("phase")
+    phase = basis.get("phase") or inv.get("phase")
     if phase:
         parts.append("1-phase" if phase == "single_phase" else "3-phase")
     e_day = load.get("E_day")
-    if e_day:
+    if basis.get("units_month"):  # the figure the customer gave (a yearly bill is shown per month)
+        parts.append(f"about {float(basis['units_month']):,.0f} units/month")
+    elif e_day:
         parts.append(f"about {e_day * 30:,.0f} units/month ({e_day:.1f} kWh/day)")
     e_bk = load.get("E_bk") or 0
     if bat and basis.get("h_bk"):

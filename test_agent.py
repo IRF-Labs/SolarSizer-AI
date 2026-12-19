@@ -127,5 +127,34 @@ class TestAgentIntake(unittest.TestCase):
         self.assertEqual(g("7200 units yearly")["bill_kwh_year"], 7200.0)
 
 
+    def test_phase_answer_is_remembered_on_later_turns(self):
+        out = chat(["Lahore, hybrid, 600 units, zero export, 4 hours backup, LFP", "single", "ab 900 units kar dein"])
+        self.assertIn(agent._PROMPTS_EN["connection_phase"], out[0][0])
+        self.assertEqual(out[1][1]["design"]["inverter"]["phase"], "single_phase")
+        self.assertNotIn(agent._PROMPTS_EN["connection_phase"], out[2][0], "phase was asked again")
+
+    def test_only_a_standalone_duration_counts_as_backup(self):
+        asked = [{"role": "assistant", "content": "1. " + agent._PROMPTS_EN["connection_phase"] + "\n2. " + agent._PROMPTS_EN["h_bk"]}]
+        g = lambda t: agent._rule_extract(asked + [{"role": "user", "content": t}], {"Lahore": {}})["h_bk"]
+        self.assertIsNone(g("hybrid, 3 phase, 600 units, AC chalta hai 8 hours, LFP"))
+        self.assertIsNone(g("1 phase, fan chalta hai 8 hours"))
+        self.assertIsNone(g("evening 6 hours, 3 phase"))
+        self.assertEqual(g("hybrid, 3 phase, 4 ghante, LFP"), 4.0)
+        self.assertEqual(g("4 hours"), 4.0)
+
+    def test_array_hint_does_not_ask_three_phase_customers_for_three_phase(self):
+        _, res = chat(["Multan mein ghar, off-grid, teen phase, 900 units, 6 ghante backup chahiye, tubular"])[-1]
+        self.assertEqual(res["status"], "hard_fail")
+        text = agent._format_result(res, True)
+        self.assertIn("backup ke ghante kam karein", text)
+        self.assertNotIn("three-phase connection chunein", text)
+        res1 = chat(["Quetta, 1 phase, off-grid, 900 units, 3 hours backup, LFP"])[-1][1]
+        self.assertIn("three-phase connection", agent._format_result(res1, False))
+
+    def test_design_basis_shows_yearly_bill_per_month_as_given(self):
+        reply, _ = chat(["Quetta, 1 phase, off-grid, 7200 units yearly, 3 hours backup, LFP"])[-1]
+        self.assertIn("about 600 units/month", reply)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

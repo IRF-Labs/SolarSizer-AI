@@ -10,7 +10,7 @@ from typing import Any
 from groq import Groq
 from solarsizer_engine import run_design_pipeline
 
-_LOG = logging.getLogger("solarsizer.agent")  # never log the API key or user text
+_LOG = logging.getLogger("solarsizer.agent")  # the API key is never logged (gsk_ tokens are masked)
 
 
 DEFAULT_MODEL_NAME = "openai/gpt-oss-20b"
@@ -263,9 +263,6 @@ _RU_CHECK_HINTS = {
     "C2.2": "Grid ko export ke liye system aap ke sanctioned load se bara hai. Sanctioned load barhwayein ya zero-export chunein.",
     "C3.1": "Sardi mein string voltage inverter ki had se zyada ho sakta hai. Har string mein panels kam karne honge.",
     "C3.4": "Panel ka current inverter ke MPPT input ki had se zyada hai. Kam current wala panel ya bara inverter chunein.",
-    "C3.6": "Is load ke liye zaroori solar array inverter ki PV input had se bara hai. Mahana units ya backup ke ghante kam karein, ya three-phase connection chunein.",
-    "C3.8": "Panels ki strings inverter ke MPPT inputs par theek tarah fit nahi hoteen. Load ya backup ghante kam karein, ya three-phase chunein.",
-    "C4.3": "Is load ke liye zaroori solar array inverter ki PV input had se bara hai. Mahana units ya backup ke ghante kam karein, ya three-phase connection chunein.",
     "C4.1": "Inverter aap ka continuous load nahi utha sakta. Bara inverter chahiye.",
     "C4.2": "Motor/AC start hone ka surge inverter ki had se zyada hai.",
     "C4.4": "Inverter ki export rating aap ke sanctioned load se zyada hai.",
@@ -276,10 +273,22 @@ _RU_CHECK_HINTS = {
     "C7.5": "Pehle saal ki bachat musbat (positive) nahi aa rahi.",
 }
 
-_EN_CHAT_HINTS = {
-    cid: "What you can change here: a lower monthly usage, fewer backup hours, or a three-phase connection (the array this load needs is larger than the biggest listed inverter accepts)."
-    for cid in ("C3.6", "C3.8", "C4.3")
-}
+_ARRAY_CHECKS = ("C3.6", "C3.8", "C4.3")
+
+
+def _array_hint(phase: Any, roman_urdu: bool, check_id: str = "") -> str:
+    """Chat-actionable advice when the array this load needs exceeds the largest listed inverter's PV input."""
+    three = phase == "three_phase"
+    if check_id == "C3.8" and not roman_urdu:
+        return ("What you can change here: a lower monthly usage or fewer backup hours"
+                + ("" if three else ", or a three-phase connection")
+                + " (the strings this load needs do not fit the listed inverter's MPPT inputs).")
+    if roman_urdu:
+        return ("Aap yeh badal sakte hain: mahana units ya backup ke ghante kam karein"
+                + ("." if three else ", ya three-phase connection chunein."))
+    return ("What you can change here: a lower monthly usage or fewer backup hours"
+            + (" (the array this load needs is larger than the biggest listed inverter accepts)."
+               if three else ", or a three-phase connection (the array this load needs is larger than the biggest listed inverter accepts)."))
 
 _RU_MISSING_LABELS = {
     "city": "aap ka shehar", "sanctioned_load_kw": "sanctioned load (kW)",
@@ -288,11 +297,14 @@ _RU_MISSING_LABELS = {
 }
 
 
-def _check_line(check: dict[str, Any], label: str, roman_urdu: bool) -> list[str]:
+def _check_line(check: dict[str, Any], label: str, roman_urdu: bool, phase: Any = None) -> list[str]:
     """One check record as text; in Roman Urdu, a Roman Urdu summary plus the exact engine detail."""
     out = []
     if roman_urdu:
         hint = _RU_CHECK_HINTS.get(str(check.get("id")))
+        if hint is None and str(check.get("id")) in _ARRAY_CHECKS:
+            hint = ("Is load ke liye zaroori solar array inverter ki PV input had se bara hai. "
+                    + _array_hint(phase, True, str(check.get("id"))))
         out.append(f"{label} [{check.get('id')}]: {hint}" if hint else f"{label} [{check.get('id')}] {check.get('name')}.")
         out.append(f"Engineering tafseel: {check.get('message')}")
         if check.get("fix"):
@@ -301,8 +313,8 @@ def _check_line(check: dict[str, Any], label: str, roman_urdu: bool) -> list[str
         out.append(f"{label} [{check.get('id')}] {check.get('name')}: {check.get('message')}")
         if check.get("fix"):
             out.append(f"Recommended action: {check['fix']}")
-        if str(check.get("id")) in _EN_CHAT_HINTS:
-            out.append(_EN_CHAT_HINTS[str(check.get("id"))])
+        if str(check.get("id")) in _ARRAY_CHECKS:
+            out.append(_array_hint(phase, False, str(check.get("id"))))
     return out
 
 
@@ -334,6 +346,7 @@ def _format_result(result: dict[str, Any], roman_urdu: bool = False) -> str:
     status = result.get("status")
     notes = result.get("required_notes") or []
     ru = roman_urdu
+    ph = (result.get("design_basis") or {}).get("phase")
 
     if status == "needs_input":
         missing = result.get("missing_inputs") or []
@@ -354,11 +367,11 @@ def _format_result(result: dict[str, Any], roman_urdu: bool = False) -> str:
         lines = ["Design rok diya gaya hai: engineering ya regulatory faisla darkar hai." if ru
                  else "The design is paused because an engineering or regulatory decision is required."]
         if primary:
-            lines.extend(_check_line(primary, "Asal rukawat" if ru else "Primary blocker", ru))
+            lines.extend(_check_line(primary, "Asal rukawat" if ru else "Primary blocker", ru, ph))
         for cid in result.get("other_issues") or []:
             check = _check_record(result, cid)
             if check:
-                lines.extend(_check_line(check, "Mazeed masla" if ru else "Additional issue", ru))
+                lines.extend(_check_line(check, "Mazeed masla" if ru else "Additional issue", ru, ph))
         lines.append(
             "Batayein aap asal rukawat ko kaise hal karna chahte hain; jawab milte hi main engineering checks dobara chalaunga."
             if ru else
@@ -371,7 +384,7 @@ def _format_result(result: dict[str, Any], roman_urdu: bool = False) -> str:
                  else "The engineering engine has blocked this design. No quotation has been issued."]
         failures = [c for c in result.get("checks", []) if c.get("severity") == "hard" and not c.get("passed")]
         for check in failures:
-            lines.extend(_check_line(check, "Rukawat" if ru else "Blocked by", ru))
+            lines.extend(_check_line(check, "Rukawat" if ru else "Blocked by", ru, ph))
         if notes:
             lines.append(("Zaroori notes: " if ru else "Required notes: ") + " ".join(str(n) for n in notes))
         return "\n\n".join(lines)
@@ -616,6 +629,10 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
     for text in _texts_answering(messages, "h_bk"):
         for m in re.finditer(r"\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr|ghant\w*)\b(?!\s*(?:daily|a\s+day|per\s+day|/\s*day|roz|rozana|din))",
                              text, re.I):
+            clause_start = max(text.rfind(",", 0, m.start()), text.rfind(";", 0, m.start()), text.rfind("\n", 0, m.start())) + 1
+            lead = text[clause_start:m.start()].strip().lower()
+            if lead and not re.fullmatch(r"(?:aur|and|backup|for|ke\s+liye)?", lead):
+                continue  # words before the number ("fan chalta hai 8 hours"): running hours, not backup hours
             v = float(m.group(1))
             if 0 < v <= 72:
                 hb = v
@@ -630,11 +647,12 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
             out[asked_bools[0]] = True
         elif re.fullmatch(rf"\s*{_NO}[\s.!]*", latest):
             out[asked_bools[0]] = False
-    if "connection_phase" in asked and out.get("connection_phase") is None:
-        if re.fullmatch(r"\s*(?:1|one|single|ek|aik)\s*", latest):
-            out["connection_phase"] = "single_phase"
-        elif re.fullmatch(r"\s*(?:3|three|teen)\s*", latest):
-            out["connection_phase"] = "three_phase"
+    if out.get("connection_phase") is None:
+        for answer in _texts_answering(messages, "connection_phase"):  # remembered on later turns too
+            if re.fullmatch(r"\s*(?:1|one|single|ek|aik)\s*", answer, re.I):
+                out["connection_phase"] = "single_phase"
+            elif re.fullmatch(r"\s*(?:3|three|teen)\s*", answer, re.I):
+                out["connection_phase"] = "three_phase"
     if "usage" in asked and bill_m is None and bill_y is None:
         m = re.fullmatch(r"\s*(\d[\d,]*(?:\.\d+)?)\s*", latest)
         if m and float(m.group(1).replace(",", "")) > 0:
@@ -669,8 +687,8 @@ def _ask_next(missing: list[str], data: dict[str, Any], roman_urdu: bool = False
         return prompts[keys[0]]
     head = ("Design ke liye bas yeh batayein (aik hi message mein, mukhtasar jawab theek hai):" if roman_urdu
             else "To run the design, please answer these in one message (short answers are fine):")
-    example = ("Maslan: \"Quetta, 1 phase, 600 units, off-grid, 4 ghante, LFP\"" if roman_urdu
-               else "Example: \"Quetta, 1 phase, 600 units, zero export, 4 hours, LFP\"")
+    example = ("Maslan: \"Quetta, 1 phase, 600 units, off-grid, 4 ghante backup, LFP\"" if roman_urdu
+               else "Example: \"Quetta, 1 phase, 600 units, zero export, 4 hours backup, LFP\"")
     lines = [head] + [f"{i}. {prompts[k]}" for i, k in enumerate(keys, 1)] + [example]
     return "\n".join(lines)
 
@@ -810,7 +828,8 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
         )
         if isinstance(pipeline_result, dict):
             pipeline_result["design_basis"] = {
-                "city": city_name, "mode": mode,
+                "city": city_name, "mode": mode, "phase": phase,
+                "units_month": (float(bill_month) if bill_month else (float(bill_year) / 12.0 if bill_year else None)),
                 "h_bk": float(h_bk) if (h_bk is not None and mode != "on_grid") else None,
             }
         return notice + _format_result(pipeline_result, roman_urdu), pipeline_result
