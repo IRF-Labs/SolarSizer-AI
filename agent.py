@@ -1064,7 +1064,10 @@ def _clean_llm(llm: Any, cities: dict[str, Any], user_text: str) -> dict[str, An
         out["city"] = hits[0] if len(hits) == 1 else None
     else:
         out["city"] = None
-    out["connection_phase"] = _enum(raw.get("connection_phase"), _PHASE_WORDS)
+    # The phase decides the inverter and the 1-phase export limit: kept only when the customer mentioned the phase.
+    phase_words = r"\bphase\b|\bph\b|\bphases\b|\bsingle\b|\bthree\b|\bteen\b|3\s*Φ|1\s*Φ"
+    out["connection_phase"] = (_enum(raw.get("connection_phase"), _PHASE_WORDS)
+                               if re.search(phase_words, user_text, re.I) else None)
     out["system_mode"] = _enum(raw.get("system_mode"), _MODE_WORDS)
     out["battery_preference"] = _enum(raw.get("battery_preference"), _BATTERY_WORDS)
     out["grid_status"] = _enum(raw.get("grid_status"), {"reliable": "reliable", "frequent outages": "frequent_outages"})

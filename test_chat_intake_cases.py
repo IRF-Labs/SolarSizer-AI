@@ -145,7 +145,8 @@ class TestExtractorValidation(unittest.TestCase):
         import app
         out = agent._clean_llm({"city": "quetta, pakistan", "connection_phase": "Three Phase", "system_mode": "On-Grid",
                                 "battery_preference": "Lithium", "bill_kwh_month": "600 units",
-                                "sanctioned_load_kw": -5, "h_bk": 100, "export_wanted": "yes"}, app.CITIES, "")
+                                "sanctioned_load_kw": -5, "h_bk": 100, "export_wanted": "yes"}, app.CITIES,
+                               "three phase connection")
         self.assertEqual((out["city"], out["connection_phase"], out["system_mode"], out["battery_preference"]),
                          ("Quetta", "three_phase", "on_grid", "lfp"))
         self.assertEqual((out["bill_kwh_month"], out["sanctioned_load_kw"], out["h_bk"], out["export_wanted"]),
@@ -521,6 +522,22 @@ class TestTapOptionsAndChoicesLeftToUs(unittest.TestCase):
         import re as _re
         self.assertEqual(len(_re.findall(rb"/Type\s*/Page\b(?!s)", data)), 1)
 
+
+
+class TestPhaseIsNeverGuessed(unittest.TestCase):
+    """The phase decides the inverter and the 1-phase export limit: an extractor value counts only when the customer
+    mentioned the phase."""
+
+    def test_extractor_phase_without_customer_words_is_dropped(self):
+        llm = dict(NULLS, connection_phase="single_phase")
+        reply, res = chat(["Mujhay bhi solar setup lagwana hai..", "Quetta", "hybrid"], llm=llm)[-1]
+        self.assertIsNone(res)
+        self.assertIn(agent._PROMPTS_RU["connection_phase"], reply)
+
+    def test_extractor_phase_with_customer_words_is_kept(self):
+        llm = dict(NULLS, connection_phase="three_phase")
+        reply, _ = chat(["Quetta, three-phase connection hai, hybrid"], llm=llm)[-1]
+        self.assertNotIn(agent._PROMPTS_RU["connection_phase"], reply)
 
 
 class TestReplyLanguageSwitch(unittest.TestCase):
