@@ -65,6 +65,50 @@ class TestAgentIntake(unittest.TestCase):
         self.assertEqual(res["status"], "ok")
         self.assertIsNone(res["design"]["battery"])
 
+    def test_flat_tariff_is_profile_aware_and_stated(self):
+        reply, res = chat(["Quetta shop, 3 phase, on-grid, 700 units, net metering, sanctioned load 10 kW"])[0]
+        self.assertEqual(res["design"]["financials"]["model_inputs"]["t_imp"], 60.0)
+        self.assertIn("flat import rate of 60 PKR/kWh", reply)
+        reply_h, res_h = chat(["Quetta ghar, 3 phase, on-grid, 700 units, net metering, sanctioned load 10 kW"])[0]
+        self.assertEqual(res_h["design"]["financials"]["model_inputs"]["t_imp"], 55.0)
+        self.assertIn("flat rate 55 PKR/unit", reply_h)
+
+    def test_negated_mode_correction_and_either_or_answers(self):
+        import app
+        for text, mode in (("hybrid, not off-grid", "hybrid"), ("hybrid, off-grid nahi chahiye", "hybrid"),
+                           ("on-grid, not hybrid", "on_grid"), ("off-grid", "off_grid")):
+            self.assertEqual(agent._rule_extract([{"role": "user", "content": text}], app.CITIES)["system_mode"],
+                             mode, text)
+        r = agent._rule_extract([{"role": "user", "content":
+                                  "3 phase meter hai 10 kw sanctioned load, nahi nahi single phase 5 kw hai"}], app.CITIES)
+        self.assertEqual((r["connection_phase"], r["sanctioned_load_kw"]), ("single_phase", 5.0))
+        r = agent._rule_extract([{"role": "user", "content": "teen phase nahi hai, single phase"}], app.CITIES)
+        self.assertEqual(r["connection_phase"], "single_phase")  # a plain negation still negates
+        either_or = [{"role": "user", "content": "Quetta, 3 phase, hybrid, 600 units, 4 hours backup"},
+                     {"role": "assistant", "content": agent._PROMPTS_EN["export_wanted"]},
+                     {"role": "user", "content": "haan"}]
+        self.assertIsNone(agent._rule_extract(either_or, app.CITIES)["export_wanted"])
+        yes_no = [{"role": "user", "content": "Quetta"},
+                  {"role": "assistant", "content": agent._PROMPTS_EN["backup_needed"]},
+                  {"role": "user", "content": "haan"}]
+        self.assertTrue(agent._rule_extract(yes_no, app.CITIES)["backup_needed"])  # a real yes/no question
+
+    def test_off_grid_with_net_metering_gets_a_note(self):
+        reply, res = chat(["Quetta, off grid, 1 phase, 300 units, 6 hours backup, LFP, net metering bhi chahiye"])[0]
+        self.assertIn("off-grid system mein grid connection nahi hota", reply)
+        self.assertIsNotNone(res)
+        self.assertEqual(agent._format_result({"status": "ok"}),
+                         "The sizing engine returned an incomplete result. No quotation has been issued. Please try again.")
+
+    def test_negative_numbers_are_asked_again(self):
+        reply, res = chat(["Quetta shop, 3 phase, on-grid, -500 units, net metering, sanctioned load 10 kW"])[0]
+        self.assertIsNone(res)
+        self.assertIn(agent._PROMPTS_EN["usage"], reply)
+        self.assertIsNone(agent._clause_backup_hours("-4 hours"))
+        self.assertEqual(agent._clause_backup_hours("4-5 hours"), 5.0)  # a range is not a minus sign
+        r = agent._rule_extract([{"role": "user", "content": "300-500 units"}], __import__("app").CITIES)
+        self.assertEqual(r["bill_kwh_month"], 500.0)
+
     def test_roman_urdu_blocker_summary(self):
         reply, res = chat(["Islamabad mein ghar hai, 1 phase, hybrid, 1500 units, net metering chahiye, "
                            "sanctioned load 10 kW, 4 ghante backup, LFP"])[0]
@@ -152,8 +196,9 @@ class TestAgentIntake(unittest.TestCase):
         self.assertIn("three-phase connection", agent._format_result(res1, False))
 
     def test_design_basis_shows_yearly_bill_per_month_as_given(self):
-        reply, _ = chat(["Quetta, 1 phase, off-grid, 7200 units yearly, 3 hours backup, LFP"])[-1]
-        self.assertIn("about 600 units/month", reply)
+        reply, res = chat(["Quetta, 1 phase, off-grid, 7200 units yearly, 3 hours backup, LFP"])[-1]
+        self.assertAlmostEqual(res["design"]["load"]["E_day"], 7200.0 / 365.0, places=3)  # the bill the engine used
+        self.assertIn("about 600 units/month", reply)  # the customer's own figure, 7200 / 12
 
 
     def test_units_daily_marker_must_sit_next_to_the_number(self):
@@ -263,12 +308,21 @@ class TestAgentIntake(unittest.TestCase):
             self.assertIsNotNone(res, reply)
             self.assertEqual(res["status"], "ok", reply)
 
-    def test_one_phase_on_grid_lists_what_is_available(self):
+    def test_one_phase_on_grid_is_designed_with_the_one_phase_on_grid_unit(self):
         reply, res = chat(["Islamabad, 1 phase, on-grid, 500 units, zero export"])[0]
+        self.assertIsNotNone(res, reply)
+        self.assertEqual(res["design"]["inverter"]["phase"], "single_phase")
+        self.assertEqual(res["design"]["inverter"]["topology"], "on_grid")
+
+    def test_missing_phase_and_system_combination_lists_what_is_available(self):
+        import app
+        three_phase_only = [i for i in app.INVERTER_CATALOG if i["phase"] == "three_phase"]
+        with mock.patch.object(app, "INVERTER_CATALOG", three_phase_only):
+            reply, res = chat(["Islamabad, 1 phase, on-grid, 500 units, zero export"])[0]
         self.assertIsNone(res)
         self.assertIn("3-phase on-grid", reply)
-        self.assertIn("1-phase hybrid / off-grid", reply)
-        self.assertIn("choose hybrid", reply)
+        self.assertIn("3-phase hybrid / off-grid", reply)
+        self.assertNotIn("1-phase", reply.split("Available:")[1])
 
     def test_zero_export_and_sell_to_grid_in_one_message_is_asked(self):
         out = chat(["Lahore, 3 phase, 600 units, hybrid, zero export and sell extra to grid, 4 hours backup, LFP",
@@ -283,6 +337,64 @@ class TestAgentIntake(unittest.TestCase):
         reply, res3 = chat(["Lahore, 3 phase, 600 units, hybrid, sell extra to grid, sanctioned load 10 kW, 4 hours backup, LFP"])[0]
         self.assertNotIn(agent._PROMPTS_EN["export_wanted"], reply)
         self.assertIsNotNone(res3)
+
+    def test_export_intent_phrases(self):
+        import app
+        cases = {
+            "Mujhe zero export chahiye": (False, False),
+            "zero export chahiye": (False, False),
+            "zero-export chahiye": (False, False),
+            "I don't want to sell to the grid": (False, False),
+            "grid ko sell nahi karna": (False, False),
+            "export nahi chahiye": (False, False),
+            "extra bijli grid ko sell karna chahta hoon": (True, False),
+            "sell extra to grid": (True, False),
+            "net billing chahiye": (True, False),
+            "export chahiye": (True, False),
+            "zero export and sell extra to grid": (True, True),
+            "no net metering please": (False, False),
+            "we do not want net billing": (False, False),
+            "not interested in net metering": (False, False),
+            "I never want to export": (False, False),
+            "don't want export": (False, False),
+            "I want net metering": (True, False),
+            "zero export nahi chahiye": (True, False),
+            "zero export nahi, net metering chahiye": (True, False),
+            "bijli bechni hai": (True, False),
+            "wapda ko sell karna hai": (True, False),
+            "bijli nahi bechni": (False, False),
+            "do not want to ever sell to the grid": (False, False),
+            "noexport": (False, False),
+        }
+        for text, (wanted, conflict) in cases.items():
+            r = agent._rule_extract([{"role": "user", "content": text}], app.CITIES)
+            self.assertEqual((r["export_wanted"], r["export_conflict"]), (wanted, conflict), text)
+        # A later answer settles an earlier conflict.
+        r = agent._rule_extract([{"role": "user", "content": "zero export and sell extra to grid"},
+                                 {"role": "user", "content": "zero export"}], app.CITIES)
+        self.assertEqual((r["export_wanted"], r["export_conflict"]), (False, False))
+
+    def test_too_much_backup_for_one_phase_offers_the_most_that_fits(self):
+        for turns, marker, answer in ((["Quetta, off-grid, 1 phase, 602 units, LFP", "12"], "at most 11 hours", "11 hours"),
+                                      (["Quetta mein ghar, off-grid, 1 phase, 602 units, LFP", "12 ghante"],
+                                       "zyada se zyada 11 ghante", "11 ghante")):
+            out = chat(turns + [answer])
+            reply, res = out[1]
+            self.assertEqual(res["status"], "hard_fail")
+            self.assertIn(marker, reply)
+            _, res2 = out[2]
+            self.assertEqual(res2["status"], "ok")
+            self.assertEqual(res2["design_basis"]["h_bk"], 11.0)
+
+    def test_off_grid_accepts_dedicated_off_grid_inverters(self):
+        import app
+        only_offgrid = [dict(app.INVERTER_CATALOG[3], topology="off_grid")]
+        with mock.patch.object(app, "INVERTER_CATALOG", only_offgrid):
+            _, res = chat(["Quetta, off-grid, 1 phase, 600 units, 4 hours backup, LFP"])[0]
+            self.assertIsNotNone(res)
+            reply, res_h = chat(["Quetta, hybrid, 1 phase, 600 units, zero export, 4 hours backup, LFP"])[0]
+            self.assertIsNone(res_h)
+            self.assertIn("1-phase off-grid", reply)
 
 
 if __name__ == "__main__":

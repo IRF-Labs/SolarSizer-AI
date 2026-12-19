@@ -1,0 +1,330 @@
+"""
+SolarSizer: chat intake cases (test_chat_intake_cases.py)
+=========================================================
+How customer wording (English / Roman Urdu) and the online extractor's output become engine inputs. The extractor is
+stubbed (no network, no API key). Run: python -m unittest test_chat_intake_cases
+"""
+
+import unittest
+from unittest import mock
+
+import agent
+
+NULLS = {k: None for k in (
+    "city", "connection_phase", "system_mode", "bill_kwh_month", "bill_kwh_year", "export_wanted",
+    "backup_needed", "sanctioned_load_kw", "h_bk", "a_roof_m2", "export_approved", "approved_kw",
+    "grid_status", "profile", "battery_preference")}
+NULLS["appliances"] = []
+
+
+def chat(turns, llm=None):
+    """Play user turns through handle_chat_turn; the extractor returns `llm` (all-null when not given)."""
+    msgs = [{"role": "assistant", "content": "Assalam-o-Alaikum! Main SolarSizer-AI hoon."}]
+    out = []
+    with mock.patch.object(agent, "_extract_requirements", side_effect=lambda m: dict(llm or NULLS)):
+        for t in turns:
+            msgs.append({"role": "user", "content": t})
+            reply, res = agent.handle_chat_turn(t, msgs)
+            msgs.append({"role": "assistant", "content": reply})
+            out.append((reply, res))
+    return out
+
+
+def rules(*turns):
+    import app
+    msgs = [{"role": "assistant", "content": "hi"}]
+    for t in turns:
+        msgs.append({"role": "user", "content": t})
+    return agent._rule_extract(msgs, app.CITIES)
+
+
+def item(name, w, qty=1, h=4.0, sf=1.0, bk=False):
+    return {"name": name, "qty": qty, "wattage": w, "hours_day": h, "surge_factor": sf, "is_backup": bk}
+
+
+class TestApplianceSurgeDefaults(unittest.TestCase):
+    """Customers rarely state a start-up factor; the extractor then returns 1.0. SPEC F1.3 types decide instead."""
+
+    def test_defaults_by_type(self):
+        cases = {
+            "1.5 ton AC (non-inverter)": 5.0, "fixed speed AC": 5.0, "split AC": 5.0, "window AC": 5.0,
+            "1.5 ton inverter AC": 1.0, "DC inverter AC": 1.0,
+            "pani ki motor 1 HP": 5.0, "water pump": 5.0, "bore pump": 5.0, "VFD pump": 1.5,
+            "fridge": 3.0, "deep freezer": 3.0, "washing machine": 3.0, "inverter fridge": 1.5,
+            "ceiling fan": 1.0, "LED lights": 1.0, "LED TV": 1.0, "iron": 1.0,
+        }
+        for name, want in cases.items():
+            got = agent._merge_appliances([item(name, 500)])[0]["surge_factor"]
+            self.assertEqual(got, want, name)
+
+    def test_a_stated_factor_is_kept(self):
+        self.assertEqual(agent._merge_appliances([item("split AC", 1500, sf=2.5)])[0]["surge_factor"], 2.5)
+        self.assertEqual(agent._merge_appliances([{"name": "fridge", "qty": 1, "wattage": 200, "hours_day": 24,
+                                                   "is_backup": True}])[0]["surge_factor"], 3.0)
+
+    def test_compressor_start_reaches_the_engine(self):
+        llm = dict(NULLS, city="Lahore", connection_phase="single_phase", system_mode="hybrid", export_wanted=False,
+                   backup_needed=True, h_bk=4.0, battery_preference="lfp",
+                   appliances=[item("1.5 ton AC (non-inverter)", 1800, qty=2, h=8),
+                               item("pani ki motor 1 HP", 746, h=1), item("fridge", 200, h=24)])
+        (reply, res), = chat(["Lahore, 1 phase, hybrid, zero export, 4 ghante backup, LFP. 2 non-inverter 1.5 ton "
+                              "AC 1800 W 8 ghante, 1 HP pani ki motor 746 W 1 ghanta, fridge 200 W 24 ghante"], llm)
+        self.assertIsNotNone(res, reply)
+        load = res["design"]["load"]
+        # F1.3: P_surge = P_peak + max_i (k_start - k_c) x P_i = P_peak + (5 - 0.7) x 1800
+        self.assertAlmostEqual(load["P_surge"], load["P_peak"] + 4.3 * 1800, places=1)
+
+
+def one(text, llm=None, pre=None):
+    msgs = [{"role": "assistant", "content": "Assalam-o-Alaikum! Main SolarSizer-AI hoon."}] + list(pre or [])
+    msgs.append({"role": "user", "content": text})
+    with mock.patch.object(agent, "_extract_requirements", side_effect=lambda m: dict(llm or NULLS)):
+        return agent.handle_chat_turn(text, msgs)
+
+
+class TestExtractorValidation(unittest.TestCase):
+    """What the customer typed wins over the online extractor; every extractor value is type-, enum- and
+    range-checked; approvals and roof area count only when the customer's own text has them."""
+
+    BASE = "Lahore, 3 phase, hybrid, 1500 units, net metering, sanctioned load 5 kW, 4 hours backup, LFP"
+
+    def test_customer_numbers_win(self):
+        _, res = one(self.BASE, llm=dict(NULLS, sanctioned_load_kw=100))
+        self.assertEqual((res["status"], res["primary_blocker"]), ("needs_input", "C2.2"))
+        _, res = one("Lahore, 3 phase, hybrid, 600 units, zero export, 4 hours backup, LFP",
+                     llm=dict(NULLS, bill_kwh_month=6000))
+        self.assertEqual(res["design"]["load"]["E_day"], 20.0)
+
+    def test_customer_words_win_for_every_field(self):
+        cases = (
+            ("Quetta, 1 phase, hybrid, 600 units, zero export, 4 hours backup, LFP", "connection_phase",
+             "three_phase", lambda r: r["design"]["inverter"]["phase"] == "single_phase"),
+            ("Quetta, 1 phase, hybrid, 600 units, zero export, 4 hours backup, LFP", "city", "Karachi",
+             lambda r: r["design_basis"]["city"] == "Quetta"),
+            ("Lahore, 3 phase, hybrid, 600 units, zero export, 4 hours backup, LFP", "export_wanted", True,
+             lambda r: r["design"]["financials"]["model_inputs"]["export_mode"] == "zero_export"),
+            ("Quetta mein ghar hai, 3 phase, hybrid, 600 units, zero export, 4 ghante backup, LFP", "profile",
+             "commercial", lambda r: r["design"]["financials"]["model_inputs"]["t_imp"] == 55.0),
+            ("Lahore, 3 phase, hybrid, 600 units, zero export, 4 hours backup, tubular", "battery_preference", "lfp",
+             lambda r: r["design"]["battery"]["chemistry"] != "LFP"),
+        )
+        for text, key, value, truthful in cases:
+            with self.subTest(field=key):
+                _, res = one(text, llm=dict(NULLS, sanctioned_load_kw=10, **{key: value}))
+                self.assertEqual(res["status"], "ok")
+                self.assertTrue(truthful(res))
+
+    def test_invented_export_approval_is_ignored(self):
+        text = "Lahore, 3 phase, hybrid, 900 units, net metering, sanctioned load 12 kW, 4 hours backup, LFP"
+        _, res = one(text, llm=dict(NULLS, export_approved=True, approved_kw=50))
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["design"]["settings"]["export_power_limit_w"], 0)
+        _, res = one(text + ", DISCO approved 10 kW export")
+        self.assertEqual(res["design"]["settings"]["export_power_limit_w"], 10000)
+
+    def test_wrong_typed_values_neither_loop_nor_crash(self):
+        text = "Quetta, 1 phase, hybrid, 600 units, zero export, 4 hours backup, LFP, sanctioned load 5 kW"
+        for key, value in (("bill_kwh_month", "600"), ("connection_phase", "1 phase"), ("system_mode", "Hybrid"),
+                           ("battery_preference", "LFP"), ("city", "Quetta, Pakistan"), ("backup_needed", "yes"),
+                           ("a_roof_m2", "about 50"), ("sanctioned_load_kw", "5 kW"), ("h_bk", [4]),
+                           ("appliances", "fan"), ("bill_kwh_year", float("nan"))):
+            with self.subTest(field=key):
+                reply, res = one(text, llm=dict(NULLS, **{key: value}))
+                self.assertIsNotNone(res, reply)
+                self.assertEqual(res["status"], "ok")
+
+    def test_booleans_are_never_numbers(self):
+        reply, res = one("Lahore, 3 phase, hybrid, 600 units, zero export, LFP", llm=dict(NULLS, h_bk=True))
+        self.assertIsNone(res)  # no hours given: asked, not 1 h
+        self.assertIn(agent._PROMPTS_EN["h_bk"], reply)
+        cleaned = agent._merge_appliances([{"name": "fan", "qty": True, "wattage": 80, "hours_day": 8},
+                                           {"name": "TV", "qty": 1, "wattage": True, "hours_day": 4}])
+        self.assertEqual(cleaned, [])
+
+    def test_extractor_values_are_normalised(self):
+        import app
+        out = agent._clean_llm({"city": "quetta, pakistan", "connection_phase": "Three Phase", "system_mode": "On-Grid",
+                                "battery_preference": "Lithium", "bill_kwh_month": "600 units",
+                                "sanctioned_load_kw": -5, "h_bk": 100, "export_wanted": "yes"}, app.CITIES, "")
+        self.assertEqual((out["city"], out["connection_phase"], out["system_mode"], out["battery_preference"]),
+                         ("Quetta", "three_phase", "on_grid", "lfp"))
+        self.assertEqual((out["bill_kwh_month"], out["sanctioned_load_kw"], out["h_bk"], out["export_wanted"]),
+                         (600.0, None, None, True))
+        out = agent._clean_llm({"a_roof_m2": 50, "approved_kw": 5, "export_approved": True}, app.CITIES,
+                               "roof area 50 m2, approved 5 kW export")
+        self.assertEqual((out["a_roof_m2"], out["approved_kw"], out["export_approved"]), (50.0, 5.0, True))
+        out = agent._clean_llm({"a_roof_m2": 50, "approved_kw": 5, "export_approved": True}, app.CITIES, "my house")
+        self.assertEqual((out["a_roof_m2"], out["approved_kw"], out["export_approved"]), (None, None, None))
+
+
+class TestRuleIntakeWording(unittest.TestCase):
+    def test_preset_runs_are_not_customer_words(self):
+        pre = [{"role": "user", "content": "Run preset: Lahore Home — 10 kW 3-Phase Hybrid with LFP"},
+               {"role": "assistant", "content": "Design complete for **Lahore Home**."}]
+        reply, res = one("Karachi mein ghar hai, 600 units, zero export, 4 ghante backup", pre=pre)
+        self.assertIsNone(res)
+        self.assertIn(agent._PROMPTS_RU["connection_phase"], reply)
+        pre = [{"role": "user", "content": "anything", "source": "preset"}]
+        reply, res = one("Multan, 1 phase, hybrid, 500 units, zero export, 4 hours backup, LFP",
+                         pre=[{"role": "user", "content": "Run preset: Quetta Shop — 5 kW 3-Phase On-Grid"}])
+        self.assertEqual(res["design"]["financials"]["model_inputs"]["t_imp"], 55.0)  # home, not the shop preset
+
+    def test_commercial_only_from_clear_business_wording(self):
+        self.assertEqual(agent._profile_from_text("LFP battery to store power for my home"), "home")
+        self.assertEqual(agent._profile_from_text("I have a medical store in Quetta"), "commercial")
+        self.assertEqual(agent._profile_from_text("meri dukan hai"), "commercial")
+        self.assertEqual(agent._profile_from_text("home office, 500 units"), "home")
+        self.assertEqual(agent._profile_from_text("my office in Lahore"), "commercial")
+        _, home = one("Lahore, 3 phase, hybrid, 600 units, zero export, 4 hours backup, LFP")
+        _, res = one("Lahore, 3 phase, hybrid, 600 units, zero export, 4 hours backup, LFP battery to store power "
+                     "for my home")
+        self.assertEqual(res["design"]["financials"]["S_1"], home["design"]["financials"]["S_1"])
+
+    def test_no_grid_export_is_zero_export(self):
+        for text in ("Lahore, hybrid, 3 phase, 600 units, no grid export, 4 hours backup, LFP",
+                     "Lahore, hybrid, 3 phase, 600 units, without grid export, 4 hours backup, LFP"):
+            r = rules(text)
+            self.assertEqual((r["system_mode"], r["export_wanted"]), ("hybrid", False), text)
+        self.assertEqual(rules("off-grid, no grid here")["system_mode"], "off_grid")
+
+    def test_negated_city_battery_and_zero_export(self):
+        for text, city in (("Lahore, not Quetta", "Lahore"), ("Lahore mein ghar hai, Quetta nahi", "Lahore"),
+                           ("Quetta, not Karachi", "Quetta")):
+            self.assertEqual(rules(text)["city"], city, text)
+        for text, chem in (("tubular chahiye, lithium nahi", "tubular"), ("tubular, not lithium", "tubular"),
+                           ("LFP, not tubular", "lfp"), ("lithium chahiye, tubular nahi", "lfp")):
+            self.assertEqual(rules(text)["battery_preference"], chem, text)
+        self.assertIs(rules("Quetta, 3 phase, hybrid, 600 units, not zero export, LFP")["export_wanted"], True)
+        self.assertIs(rules("zero export")["export_wanted"], False)
+
+    def test_bare_number_after_two_numeric_questions_fills_neither(self):
+        out = chat(["Quetta, 1 phase, off-grid, LFP", "20"])
+        self.assertIsNone(out[1][1])
+        self.assertIn("could answer more than one question", out[1][0])
+        out = chat(["Quetta, 1 phase, off-grid, LFP", "600 units, 4 hours"])
+        self.assertIsNotNone(out[1][1])
+
+    def test_on_grid_with_backup_hours_gets_a_notice(self):
+        reply, res = one("Quetta, 3 phase, on-grid, 600 units, net metering, sanctioned load 10 kW, 4 hours backup")
+        self.assertIsNone(res["design"]["battery"])
+        self.assertIn("choose hybrid or off-grid if you need backup", reply)
+
+    def test_roof_area_in_the_customer_words(self):
+        self.assertEqual(rules("roof 20 m2")["a_roof_m2"], 20.0)
+        self.assertEqual(rules("roof area is 35 square meters")["a_roof_m2"], 35.0)
+        self.assertAlmostEqual(rules("chhat 200 sq ft")["a_roof_m2"], 18.58, places=2)
+        self.assertIsNone(rules("roof 20")["a_roof_m2"])  # no unit: not guessed
+        _, res = one("Quetta, 3 phase, on-grid, 1000 units, net metering, sanctioned load 10 kW, roof area 20 m2")
+        self.assertIn(res["status"], ("ok", "hard_fail"))
+        self.assertLessEqual(res["design"]["pv"]["A_need"], 20.0) if res["status"] == "ok" else \
+            self.assertFalse(next(c for c in res["checks"] if c["id"] == "C2.1")["passed"])
+
+    def test_no_backup_wording(self):
+        for text in ("I don't need backup", "we do not need backup", "hamein backup ki zaroorat nahi",
+                     "bina battery wala system chahiye", "battery ke baghair"):
+            self.assertIs(rules(text)["backup_needed"], False, text)
+        self.assertIs(rules("I need backup")["backup_needed"], True)
+        self.assertEqual(rules("bina battery wala system chahiye")["system_mode"], "on_grid")
+
+    def test_green_meter_is_net_billing(self):
+        self.assertIs(rules("green meter lagwana hai")["export_wanted"], True)
+        for text in ("green meter nahi chahiye", "I don't want a green meter", "no green meter please",
+                     "we do not need a green meter"):
+            self.assertIs(rules(text)["export_wanted"], False, text)
+
+    def test_negated_or_pending_export_approval_is_never_an_approval(self):
+        for text in ("I have no approval yet for 5 kW", "approval for 5 kW not yet received",
+                     "applied for 5 kW approval", "5 kW approval abhi nahi mili", "10 kW approved? not yet"):
+            r = rules(text)
+            self.assertIs(r["export_approved"], False, text)
+            self.assertIsNone(r["approved_kw"], text)
+        r = rules("DISCO approved 5 kW export")
+        self.assertEqual((r["export_approved"], r["approved_kw"]), (True, 5.0))
+        r = rules("our net meter is approved")
+        self.assertEqual((r["export_approved"], r["approved_kw"]), (True, None))  # the kW is asked
+        text = ("Lahore, 3 phase, hybrid, 600 units, net metering, sanctioned load 10 kW, I have no approval yet for "
+                "5 kW, 4 hours backup, LFP")
+        _, res = one(text, llm=dict(NULLS, export_approved=True, approved_kw=5))
+        self.assertEqual(res["design"]["settings"]["export_power_limit_w"], 0)
+        reply, res = one("Lahore, 3 phase, hybrid, 600 units, net metering, sanctioned load 10 kW, our net meter is "
+                         "approved, 4 hours backup, LFP")
+        self.assertIsNone(res)
+        self.assertIn(agent._PROMPTS_EN["approved_kw"], reply)
+
+    def test_number_formats_and_seasons(self):
+        msgs = [{"role": "assistant", "content": agent._PROMPTS_EN["usage"]}, {"role": "user", "content": "600,4"}]
+        import app
+        self.assertIsNone(agent._rule_extract(msgs, app.CITIES)["bill_kwh_month"])
+        self.assertEqual(rules("1,200 units")["bill_kwh_month"], 1200.0)
+        self.assertIsNone(rules("600,4 units")["bill_kwh_month"])
+        self.assertEqual(rules("summer 900 units, winter 300 units")["bill_kwh_month"], 600.0)
+        self.assertEqual(rules("garmiyon mein 800 units aur sardiyon mein 400 units")["bill_kwh_month"], 600.0)
+
+    def test_negative_sanctioned_load_is_asked_again(self):
+        self.assertIsNone(rules("Quetta, 3 phase, on-grid, net metering, sanctioned load -5 kW")["sanctioned_load_kw"])
+        self.assertEqual(rules("sanctioned load 5 kW")["sanctioned_load_kw"], 5.0)
+
+    def test_hours_correction_after_a_design(self):
+        for second in ("sorry, I meant 6 hours", "nahi, 6 ghante"):
+            out = chat(["Lahore, 3 phase, hybrid, 600 units, zero export, 4 hours backup, LFP", second])
+            self.assertEqual(out[1][1]["design_basis"]["h_bk"], 6.0, second)
+
+    def test_basic_mode_does_not_invite_an_appliance_list(self):
+        out = chat(["Quetta, 3 phase, on-grid, net metering, sanctioned load 10 kW"])
+        self.assertNotIn("appliances with quantity", out[0][0])
+        with mock.patch.object(agent, "_get_api_key", return_value="key"):
+            reply, _ = one("Quetta, 3 phase, on-grid, net metering, sanctioned load 10 kW")
+        self.assertIn("appliances with quantity", reply)
+
+    def test_user_prompt_is_read_when_not_in_messages(self):
+        with mock.patch.object(agent, "_extract_requirements", side_effect=lambda m: dict(NULLS)):
+            reply, res = agent.handle_chat_turn(
+                "Quetta, 3 phase, hybrid, 600 units, 4 hours backup, zero export, lithium", [])
+        self.assertIsNotNone(res, reply)
+        self.assertEqual(res["status"], "ok")
+
+
+class TestChatReplyText(unittest.TestCase):
+    def test_design_basis_states_the_load_the_engine_sized(self):
+        apps = [{"name": "AC", "qty": 2, "wattage": 1500, "hours_day": 10, "surge_factor": 1.0, "is_backup": False}]
+        reply, res = one("Lahore, 3 phase, hybrid, 300 units, zero export, 4 hours backup, LFP, 2 AC 1500 W 10 hours "
+                         "daily", llm=dict(NULLS, appliances=apps))
+        self.assertEqual(res["design"]["load"]["E_day"], 30.0)
+        self.assertIn("about 900 units/month", reply)  # the list the engine used, not the 300-unit bill
+
+    def test_design_basis_uses_the_customers_own_bill_figure(self):
+        reply, res = one("Lahore, 3 phase, hybrid, 7200 units per year, zero export, 4 hours backup, LFP")
+        self.assertEqual(res["design_basis"]["units_month"], 600.0)
+        self.assertIn("about 600 units/month", reply)
+
+    def test_advisories_list_only_what_the_customer_must_act_on(self):
+        reply, res = one("Lahore, 1 phase, hybrid, 800 units, zero export, 4 hours backup, LFP")
+        self.assertEqual(res["status"], "ok")
+        self.assertNotIn("[C2.3]", reply)
+        self.assertNotIn("[C5.5]", reply)
+        self.assertIn("[C1.5]", reply)
+
+    def test_on_grid_reply_says_it_switches_off_in_outages(self):
+        reply, res = one("Quetta, 3 phase, on-grid, 600 units, net metering, sanctioned load 10 kW")
+        self.assertEqual(res["status"], "ok")
+        self.assertIn("switches off (anti-islanding", reply)
+
+    def test_soft_advisories_reach_the_reply(self):
+        reply, res = one("Lahore, 3 phase, hybrid, 600 units, zero export, 4 hours backup, LFP")
+        self.assertIn("[C1.5]", reply)  # bill-only estimate
+        self.assertIn("Please check before purchase", reply)
+
+    def test_price_date_and_assumed_backup_hours(self):
+        reply, res = one("Lahore, 3 phase, hybrid, 600 units, zero export, no backup, LFP")
+        self.assertIn(f"(prices as of {res['design']['financials']['price_as_of']})", reply)
+        self.assertIn("backup 4 h (assumed)", reply.splitlines()[1])
+
+    def test_no_fewer_backup_hours_advice_without_backup(self):
+        reply, res = one("Quetta shop, 3 phase, on-grid, 1500 units, net metering, sanctioned load 20 kW")
+        self.assertEqual(res["status"], "hard_fail")
+        self.assertNotRegex(reply, r"backup hours|less backup")
+        self.assertIn("lower monthly usage", reply)
+
+
+if __name__ == "__main__":
+    unittest.main()

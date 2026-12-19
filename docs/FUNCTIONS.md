@@ -305,7 +305,7 @@ forced_n_s: int | None = None,
 
 - StringResult: {"N_s": int, "N_strings": int, "N_mod_final": int, "P_pv_real_final": float (kWp), "V_oc_max_str": float (V), "V_mp_hot_str": float (V), "V_mp_cold_str": float (V), "R_dc_ac": float}.
 
-- Checks: C3.1 (String Voc maximum at T_min vs V_dc_max), C3.2 (String Vmp minimum at T_max vs V_mppt_min), C3.3 (String Vmp maximum at T_min vs V_mppt_max), C3.4 (String startup voltage margin vs V_start), C3.5 (MPPT max short-circuit current Isc), C3.6 (Total PV power vs inverter absolute input limit P_pv_max), C3.7 (DC/AC oversizing ratio bounds), C3.8 (String count vs available MPPT trackers), C3.9 (String cold Voc safety headroom 97%), C3.10 (Bifacial current boost tolerance).
+- Checks: C3.1 (String Voc at T_min vs inverter/module max DC voltage), C3.2 (String Vmp at T_max vs MPPT min), C3.3 (String Vmp at cold ambient vs MPPT max), C3.4 (MPPT short-circuit current limit), C3.5 (MPPT operating current & bifacial tolerance), C3.6 (Final array DC power vs inverter P_pv_max), C3.7 (DC/AC oversizing ratio 0.9-1.3), C3.8 (String homogeneity and MPPT tracker capacity), C3.9 (Cold Voc 97% safety headroom), C3.10 (String hot Voc vs inverter startup voltage). Same ids as CHECK_IDS.txt.
 
 ## 3.5 Battery Storage Sizing (size_battery)
 
@@ -425,7 +425,7 @@ forced_pv_cable_mm2: float | None = None,
 
 - BOSResult: {"cables": {"pv": dict, "battery": dict | None, "ac": dict}, "protection": {"pv_fuse": dict, "pv_spd": dict, "bat_breaker": dict | None, "ac_breaker": dict, "ac_rcd": dict}}.
 
-- Checks: C6.1 (PV conductor ampacity after thermal/grouping derate), C6.2 (DC circuit voltage drop ≤ 2.0%), C6.3 (Battery DC conductor ampacity and VD ≤ 1.0%), C6.4 (AC output conductor ampacity and VD ≤ 1.5%), C6.5 (PV string overcurrent protection sizing), C6.6 (Battery circuit breaker interrupt rating), C6.7 (Surge protection device voltage and discharge coordination).
+- Checks: C6.1 (Conductor thermal coordination I_B <= I_n <= I_z, all circuits), C6.2 (Voltage drop: PV DC <= 2.0% at the worst operating point (hot Vmp), battery DC <= 1.0%, AC <= 3.0%; value = the circuit closest to/over its limit), C6.3 (DC disconnect, fuse and SPD voltage rating), C6.4 (PV string overcurrent fuse coordination), C6.5 (Battery cable minimum terminal cross-section), C6.6 (Earthing: site check required, not measured by the tool), C6.7 (Dedicated PV DC cable minimum 4 mm2). Same ids as CHECK_IDS.txt.
 
 ## 3.7 Financials and Payback (calc_cost_and_payback)
 
