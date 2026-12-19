@@ -934,7 +934,8 @@ class TestSolarSizerEngine(unittest.TestCase):
         )
         c_cap_mid = 0.5 * (fin_ze["C_cap_low"] + fin_ze["C_cap_high"])
         gross_base = fin_ze["S_1"] + 0.01 * c_cap_mid
-        t_imp_exact_25 = 55.0 * ((c_cap_mid / 25.0) + 0.01 * c_cap_mid) / gross_base
+        # (1 + 1e-6): S_1 is rounded to whole PKR in the result, so aim a hair inside the boundary (float-safe).
+        t_imp_exact_25 = 55.0 * ((c_cap_mid / 25.0) + 0.01 * c_cap_mid) / gross_base * (1.0 + 1e-6)
         fin_25, checks_25 = calc_cost_and_payback(
             strings, inv, bat, {}, PRICES_PKR,
             t_imp=t_imp_exact_25, t_exp=0.0, profile="home", export_mode="zero_export",

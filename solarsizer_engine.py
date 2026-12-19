@@ -1557,26 +1557,36 @@ def calc_cost_and_payback(
         "Ensure import tariff > 0 and export buyback rate does not exceed import tariff."
     ))
 
-    # F7.2: Self-consumption share
-    if export_mode in ("zero_export", "off_grid"):
-        s_share = 1.0
-        k_abs = 0.95 if battery is not None else 0.75
-    elif profile == "commercial":
-        s_share = 0.85 if battery is not None else 0.70
-        k_abs = 1.0
+    # F7.2: Self-consumption share. Net billing and zero export use the SAME share table (the house, the panels and
+    # the load are identical; zero export only removes the export credit), so zero export can never save more than
+    # net billing. Off-grid has no export and no grid: its savings are capped by the energy it can really serve.
+    if profile == "commercial":
+        base_share = 0.85 if battery is not None else 0.70
+    elif battery is None:
+        base_share = 0.40
+    elif battery["chemistry"] == "LFP":
+        base_share = 0.70
     else:
-        if battery is None:
-            s_share = 0.40
-        elif battery["chemistry"] == "LFP":
-            s_share = 0.70
-        else:
-            s_share = 0.45
-        k_abs = 1.0
+        base_share = 0.45
+    s_share = base_share
+    annual_load_kwh = 365.0 * e_day if e_day > 0 else float("inf")
+    annual_served_kwh = float("inf")
+    if export_mode == "off_grid" and e_day > 0:
+        # Daytime load served directly by the array + what the battery can deliver in one cycle per day.
+        f_day = 0.70 if profile == "commercial" else 0.40
+        is_lfp = battery is not None and battery["chemistry"] == "LFP"
+        usable_batt_day = 0.0
+        if battery is not None:
+            dod = float(battery.get("dod", 0.80 if is_lfp else 0.50))
+            eta_dis = float(battery.get("eta_dis", 0.97 if is_lfp else 0.85))
+            usable_batt_day = float(battery["E_batt_real"]) * dod * eta_dis * float(inverter.get("eta_inv", 0.95))
+        served_day = min(e_day, f_day * e_day + usable_batt_day)
+        annual_served_kwh = 365.0 * served_day
+        s_share = served_day / e_day
 
     # F7.3 - F7.5: Annual savings & 25-year cashflow
     c_om = max(12000.0, om_rate * c_cap_mid)
     e_yr_base = e_yr_1 if e_yr_1 > 0 else (365.0 * p_kwp * 4.5 * 0.95)
-    cap_zero_export = (365.0 * e_day * k_abs) if (export_mode in ("zero_export", "off_grid") and e_day > 0) else float("inf")
 
     s_1 = 0.0
     cum_savings = 0.0
@@ -1588,8 +1598,12 @@ def calc_cost_and_payback(
 
     for yr in range(1, 26):
         e_yr_n = e_yr_base * ((1.0 - 0.005) ** (yr - 1))
-        e_usable = min(e_yr_n, cap_zero_export)
-        s_n = e_usable * (s_share * t_imp * ((1.0 + escalation) ** (yr - 1)) + (1.0 - s_share) * t_exp) + s_gen_yr - c_om
+        if export_mode == "off_grid":
+            e_self, e_exp = min(e_yr_n, annual_served_kwh), 0.0
+        else:
+            e_self = min(base_share * e_yr_n, annual_load_kwh)
+            e_exp = (e_yr_n - e_self) if export_mode == "net_billing" else 0.0
+        s_n = e_self * t_imp * ((1.0 + escalation) ** (yr - 1)) + e_exp * t_exp + s_gen_yr - c_om
         if yr == 1:
             s_1 = s_n
         repl = 0.0
