@@ -1193,6 +1193,8 @@ def size_battery(
         "I_ch_need": round(i_ch_need, 2),
         "I_ch_batt_max": round(i_ch_batt_max, 2),
         "I_ch_set": round(i_ch_set, 2),
+        "dod": dod,
+        "eta_dis": eta_dis,
     }
     return result, checks
 
@@ -1571,6 +1573,8 @@ def calc_cost_and_payback(
     s_share = base_share
     annual_load_kwh = 365.0 * e_day if e_day > 0 else float("inf")
     annual_served_kwh = float("inf")
+    if export_mode == "off_grid":
+        s_share = 1.0  # no grid and no export: every kWh used replaces a kWh bought (capped below when the load is known)
     if export_mode == "off_grid" and e_day > 0:
         # Daytime load served directly by the array + what the battery can deliver in one cycle per day.
         f_day = 0.70 if profile == "commercial" else 0.40

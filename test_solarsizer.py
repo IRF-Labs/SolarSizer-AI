@@ -974,6 +974,8 @@ class TestSolarSizerEngine(unittest.TestCase):
         self.assertAlmostEqual(s_small["self_consumption_share"], 0.4768, places=3)
         self.assertAlmostEqual(s_big["self_consumption_share"], 1.0, places=6)
         self.assertEqual(s_mid["S_1"], 328176.0)
+        # Off-grid with no known daily load: no cap, and the reported share is 1.0 (no grid, nothing exported).
+        self.assertEqual(run("off_grid", None, e_day=0.0)["self_consumption_share"], 1.0)
         # Savings can never exceed the energy the house actually uses (2 kWh/day -> tiny savings).
         self.assertEqual(run("off_grid", lfp, e_day=2.0)["S_1"], 27613.0)
 
@@ -1300,6 +1302,25 @@ class TestSolarSizerEngine(unittest.TestCase):
         self.assertAlmostEqual(res["design"]["load"]["E_bk"], 5.25, places=2)
         self.assertTrue(_get_check(res["checks"], "C5.1")["passed"])
         self.assertGreaterEqual(res["design"]["battery"]["E_batt_real"], 5.25)
+
+    def test_battery_result_carries_dod_and_discharge_efficiency(self):
+        """The real pipeline's battery result carries dod/eta_dis, so the off-grid savings cap uses the actual spec."""
+        def offgrid(spec):
+            return run_design_pipeline(
+                city=CITIES["Quetta"], module=PANEL_580W, inverter_catalog=INVERTER_CATALOG,
+                battery_spec=spec, ampacity_table=AMPACITY_TABLE, prices=PRICES_PKR,
+                t_imp=55.0, t_exp=0.0, lengths_m=DEFAULT_LENGTHS_M,
+                bill_kwh_year=20.0 * 365.0, system_mode="off_grid", grid_status="no_grid",
+                backup_needed=True, export_wanted=False, connection_phase="single_phase", h_bk=4.0,
+            )
+        res = offgrid(BATTERY_LFP_51V)
+        bat = res["design"]["battery"]
+        self.assertEqual(bat["dod"], BATTERY_LFP_51V["dod"])
+        self.assertEqual(bat["eta_dis"], BATTERY_LFP_51V["eta_dis"])
+        self.assertEqual(res["design"]["financials"]["self_consumption_share"], 1.0)
+        custom = dict(BATTERY_LFP_51V, dod=0.90, eta_dis=0.95)
+        bat_c = offgrid(custom)["design"]["battery"]
+        self.assertEqual((bat_c["dod"], bat_c["eta_dis"]), (0.90, 0.95))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
