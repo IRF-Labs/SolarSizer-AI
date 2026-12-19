@@ -88,13 +88,27 @@ PANEL_580W = {
     "area_m2": 2.58,
 }
 
+# Yields (kWh/kWp/day before k_soil): checked against PVGIS v5_3 at each city's optimal tilt with 14 % system loss.
+# Y_annual x 0.95 is within 5 % of the PVGIS annual mean; Y_winter x 0.95 does not exceed the PVGIS worst month
+# (Karachi's and Hyderabad's worst month is the monsoon: 3.38 / 0.95 = 3.56 and 3.67 / 0.95 = 3.86). Quetta T_amb_max
+# 42 C (hot design ambient; T_min -15 C is the cold design minimum).
+# Hyderabad and Faisalabad: temperatures from the engineering workbook v3 (sheet 3); Hyderabad Y_annual = Global Solar
+# Atlas 1748 kWh/kWp/yr / 365 (-4.0 % vs PVGIS after soiling); Faisalabad's atlas value (4.48) falls 5.4 % below PVGIS
+# after soiling, so the SPEC city-table value 4.55 (-3.9 %) is used.
+# k_area: roof footprint per m2 of panel for rows at the yield tilt (PVGIS optimal tilt) with winter-noon spacing,
+# cos(tilt) + sin(tilt) / tan(90 - latitude - 23.44).
+SALT_MIST_NOTE = ("Coastal site: use panels certified for salt-mist corrosion (IEC 61701) and corrosion-protected "
+                  "(hot-dip galvanised or aluminium) structure and fixings.")
 CITIES = {
-    "Quetta": {"name": "Quetta", "Y_annual": 5.35, "Y_winter": 3.95, "T_min": -15.0, "T_amb_max": 40.0},
-    "Lahore": {"name": "Lahore", "Y_annual": 4.45, "Y_winter": 2.80, "T_min": -1.0, "T_amb_max": 47.0},
-    "Islamabad": {"name": "Islamabad", "Y_annual": 4.55, "Y_winter": 3.10, "T_min": -3.0, "T_amb_max": 46.0},
-    "Karachi": {"name": "Karachi", "Y_annual": 4.90, "Y_winter": 4.15, "T_min": 5.0, "T_amb_max": 45.0},
-    "Multan": {"name": "Multan", "Y_annual": 4.70, "Y_winter": 3.05, "T_min": -1.0, "T_amb_max": 49.0},
-    "Peshawar": {"name": "Peshawar", "Y_annual": 4.60, "Y_winter": 3.10, "T_min": -2.0, "T_amb_max": 47.0},
+    "Quetta": {"name": "Quetta", "Y_annual": 5.35, "Y_winter": 3.95, "T_min": -15.0, "T_amb_max": 42.0, "k_area": 1.56},
+    "Lahore": {"name": "Lahore", "Y_annual": 4.45, "Y_winter": 2.80, "T_min": -1.0, "T_amb_max": 47.0, "k_area": 1.63},
+    "Islamabad": {"name": "Islamabad", "Y_annual": 4.55, "Y_winter": 3.10, "T_min": -3.0, "T_amb_max": 46.0, "k_area": 1.71},
+    "Karachi": {"name": "Karachi", "Y_annual": 4.90, "Y_winter": 3.56, "T_min": 5.0, "T_amb_max": 45.0, "k_area": 1.42,
+                "design_notes": [SALT_MIST_NOTE]},
+    "Multan": {"name": "Multan", "Y_annual": 4.70, "Y_winter": 3.05, "T_min": -1.0, "T_amb_max": 49.0, "k_area": 1.57},
+    "Peshawar": {"name": "Peshawar", "Y_annual": 4.60, "Y_winter": 3.10, "T_min": -2.0, "T_amb_max": 47.0, "k_area": 1.72},
+    "Hyderabad": {"name": "Hyderabad", "Y_annual": 4.79, "Y_winter": 3.86, "T_min": 4.0, "T_amb_max": 48.0, "k_area": 1.43},
+    "Faisalabad": {"name": "Faisalabad", "Y_annual": 4.55, "Y_winter": 3.20, "T_min": 0.0, "T_amb_max": 48.0, "k_area": 1.61},
 }
 
 DEFAULT_LENGTHS_M = {
@@ -108,6 +122,7 @@ INVERTER_CATALOG = [
         "model": "3kW 24V Hybrid (Voltronic 1-Phase)",
         "topology": "hybrid",
         "settings_profile": "voltronic_prog",
+        "export_capable": False,  # Axpert VM II / MKS II class: battery + grid charging, no grid feed-in
         "p_rated_kw": 3.0,
         "p_surge_w": 6000.0,
         "phase": "single_phase",
@@ -121,6 +136,7 @@ INVERTER_CATALOG = [
         "i_sc_max": 22.0,
         "i_mppt_max": 18.0,
         "max_chg_curr_a": 60.0,
+        "max_ac_chg_curr_a": 60.0,
         "eta_inv": 0.95,
     },
     {
@@ -178,7 +194,7 @@ INVERTER_CATALOG = [
         "eta_inv": 0.95,
     },
     {
-        "model": "10kW 3-Phase Hybrid (Inverex Nitrox / GoodWe ET)",
+        "model": "10kW 3-Phase 48V Hybrid (Inverex Nitrox / Deye SG04LP3 class)",
         "topology": "hybrid",
         "p_rated_kw": 10.0,
         "p_surge_w": 20000.0,
@@ -199,6 +215,7 @@ INVERTER_CATALOG = [
         "model": "5kW 48V Hybrid (Voltronic / Inverex Veyron 1-Phase)",
         "topology": "hybrid",
         "settings_profile": "voltronic_prog",
+        "export_capable": False,  # Axpert VM II / MKS II class: battery + grid charging, no grid feed-in
         "p_rated_kw": 5.0,
         "p_surge_w": 10000.0,
         "phase": "single_phase",
@@ -212,7 +229,30 @@ INVERTER_CATALOG = [
         "i_sc_max": 22.0,
         "i_mppt_max": 18.0,
         "max_chg_curr_a": 120.0,
+        "max_ac_chg_curr_a": 60.0,
         "eta_inv": 0.95,
+    },
+    {
+        # Huawei SUN2000-5KTL-L1 datasheet (solar.huawei.com product specs): 600 V max input, start-up 100 V, MPPT
+        # 90-560 V, 2 MPPT x 1 input, 12.5 A per MPPT, 18 A max short-circuit, 7500 Wp recommended max PV,
+        # 5000 W rated / 5500 VA max, 230 V, European efficiency 97.8 %, IEC 62116 anti-islanding, built-in residual
+        # current monitoring. Priced with the catalog's inverter line (PKR 280,000-340,000, indicative budget range).
+        "model": "5kW 1-Phase On-Grid (Huawei SUN2000-5KTL-L1 class)",
+        "topology": "on_grid",
+        "p_rated_kw": 5.0,
+        "p_surge_w": 5500.0,
+        "phase": "single_phase",
+        "v_sys": 0.0,
+        "mppt_count": 2,
+        "p_pv_max": 7500.0,
+        "v_dc_max": 600.0,
+        "v_mppt_min": 90.0,
+        "v_mppt_max": 560.0,
+        "v_start": 100.0,
+        "i_sc_max": 18.0,
+        "i_mppt_max": 12.5,
+        "anti_islanding": True,
+        "eta_inv": 0.978,
     },
 ]
 
@@ -237,7 +277,7 @@ BATTERY_TUBULAR_12V = {
     "eta_dis": 0.85,
     "eta_rt": 0.80,
     "max_c_dis": 0.20,
-    "max_c_ch": 0.12,
+    "max_c_ch": 0.10,
     "bms_max_dis_a": 400.0,
     "k_temp": 0.85,
 }
@@ -297,6 +337,16 @@ PRESET_NAMES = [
 ]
 
 
+# The customer's supply phase in each preset (shown in the design basis even when the selected inverter differs).
+PRESET_CONNECTION_PHASE = {
+    "Quetta Winter Overvoltage Auto-Fix (Demo Moment)": "single_phase",
+    "Quetta Home — 5 kW Voltronic / Veyron (Prog Map Demo)": "single_phase",
+    "Lahore Home — 10 kW 3-Phase Hybrid with LFP": "three_phase",
+    "Quetta Shop — 5 kW 3-Phase On-Grid": "three_phase",
+    "Islamabad 1-Phase Export Blocker (NEPRA Cap)": "single_phase",
+}
+
+
 def _get_panel_options() -> dict[str, dict[str, Any] | None]:
     opts: dict[str, dict[str, Any] | None] = {"Preset Default (580W Baseline)": None}
     for spec in VERIFIED_PANELS.values():
@@ -322,9 +372,10 @@ def _run_preset_core(
 ) -> dict[str, Any]:
     """Run one of the 5 verified demo scenarios directly through solarsizer_engine."""
     mod = module_override or PANEL_580W
+    # Any lead-acid chemistry (lead_acid, tubular, AGM, GEL) is priced per 12 V block; LFP per 51.2 V module.
     prices_for_bat = (
         PRICES_PKR_TUBULAR
-        if (battery_override and battery_override.get("chemistry") == "lead_acid")
+        if (battery_override and str(battery_override.get("chemistry", "")).strip().upper() != "LFP")
         else PRICES_PKR
     )
 
@@ -449,6 +500,8 @@ def run_preset(
     city = (preset_name or "").split(" ")[0]
     if isinstance(res, dict) and city in CITIES:
         res["design_basis"] = {"city": city}
+        if preset_name in PRESET_CONNECTION_PHASE:
+            res["design_basis"]["phase"] = PRESET_CONNECTION_PHASE[preset_name]
     return res
 
 
@@ -537,7 +590,11 @@ def render_one_page_quote(
     bos = d["bos"]
     fin = d["financials"]
 
-    capex_info = compute_adjusted_capex(fin, bos_tier=bos_tier, seller_config=seller_config)
+    try:
+        capex_info = compute_adjusted_capex(fin, bos_tier=bos_tier, seller_config=seller_config, design=d)
+    except ValueError as exc:  # an invalid custom shop price: say which line, never print a wrong total
+        st.error(str(exc))
+        return
     is_seller = capex_info["is_seller"]
     shop_name = (seller_config or {}).get("shop_name", "").strip() if is_seller else ""
 
@@ -548,15 +605,20 @@ def render_one_page_quote(
         heading = f"📄 {_md_safe(shop_name)} — Verified Quote" if shop_name else "📄 One-Page Verified Solar Quote"
         st.subheader(heading)
     with pdf_col:
-        pdf_bytes = build_quote_pdf(result, bos_tier=bos_tier, seller_config=seller_config)
-        st.download_button(
-            label="📄 Download Quote (.pdf)",
-            data=pdf_bytes,
-            file_name=make_quote_filename(shop_name, "pdf"),
-            mime="application/pdf",
-            type="primary",
-            width="stretch",
-        )
+        try:
+            pdf_bytes = build_quote_pdf(result, bos_tier=bos_tier, seller_config=seller_config)
+        except ValueError as exc:  # only an 'ok' design gets a PDF; say why instead of crashing
+            st.info(str(exc))
+            pdf_bytes = None
+        if pdf_bytes is not None:
+            st.download_button(
+                label="📄 Download Quote (.pdf)",
+                data=pdf_bytes,
+                file_name=make_quote_filename(shop_name, "pdf"),
+                mime="application/pdf",
+                type="primary",
+                width="stretch",
+            )
 
     _basis = design_basis_text(result)
     if _basis:
@@ -570,7 +632,7 @@ def render_one_page_quote(
         c3.metric("Battery", f"{bat['E_batt_real']:.2f} kWh", f"{bat['N_units']} units ({bat['chemistry']})", **_m)
     else:
         c3.metric("Battery", "None", "On-Grid", **_m)
-    c4.metric("Payback", capex_info["payback_short"], f"Yr-1: PKR {fin['S_1']:,.0f}", **_m)
+    c4.metric("Payback", capex_info["payback_short"], (f"Yr-1: PKR {capex_info['S_1']:,.0f}" if capex_info.get("S_1") is not None else "Yr-1: N/A"), **_m)
 
     if is_seller:
         capex_line = f"**Custom Shop Quote Total:** `PKR {capex_info['total_custom']:,.0f}`"
@@ -587,6 +649,8 @@ def render_one_page_quote(
         f"(Cold $V_{{oc}}$: `{strings['V_oc_max_str']} V` | Hot $V_{{mp}}$: `{strings['V_mp_hot_str']} V` | DC/AC: `{strings['R_dc_ac']}`)  \n"
         f"**Expected Year-1 Generation:** `{pv['E_yr_1']:,.0f} kWh/yr` | **Estimated Roof Area:** `{pv['A_need']:.1f} m²`"
     )
+    if fin.get("tariff_note"):
+        st.caption(fin["tariff_note"])
 
     if capex_info["rows"]:
         exp_title = "💰 Itemized Shop Quotation (PKR)" if is_seller else "💰 Itemized Budgetary CAPEX Breakdown (PKR)"
@@ -626,8 +690,8 @@ def render_one_page_quote(
         pv_c = bos["cables"]["pv"]
         ac_c = bos["cables"]["ac"]
         rows = [
-            {"Circuit": "PV DC String", "Cable": f"{pv_c['mm2']} mm² H1Z2Z2-K", "Voltage Drop": f"{pv_c['vd_pct']}%", "Protection": f"{bos['protection']['pv_spd']['type']} ({bos['protection']['pv_spd']['ucpv_v']} V)"},
-            {"Circuit": "AC Output", "Cable": f"{ac_c['mm2']} mm² Cu", "Voltage Drop": f"{ac_c['vd_pct']}%", "Protection": f"{bos['protection']['ac_breaker']['poles']}P {bos['protection']['ac_breaker']['rating_a']}A MCB + 30mA Type A RCD"},
+            {"Circuit": "PV DC String", "Cable": f"{pv_c['mm2']} mm² H1Z2Z2-K", "Voltage Drop": f"{pv_c.get('vd_hot_pct', pv_c['vd_pct'])}% (hot day)", "Protection": f"{bos['protection']['pv_spd']['type']} ({bos['protection']['pv_spd']['ucpv_v']} V)"},
+            {"Circuit": "AC Output", "Cable": f"{ac_c['mm2']} mm² Cu", "Voltage Drop": f"{ac_c['vd_pct']}%", "Protection": f"{bos['protection']['ac_breaker']['poles']}P {bos['protection']['ac_breaker']['rating_a']}A MCB + {bos['protection'].get('rcd_text', 'RCD')}"},
         ]
         if bos["cables"]["battery"]:
             bc = bos["cables"]["battery"]
@@ -657,6 +721,8 @@ def render_inverter_settings_card(result: dict[str, Any]) -> None:
         prog_map = card.get("program_map") or settings.get("voltronic_program_map", {})
         rows = [{"Program / Parameter": k, "Recommended Setting": str(v)} for k, v in prog_map.items()]
         st.table(rows)
+        for card_note in card.get("notes") or []:
+            st.caption(card_note)
     else:
         note = card.get("note") or (
             "Generic engineering baseline. Follow the inverter manufacturer's commissioning manual "
@@ -794,7 +860,7 @@ def main() -> None:
         # Seller / Installer Mode Custom Pricing & Shop Branding
         seller_config: dict[str, Any] | None = None
         if is_seller_mode:
-            is_tubular = active_bat_chem == "LEAD_ACID"
+            is_tubular = active_bat_chem in ("LEAD_ACID", "TUBULAR", "AGM", "GEL")
             bat_default = 57000 if is_tubular else 265000
             bat_label = "Battery (PKR / 12V Tubular unit)" if is_tubular else "Battery (PKR / 51.2V LFP unit)"
             with st.expander("🏪 Shop Branding & Custom Prices (PKR)", expanded=True):
@@ -808,7 +874,8 @@ def main() -> None:
                 p_struct = st.number_input("Structure (PKR / kWp)", min_value=3000, max_value=50000, value=14000, step=500)
                 p_bos = st.number_input("BOS, Cables & Protection (PKR)", min_value=10000, max_value=500000, value=80000, step=2500)
                 p_labour = st.number_input("Installation & Commissioning (PKR)", min_value=10000, max_value=300000, value=55000, step=2500)
-                p_netm = st.number_input("Net Meter / DISCO Fee (PKR)", min_value=0, max_value=500000, value=160000, step=5000)
+                # Every shown price must be above 0 (the quote refuses a zero line).
+                p_netm = st.number_input("Net Meter / DISCO Fee (PKR)", min_value=1, max_value=500000, value=160000, step=5000)
                 seller_config = {
                     "enabled": True,
                     "shop_name": shop_name,
@@ -835,12 +902,13 @@ def main() -> None:
                 battery_override=sel_battery,
             )
             st.session_state.latest_result = res
-            st.session_state.messages.append({"role": "user", "content": f"Run preset: {preset}"})
+            # Marked as a preset run: the chat intake never reads a preset's name as the customer's own words.
+            st.session_state.messages.append({"role": "user", "content": f"Run preset: {preset}", "source": "preset"})
             status_msg = (
                 f"Design complete for **{preset}** (`status: {res['status']}`). "
                 "See the Safety Strip, One-Page Quote (with PDF download), and Inverter Settings Card below."
             )
-            st.session_state.messages.append({"role": "assistant", "content": status_msg})
+            st.session_state.messages.append({"role": "assistant", "content": status_msg, "source": "preset"})
             st.rerun()  # re-render so Seller battery rate and report match the new result
 
         if st.button("🗑️ Clear Chat", width="stretch"):

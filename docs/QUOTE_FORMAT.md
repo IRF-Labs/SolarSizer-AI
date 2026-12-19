@@ -61,7 +61,7 @@ Blueprint for Umer (Streamlit UI) and Iqra (LLM Quote Formatter). Every number b
 |  | AC System Cabling | mm² Multi-Core Cu | Sized to continuous breaker ampacity rating |
 |  | DC Isolation & OCPD | gPV String Fuses & Isolator | 1000 V / 1500 V DC break rated switchgear |
 |  | Surge Protection (SPD) | Type 2 DC & Type 2 AC | High-energy transient suppression |
-|  | AC Breakers & Leakage | 2-Pole / 4-Pole MCB + RCD | 30 mA residual current human safety device |
+|  | AC Breakers & Leakage | 2-Pole / 4-Pole MCB + RCD | Type B 100-300 mA on the inverter feeder (Type A only with a certified IEC 62109-2 RCMU); 30 mA Type A on socket circuits |
 
 # Block 4: Financial Estimate (2026 NEPRA Net Billing)
 

@@ -27,10 +27,70 @@ COLD_LFP_REQUIRED_NOTE = (
     "Confirm this with the battery datasheet before purchase."
 )
 REGULATORY_BLOCKER_PRIORITY = ("C4.7", "C2.2", "C4.4")
+# Hard checks whose result depends on which inverter was chosen (string window, MPPT current, start voltage, phase,
+# the string layout's panel count and volt drop): the pipeline tries the next suitable model when one fails.
+INVERTER_DEPENDENT_CHECKS = frozenset({"C2.1", "C2.4", "C3.2", "C3.4", "C3.10", "C4.8", "C6.2"})
+# Residual-current protection per IEC 60364-7-712 (one line for the quote and the app).
+RCD_TEXT = ("Type B RCD 100-300 mA on the inverter feeder (Type A only with a certified IEC 62109-2 RCMU); "
+            "30 mA Type A on socket circuits")
 
 
 def _is_finite_num(val: Any) -> bool:
     return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val)
+
+
+def _day_share(profile: str) -> float:
+    """Share of the daily load that runs while the sun is up (average day): shops 70 %, homes 40 %."""
+    return 0.70 if profile == "commercial" else 0.40
+
+
+def _output_priority(system_mode: str, use_case: str, chem: str, h_grid: float = 6.0) -> tuple[str, str]:
+    """(output priority Prog 01, charger priority Prog 16) for the settings card. The battery is cycled every day only
+    under SBU (solar - battery - utility); under SUB the grid serves the load and the battery waits for an outage."""
+    if system_mode == "off_grid":
+        return "SBU", "OSO"
+    if use_case == "minimize_bill" and chem == "LFP":
+        # Solar charges the battery; the grid never does (CSO would let the grid recharge the battery every night,
+        # buying units only to cycle them). SBU still keeps the reserve above Prog 12 for load-shedding.
+        return "SBU", "OSO"
+    if use_case == "maximize_backup":
+        return "SUB", ("SNU" if h_grid < 12.0 else "CSO")
+    return "SUB", "CSO"
+
+
+def _topology_fits(inv: dict[str, Any], req_topo: str) -> bool:
+    """A hybrid inverter can also run off-grid; otherwise the topology must match."""
+    t = inv.get("topology", "hybrid")
+    return t in ("off_grid", "hybrid") if req_topo == "off_grid" else t == req_topo
+
+
+def _export_capable(inv: dict[str, Any]) -> bool:
+    """False only for units marked as unable to feed the grid (e.g. off-grid class Axpert VM II / MKS II)."""
+    return inv.get("export_capable", True) is not False
+
+
+def _battery_series_count(v_sys: Any, v_unit: Any, chemistry: Any = None) -> int | None:
+    """Battery units in series on this inverter bus, or None when the battery cannot be wired to it.
+    LFP packs are rated per cell (3.2 V): a 48 V-class bus is 16 cells = 51.2 V nominal (v_sys x 16 / 15), so 12.8,
+    25.6, 48.0 (15S) or 51.2 V packs fit a 48 V bus as 4, 2, 1 or 1 in series. Lead-acid counts 12 V blocks (or 2 V
+    cells) against the bus itself. With no chemistry given, either rule is accepted."""
+    if not (_is_finite_num(v_sys) and v_sys > 0 and _is_finite_num(v_unit) and v_unit > 0):
+        return None
+    chem = _normalize_chemistry(chemistry)
+    buses = ([float(v_sys) * 16.0 / 15.0] if chem == "LFP" else
+             [float(v_sys)] if chem in VALID_CHEMISTRIES else [float(v_sys) * 16.0 / 15.0, float(v_sys)])
+    for bus in buses:
+        ratio = bus / float(v_unit)
+        n = int(round(ratio))
+        if n >= 1 and abs(ratio - n) <= 0.1:
+            return n
+    return None
+
+
+def battery_cycles_daily(system_mode: str, use_case: str, chemistry: Any) -> bool:
+    """True when the battery is discharged every evening (SBU or off-grid), so it shifts solar energy each day.
+    Lead-acid on a grid-tied system and LFP set for maximum backup stay charged for outages (SUB)."""
+    return _output_priority(system_mode, use_case, _normalize_chemistry(chemistry))[0] == "SBU"
 
 
 def _normalize_chemistry(raw: Any) -> str:
@@ -93,6 +153,66 @@ def _next_standard(value: float, table: list[float | int]) -> float | int:
 # UPFRONT INPUT COMPLETENESS GATE
 # =============================================================================
 
+def _invalid_catalog_numbers(
+    city: Any, module: Any, inverter_catalog: Any, battery_spec: Any, k_bif: Any,
+) -> list[str]:
+    """Present-but-unusable numbers in the city / module / inverter / battery data (NaN, infinity, out of physical
+    range). Missing required keys are reported by _collect_missing_inputs; optional keys are checked when given."""
+    bad: list[str] = []
+
+    def chk(obj: Any, key: str, label: str, lo: float, hi: float = math.inf, lo_incl: bool = False,
+            required: bool = False) -> None:
+        if not isinstance(obj, dict) or obj.get(key) is None:
+            return  # missing: reported elsewhere (required) or default used (optional)
+        v = obj[key]
+        ok = _is_finite_num(v) and (v >= lo if lo_incl else v > lo) and v <= hi
+        if not ok:
+            rng = (f"[{lo:g}, {hi:g}]" if lo_incl else f"({lo:g}, {hi:g}]") if math.isfinite(hi) else (f">= {lo:g}" if lo_incl else f"> {lo:g}")
+            bad.append(f"{label}.{key} (must be a finite number {rng})")
+
+    if isinstance(city, dict):
+        for k in ("T_min", "T_amb_max"):
+            chk(city, k, "city", -math.inf)
+        chk(city, "Y_annual", "city", 0.0)
+        chk(city, "Y_winter", "city", 0.0)
+        chk(city, "k_area", "city", 0.0)
+    if isinstance(module, dict):
+        chk(module, "max_fuse_a", "module", 0.0)
+        for k in ("beta_voc", "beta_vmp", "gamma_pmp"):
+            if module.get(k) is not None and not (_is_finite_num(module[k]) and module[k] < 0.0):
+                bad.append(f"module.{k} (must be a finite negative number, %/C)")
+        chk(module, "i_sc", "module", 0.5, lo_incl=True)  # below 0.5 A is not a PV module (and explodes string counts)
+        if _is_finite_num(module.get("v_mp")) and _is_finite_num(module.get("v_oc")) and module["v_mp"] >= module["v_oc"]:
+            bad.append("module.v_mp (must be below v_oc)")
+        if _is_finite_num(module.get("i_mp")) and _is_finite_num(module.get("i_sc")) and module["i_mp"] >= module["i_sc"]:
+            bad.append("module.i_mp (must be below i_sc)")
+    if isinstance(inverter_catalog, list):
+        for idx, inv in enumerate(inverter_catalog):
+            if not isinstance(inv, dict):
+                continue
+            lab = f"inverter_catalog[{idx}]"
+            chk(inv, "p_surge_w", lab, 0.0)
+            chk(inv, "eta_inv", lab, 0.0, 1.0)
+            chk(inv, "max_chg_curr_a", lab, 0.0)
+            chk(inv, "max_ac_chg_curr_a", lab, 0.0, lo_incl=True)
+            chk(inv, "min_batt_cable_mm2", lab, 0.0)
+            chk(inv, "v_sys", lab, 0.0, lo_incl=True)
+            if inv.get("export_capable") is not None and not isinstance(inv.get("export_capable"), bool):
+                bad.append(f"{lab}.export_capable (must be true or false)")
+    if isinstance(battery_spec, dict):
+        chk(battery_spec, "v_nom", "battery_spec", 0.0)
+        chk(battery_spec, "c_ah", "battery_spec", 0.0)
+        chk(battery_spec, "dod", "battery_spec", 0.0, 1.0)
+        for k in ("eta_dis", "eta_rt"):
+            chk(battery_spec, k, "battery_spec", 0.0, 1.0)
+        chk(battery_spec, "k_temp", "battery_spec", 0.0, 1.2)
+        for k in ("max_c_dis", "max_c_ch", "bms_max_dis_a", "v_bulk_cell", "v_float_cell"):
+            chk(battery_spec, k, "battery_spec", 0.0)
+    if not (_is_finite_num(k_bif) and 1.0 <= k_bif <= 1.5):
+        bad.append("k_bif (bifacial gain must be a number from 1.0 to 1.5)")
+    return bad
+
+
 def _collect_missing_inputs(
     *,
     city: dict[str, Any] | None,
@@ -125,6 +245,8 @@ def _collect_missing_inputs(
         for k in ("p_mp", "v_oc", "v_mp", "i_sc", "i_mp", "area_m2", "beta_voc", "max_system_v"):
             if module.get(k) is None:
                 missing.append(f"module.{k}")
+            elif k != "beta_voc" and not (_is_finite_num(module[k]) and float(module[k]) > 0.0):
+                missing.append(f"module.{k} (must be a number > 0)")
         if module.get("beta_vmp") is None and module.get("gamma_pmp") is None:
             missing.append("module.beta_vmp")
 
@@ -141,6 +263,11 @@ def _collect_missing_inputs(
             ):
                 if inv.get(k) is None:
                     missing.append(f"inverter_catalog[{idx}].{k}")
+                elif k != "phase" and not (_is_finite_num(inv[k]) and float(inv[k]) > 0.0):
+                    missing.append(f"inverter_catalog[{idx}].{k} (must be a number > 0)")
+            mc = inv.get("mppt_count", 1)
+            if not isinstance(mc, int) or isinstance(mc, bool) or mc < 1:
+                missing.append(f"inverter_catalog[{idx}].mppt_count (must be an integer >= 1)")
             topo = inv.get("topology", "hybrid")
             if topo != "on_grid":
                 if inv.get("v_sys") is None:
@@ -163,6 +290,9 @@ def _collect_missing_inputs(
             for k in ("v_nom", "c_ah", "dod"):
                 if battery_spec.get(k) is None:
                     missing.append(f"battery_spec.{k}")
+            if (_normalize_chemistry(chem) == "LFP" and battery_spec.get("v_nom") is not None
+                    and not _lfp_v_nom_ok(battery_spec.get("v_nom"))):
+                missing.append("battery_spec.v_nom (LFP must be a whole number of 3.2 V cells)")
     elif isinstance(battery_spec, dict) and battery_spec.get("chemistry") is not None:
         if not _is_valid_chemistry(battery_spec.get("chemistry")):
             missing.append(
@@ -197,6 +327,8 @@ def _collect_missing_inputs(
 
     if export_wanted and sanctioned_load_kw is None:
         missing.append("sanctioned_load_kw")
+    if sanctioned_load_kw is not None and not (_is_finite_num(sanctioned_load_kw) and sanctioned_load_kw > 0.0):
+        missing.append("sanctioned_load_kw (must be a number > 0)")
 
     return missing
 
@@ -243,7 +375,7 @@ def calc_load(
             sf = a.get("surge_factor", 1.0)
             if (
                 not _is_finite_num(w) or w <= 0
-                or not _is_finite_num(q) or q < 1
+                or not _is_finite_num(q) or q < 1 or float(q) != int(q)  # whole appliances only
                 or not _is_finite_num(h) or h < 0 or h > 24
                 or not _is_finite_num(sf) or sf < 1.0
             ):
@@ -326,26 +458,53 @@ def calc_load(
     bill_only = not has_apps
     if has_apps:
         connected_w = sum(a["wattage"] * a["qty"] for a in valid_apps)
-        p_peak = k_c * connected_w
-        # Spec F1.3: single largest inductive motor start-up increment (exclude purely resistive sf == 1.0)
-        max_surge_inc = max(
-            ((a.get("surge_factor", 1.0) - k_c) * a["wattage"] for a in valid_apps if a.get("surge_factor", 1.0) > 1.0),
-            default=0.0,
-        )
-        p_surge = p_peak + max(0.0, max_surge_inc)
+        # Off-grid has no grid: every appliance runs from the battery when there is no sun. A hybrid list with no
+        # item marked for backup means whole-house backup, so backup energy and backup power use the same load set.
+        flagged_apps = [a for a in valid_apps if a.get("is_backup", False)]
+        if system_mode == "off_grid" or (system_mode == "hybrid" and not flagged_apps):
+            backup_apps = list(valid_apps)
+        else:
+            backup_apps = flagged_apps
+        # Whole-list backup (house diversity) only when nothing was flagged: off-grid, or a hybrid list with no item
+        # marked. Any set the customer flagged - even every item - is what runs during an outage (F1.4).
+        whole_list_backup = system_mode == "off_grid" or (system_mode == "hybrid" and not flagged_apps)
+        # F1.4: an explicit backup subset is a concurrent set (k_c = 1): every flagged load can run during an outage.
+        p_bk_subset = sum(a["wattage"] * a["qty"] for a in backup_apps)
 
-        backup_apps = [a for a in valid_apps if a.get("is_backup", False)]
-        p_bk = sum(a["wattage"] * a["qty"] for a in backup_apps)
+        # F1.2: k_c is a coincidence factor ACROSS loads, so the peak is never below one appliance running, the loads
+        # that run all day (24 h, always on together), the average power E_day / 24, or a flagged backup set.
+        p_peak = max(
+            k_c * connected_w,
+            max((a["wattage"] for a in valid_apps), default=0.0),
+            sum(a["wattage"] * a["qty"] for a in valid_apps if a["hours_day"] >= 24.0),
+            e_day * 1000.0 / 24.0,
+            0.0 if whole_list_backup else p_bk_subset,
+        )
+        # F1.3: the largest single start-up increment on top of the diversified peak; when a floor raised the peak,
+        # the starting appliance is already counted at full power there, so it adds (k_start - 1) x P.
+        starts = [a for a in valid_apps if a.get("surge_factor", 1.0) > 1.0]
+        p_surge = max(
+            k_c * connected_w + max(((a["surge_factor"] - k_c) * a["wattage"] for a in starts), default=0.0),
+            p_peak + max(((a["surge_factor"] - 1.0) * a["wattage"] for a in starts), default=0.0),
+        )
+
         h_bk_eff = max(0.0, h_bk)
         e_bk = sum(
             a["wattage"] * a["qty"] * min(a["hours_day"], h_bk_eff)
             for a in backup_apps
         ) / 1000.0
-        max_bk_surge_inc = max(
-            ((a.get("surge_factor", 1.0) - 1.0) * a["wattage"] for a in backup_apps if a.get("surge_factor", 1.0) > 1.0),
-            default=0.0,
-        )
-        p_surge_bk = p_bk + max(0.0, max_bk_surge_inc)
+        if whole_list_backup:
+            # The whole list is on backup: the same diversity applies as for the whole house (not everything runs at
+            # once). Only an explicit partial backup subset is summed without diversity.
+            p_bk, p_surge_bk = p_peak, p_surge
+        else:
+            max_bk_surge_inc = max(
+                ((a.get("surge_factor", 1.0) - 1.0) * a["wattage"] for a in backup_apps
+                 if a.get("surge_factor", 1.0) > 1.0),
+                default=0.0,
+            )
+            p_bk = p_bk_subset
+            p_surge_bk = p_bk + max(0.0, max_bk_surge_inc)
 
         # C1.4: Heavy fixed-speed inductive load on backup
         heavy_bk = [
@@ -363,16 +522,23 @@ def calc_load(
         ))
     else:
         raw_peak = max(1500.0, (e_day * 1000.0 / 24.0) * 3.0) if e_day > 0 else 0.0
-        if sanctioned_load_kw is not None and _is_finite_num(sanctioned_load_kw) and sanctioned_load_kw > 0:
-            p_peak = min(sanctioned_load_kw * 1000.0, raw_peak)
+        # F1.2b: a grid-tied peak is capped at the sanctioned load (an off-grid site has no DISCO connection), but
+        # never below the average power E_day / 24 (an old, small sanction cannot make the peak below the average).
+        if (system_mode != "off_grid" and sanctioned_load_kw is not None and _is_finite_num(sanctioned_load_kw)
+                and sanctioned_load_kw > 0):
+            p_peak = max(min(sanctioned_load_kw * 1000.0, raw_peak), e_day * 1000.0 / 24.0)
         else:
             p_peak = raw_peak
         p_surge = p_peak * 1.5
         if system_mode == "on_grid":
             p_bk, e_bk, p_surge_bk = 0.0, 0.0, 0.0
         else:
-            p_bk = p_peak * (1.0 if system_mode == "off_grid" else 0.4)  # off-grid: no grid, whole load on battery
-            e_bk = p_bk * max(0.0, h_bk) * 0.7 / 1000.0
+            bk_fraction = 1.0 if system_mode == "off_grid" else 0.4  # off-grid: no grid, whole load on battery
+            p_bk = p_peak * bk_fraction
+            # Backup hours beyond a day add nothing (the same day repeats; extra nights are n_aut in Stage 5), and the
+            # backed-up share of the load can never use more energy than that share of the daily energy.
+            h_bk_eff = min(max(0.0, h_bk), 24.0)
+            e_bk = min(p_bk * h_bk_eff * 0.7 / 1000.0, e_day * bk_fraction)
             p_surge_bk = p_bk * 1.5
         checks.append(make_check(
             "C1.4", "Heavy motor/fixed-AC on backup", "soft", True,
@@ -393,16 +559,25 @@ def calc_load(
     max_h_bk = 72.0 if system_mode == "off_grid" else 24.0
     min_h_bk = 0.0 if system_mode == "on_grid" else 0.0
     c1_6_ok = (min_h_bk <= h_bk <= max_h_bk) and (system_mode == "on_grid" or h_bk > 0.0)
+    if c1_6_ok and system_mode == "off_grid":
+        # Stage 5 stores the backup energy of one day/night for n_aut nights: at least 2, one more per 24 h asked.
+        nights = max(2, math.ceil(h_bk / 24.0 - 1e-9))
+        c1_6_msg = (f"Requested backup duration {h_bk:g} h is within the {max_h_bk:g} h off-grid limit; the battery "
+                    f"is sized for {_autonomy_label(nights)} (one day's backup energy, at most 24 h, per night).")
+    elif c1_6_ok:
+        c1_6_msg = f"Requested backup duration {h_bk:g} h is within {max_h_bk:g} h limit for {system_mode} mode."
+    else:
+        c1_6_msg = f"Requested backup duration {h_bk:g} h is outside valid bounds for {system_mode} mode."
     checks.append(make_check(
         "C1.6", "Backup autonomy duration bounds", "hard", c1_6_ok,
         h_bk, max_h_bk, "h",
-        f"Requested backup duration {h_bk} h is within {max_h_bk} h limit for {system_mode} mode."
-        if c1_6_ok else f"Requested backup duration {h_bk} h is outside valid bounds for {system_mode} mode.",
-        f"Set backup duration within (0, {max_h_bk}] h for {system_mode} mode."
+        c1_6_msg,
+        f"Set backup duration within (0, {max_h_bk:g}] h for {system_mode} mode."
     ))
 
     result = {
         "E_day": round(e_day, 3),
+        "E_day_exact": e_day,  # unrounded: a very small load must not read as "unknown" (0) in later stages
         "P_peak": round(p_peak, 2),
         "P_surge": round(p_surge, 2),
         "P_bk": round(p_bk, 2),
@@ -416,6 +591,56 @@ def calc_load(
 # STAGE 2: PV ARRAY SIZING
 # =============================================================================
 
+def _c2_3_check(gen_ratio: float, e_yr_1: float, system_mode: str, zero_export: bool = False,
+                e_target: float | None = None) -> dict[str, Any]:
+    """C2.3 annual generation / load. Off-grid is sized on the worst (winter) month by design, so a large annual
+    ratio is expected there: info only. Zero export on a grid-tied system is sized for the energy used on site, not
+    the whole load: info, stated against its own daily target."""
+    msg = f"Year-1 generation covers {gen_ratio*100:.0f}% of annual load ({e_yr_1:.0f} kWh/yr)."
+    if zero_export and system_mode != "off_grid":
+        target_txt = (f" against a usable-energy target of {e_target:.1f} kWh/day" if _is_finite_num(e_target) else "")
+        return make_check(
+            "C2.3", "Annual generation-to-load ratio", "info", True,
+            round(gen_ratio, 2), "info (zero export)", "",
+            msg + f" Zero export: the array is sized for the energy used on site{target_txt}, not the whole load.",
+        )
+    if system_mode == "off_grid":
+        return make_check(
+            "C2.3", "Annual generation-to-load ratio", "info", True,
+            round(gen_ratio, 2), "info (off-grid)", "",
+            msg + " Off-grid arrays are sized on winter yield, so a surplus over the year is expected.",
+        )
+    return make_check(
+        "C2.3", "Annual generation-to-load ratio", "soft", 0.8 <= round(gen_ratio, 2) <= 1.3,  # judge the shown value
+        round(gen_ratio, 2), "0.8-1.3", "",
+        msg,
+        "Adjust offset factor f_off or panel count if oversizing/undersizing is unintended."
+    )
+
+
+def _c2_4_check(system_mode: str, p_pv_real_kw: float, city: dict[str, Any], k_soil: float, e_target: float,
+                p_pv_required_kw: float, fix: str | None = None) -> dict[str, Any]:
+    """C2.4 off-grid winter energy: the array as built must deliver the day's need (E_target without the 1.2 headroom)
+    on the winter yield. Grid modes: the grid covers a short winter day (info)."""
+    if system_mode != "off_grid":
+        return make_check(
+            "C2.4", "Off-grid winter energy balance", "info", True,
+            "N/A", "off-grid only", "kWh/day",
+            "Grid-connected design: the grid covers days when solar falls short.",
+        )
+    e_need = e_target / 1.20
+    e_winter = p_pv_real_kw * float(city["Y_winter"]) * k_soil
+    ok = e_winter >= e_need - 1e-9
+    return make_check(
+        "C2.4", "Off-grid winter energy balance", "hard", ok,
+        round(e_winter, 2), round(e_need, 2), "kWh/day",
+        f"Array {p_pv_real_kw:.2f} kWp gives {e_winter:.2f} kWh/day on the winter yield vs the {e_need:.2f} kWh/day "
+        "the off-grid load needs.",
+        fix or (f"The load needs about {p_pv_required_kw:.2f} kWp of panels; the selected inverter's PV inputs take "
+                f"only {p_pv_real_kw:.2f} kWp. Choose an inverter with more PV input (MPPT) capacity, or reduce the load."),
+    )
+
+
 def size_pv_array(
     load: dict[str, Any],
     city: dict[str, Any],
@@ -427,10 +652,22 @@ def size_pv_array(
     a_roof_m2: float | None = None,
     sanctioned_load_kw: float | None = None,
     export_enabled: bool = True,
-    k_tilt: float = 1.20,
+    k_tilt: float | None = None,
     inverter_ac_kw: float | None = None,
+    profile: str = "home",
+    eta_rt: float | None = None,
+    battery_shift_kwh: float | None = None,
+    battery_cycles_daily: bool = True,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Stage 2: Size PV array capacity, module count, annual yield, and roof area."""
+    """Stage 2: Size PV array capacity, module count, annual yield, and roof area.
+
+    Zero export on a grid-tied system (on-grid or hybrid without export): surplus solar is curtailed, so the array is
+    sized for the energy the site can use - the daytime direct use f_day x E_day plus what the battery shifts per day
+    (battery_shift_kwh, one usable cycle, capped by the rest of the day's load; nothing when the battery is not cycled
+    every day) divided by the round-trip efficiency. A battery design never targets less than the daytime use plus
+    one recharge of the backup energy E_bk, so a battery emptied by an outage is refilled by the next day's sun (this
+    floor never exceeds the whole-day energy (E_day - E_bk) + E_bk / eta_rt). Without battery_shift_kwh the shift is
+    estimated as E_bk (the energy the battery is designed to deliver)."""
     if not _is_finite_num(city.get("Y_annual")) or city["Y_annual"] <= 0:
         raise ValueError("city['Y_annual'] must be > 0.")
     if not _is_finite_num(module.get("p_mp")) or module["p_mp"] <= 0:
@@ -440,21 +677,48 @@ def size_pv_array(
             raise ValueError("battery_chem is required when system_type == 'off_grid'.")
         if not _is_finite_num(city.get("Y_winter")) or city["Y_winter"] <= 0:
             raise ValueError("city['Y_winter'] is required and must be > 0 for off_grid mode.")
+    if not _is_finite_num(k_soil) or not (0.0 < k_soil <= 1.0):
+        raise ValueError("k_soil must be finite and in (0, 1].")
+    if not _is_finite_num(f_off) or f_off <= 0.0:
+        raise ValueError("f_off (offset factor) must be finite and > 0.")
+    if k_tilt is not None and (not _is_finite_num(k_tilt) or k_tilt <= 0.0):
+        raise ValueError("k_tilt must be finite and > 0.")
+    if not _is_finite_num(module.get("area_m2")) or module["area_m2"] <= 0.0:
+        raise ValueError("module['area_m2'] must be finite and > 0.")
+    if a_roof_m2 is not None and (not _is_finite_num(a_roof_m2) or a_roof_m2 <= 0.0):
+        raise ValueError("a_roof_m2 must be finite and > 0 when provided.")
+
+    if eta_rt is not None and (not _is_finite_num(eta_rt) or not (0.0 < eta_rt <= 1.0)):
+        raise ValueError("eta_rt must be a finite number in (0, 1].")
+    if battery_shift_kwh is not None and (not _is_finite_num(battery_shift_kwh) or battery_shift_kwh < 0.0):
+        raise ValueError("battery_shift_kwh must be a finite number >= 0.")
 
     checks: list[dict[str, Any]] = []
-    e_day = load["E_day"]
+    e_day = load.get("E_day_exact", load["E_day"])
     e_bk = load["E_bk"]
-    eta_rt = 0.92 if _normalize_chemistry(battery_chem) == "LFP" else 0.80
+    if eta_rt is None:
+        eta_rt = 0.92 if _normalize_chemistry(battery_chem) == "LFP" else 0.80
 
     # F2.1: Target daily generation
     if system_type == "off_grid":
         y_city = city["Y_winter"]
         e_daytime = max(0.0, e_day - e_bk)
         e_target = (e_daytime + (e_bk / eta_rt)) * 1.20
-    elif system_type == "hybrid" and not export_enabled:
+    elif system_type in ("hybrid", "on_grid") and not export_enabled:
+        # Zero export: only energy used on site counts (same average-day balance as the Stage 7 savings).
         y_city = city["Y_annual"]
-        e_daytime = max(0.0, e_day - e_bk)
-        e_target = (e_daytime + (e_bk / eta_rt)) * f_off
+        f_day = _day_share(profile)
+        direct = f_day * e_day
+        if battery_chem is not None:
+            if battery_cycles_daily:
+                shift = e_bk if battery_shift_kwh is None else float(battery_shift_kwh)
+                shift = min(shift, (1.0 - f_day) * e_day)
+            else:
+                shift = 0.0
+            recharge_floor = min(direct + e_bk / eta_rt, max(0.0, e_day - e_bk) + e_bk / eta_rt)
+            e_target = max(direct + shift / eta_rt, recharge_floor) * f_off
+        else:
+            e_target = direct * f_off
     else:
         y_city = city["Y_annual"]
         e_target = f_off * e_day
@@ -467,7 +731,17 @@ def size_pv_array(
     # F2.4 & F2.5 (annual yield always uses Y_annual; P_pv in off_grid is sized on Y_winter)
     y_annual_val = float(city["Y_annual"])
     e_yr_1 = 365.0 * p_pv_real * y_annual_val * k_soil
-    a_need = k_tilt * n_mod * module["area_m2"]
+    # Roof footprint per module area. Yields are for the optimal (PVGIS) tilt, so rows need winter-noon spacing:
+    # k_area = cos(tilt) + sin(tilt) / tan(winter-noon sun elevation), per city. An explicit k_tilt (e.g. 1.05 for
+    # panels flush on a pitched shed, SPEC F2.5) is the installer's own layout and wins; 1.20 when neither is given.
+    k_area_city = city.get("k_area")
+    if k_tilt is not None:
+        k_area = float(k_tilt)
+    elif _is_finite_num(k_area_city) and k_area_city > 0:
+        k_area = float(k_area_city)
+    else:
+        k_area = 1.20
+    a_need = k_area * n_mod * module["area_m2"]
 
     # C2.1: Roof area check
     if a_roof_m2 is not None:
@@ -511,25 +785,22 @@ def size_pv_array(
 
     # C2.3: Generation-to-load ratio sanity
     gen_ratio = e_yr_1 / (365.0 * e_day) if e_day > 0 else 0.0
-    c2_3_ok = 0.8 <= gen_ratio <= 1.3
-    checks.append(make_check(
-        "C2.3", "Annual generation-to-load ratio", "soft", c2_3_ok,
-        round(gen_ratio, 2), "0.8-1.3", "",
-        f"Year-1 generation covers {gen_ratio*100:.0f}% of annual load ({e_yr_1:.0f} kWh/yr).",
-        "Adjust offset factor f_off or panel count if oversizing/undersizing is unintended."
-    ))
+    checks.append(_c2_3_check(gen_ratio, e_yr_1, system_type, zero_export=not export_enabled, e_target=e_target))
+    checks.append(_c2_4_check(system_type, p_pv_real, city, k_soil, e_target, p_pv))
 
     result = {
         "E_target": round(e_target, 3),
         "P_pv": round(p_pv, 3),
         "N_mod": int(n_mod),
+        "N_mod_target": int(n_mod),  # panels the energy target needs (N_mod becomes the strung count later)
         "P_pv_real": round(p_pv_real, 3),
         "E_yr_1": round(e_yr_1, 1),
         "A_need": round(a_need, 2),
         "Y_city_used": y_city,
         "Y_annual_used": y_annual_val,
         "k_soil": k_soil,
-        "k_tilt": k_tilt,
+        "k_tilt": k_area,
+        "k_area": k_area,
         "panel_p_mp": float(module["p_mp"]),
         "panel_model": module.get("model", f"{int(round(module['p_mp']))}W PV Module"),
     }
@@ -555,6 +826,7 @@ def select_inverter(
     pf: float = 0.8,
     system_mode: str | None = None,
     battery_v_nom: float | None = None,
+    battery_chem: str | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Stage 3: Select the best matching inverter from catalog and run C4.1-C4.8."""
     if not inverter_catalog:
@@ -562,8 +834,12 @@ def select_inverter(
     if connection_phase not in ("single_phase", "three_phase"):
         raise ValueError("connection_phase must be 'single_phase' or 'three_phase'.")
 
+    if not _is_finite_num(k_inv) or k_inv <= 0.0:
+        raise ValueError("k_inv must be finite and > 0.")
+
     checks: list[dict[str, Any]] = []
-    is_off_grid = (system_mode == "off_grid") or (grid_status == "off_grid")
+    # An explicit system_mode decides; grid_status only matters when no mode is given.
+    is_off_grid = (system_mode == "off_grid") if system_mode is not None else (grid_status == "off_grid")
     if is_off_grid:
         req_topo = "off_grid"
     elif system_mode == "on_grid":
@@ -573,15 +849,21 @@ def select_inverter(
     else:
         req_topo = "on_grid"
 
-    p_peak_served = 0.0 if req_topo == "on_grid" else (load["P_peak"] if whole_house_backup else load["P_bk"])
-    p_surge_served = 0.0 if req_topo == "on_grid" else (load["P_surge"] if whole_house_backup else load["P_surge_bk"])
+    # Whole-house backup serves the larger of the whole load and the backup set, so the inverter is never smaller
+    # than the backup load it must carry.
+    if req_topo == "on_grid":
+        p_peak_served, p_surge_served = 0.0, 0.0
+    elif whole_house_backup:
+        p_peak_served = max(load["P_peak"], load["P_bk"])
+        p_surge_served = max(load["P_surge"], load["P_surge_bk"])
+    else:
+        p_peak_served, p_surge_served = load["P_bk"], load["P_surge_bk"]
     p_pv_w = pv["P_pv_real"] * 1000.0
 
+    exporting = bool(export_wanted) and not is_off_grid
+
     def _topo_ok(inv: dict[str, Any]) -> bool:
-        t = inv.get("topology", "hybrid")
-        if req_topo == "off_grid":
-            return t in ("off_grid", "hybrid")
-        return t == req_topo
+        return _topology_fits(inv, req_topo) and (not exporting or _export_capable(inv))
 
     candidates = [inv for inv in inverter_catalog if _topo_ok(inv)]
     if not candidates:
@@ -592,14 +874,7 @@ def select_inverter(
     def _v_sys_compatible(inv: dict[str, Any]) -> bool:
         if req_topo == "on_grid" or battery_v_nom is None or not _is_finite_num(battery_v_nom) or battery_v_nom <= 0:
             return True
-        v_sys = inv.get("v_sys")
-        if not _is_finite_num(v_sys) or v_sys <= 0:
-            return False
-        v_s, v_b = float(v_sys), float(battery_v_nom)
-        if (abs(v_s - 48.0) < 0.5 and abs(v_b - 51.2) < 0.5) or (abs(v_s - 24.0) < 0.5 and abs(v_b - 25.6) < 0.5) or (abs(v_s - 12.0) < 0.5 and abs(v_b - 12.8) < 0.5):
-            return True
-        ratio = v_s / v_b
-        return ratio >= 0.9 and abs(ratio - round(ratio)) <= 0.1
+        return _battery_series_count(inv.get("v_sys"), battery_v_nom, battery_chem) is not None
 
     phase_candidates = [c for c in candidates if c.get("phase") == connection_phase]
     volt_phase_candidates = [c for c in phase_candidates if _v_sys_compatible(c)]
@@ -633,16 +908,26 @@ def select_inverter(
                 selected = inv
                 break
 
-    # Pass 3: search full topology pool (C4.8 will catch phase mismatch)
-    if selected is None:
-        for inv in candidates:
-            p_ac_w = inv["p_rated_kw"] * 1000.0
-            if p_ac_w >= k_inv * p_peak_served and inv["p_pv_max"] >= p_pv_w:
-                selected = inv
-                break
+    # Pass 3: no same-phase unit fits: search the other phase too (C4.8 then flags the phase), still requiring the
+    # continuous and surge ratings and a battery bus the battery fits.
+    last_pool = volt_all_candidates or candidates
+
+    def _carries(inv: dict[str, Any]) -> bool:
+        p_ac_w = inv["p_rated_kw"] * 1000.0
+        return p_ac_w >= k_inv * p_peak_served and inv.get("p_surge_w", p_ac_w * 2.0) >= p_surge_served
 
     if selected is None:
-        selected = candidates[-1]
+        selected = next((inv for inv in last_pool if _carries(inv) and inv["p_pv_max"] >= p_pv_w), None)
+    # Pass 4: no unit takes the whole array: the unit that carries the load with the most PV input, same phase first
+    # (C4.3 then states the array the load needs).
+    if selected is None:
+        carriers = [inv for inv in last_pool if _carries(inv)]
+        if carriers:
+            selected = max(carriers, key=lambda i: (i.get("phase") == connection_phase, i["p_pv_max"], -i["p_rated_kw"]))
+
+    if selected is None:
+        # Nothing carries the load: the largest unit of the best pool (same phase and a fitting battery bus first).
+        selected = (volt_phase_candidates or volt_all_candidates or phase_candidates or candidates)[-1]
 
     p_ac_w = selected["p_rated_kw"] * 1000.0
     p_surge_inv = selected.get("p_surge_w", p_ac_w * 2.0)
@@ -707,12 +992,17 @@ def select_inverter(
 
     # C4.5: Topology operational fit
     c4_5_ok = _topo_ok(selected)
+    no_export = exporting and _topology_fits(selected, req_topo) and not _export_capable(selected)
     checks.append(make_check(
         "C4.5", "Inverter topology compatibility", "hard", c4_5_ok,
         selected.get("topology", "hybrid"), req_topo, "",
         f"Selected {selected.get('topology', 'hybrid')} inverter matches {req_topo} requirement."
-        if c4_5_ok else f"Selected {selected.get('topology')} inverter does not support {req_topo} operation.",
-        f"Choose a {req_topo} inverter."
+        if c4_5_ok else (
+            f"Selected inverter ({selected.get('model', 'this model')}) cannot export to the grid, but net billing "
+            "was requested." if no_export else
+            f"Selected {selected.get('topology')} inverter does not support {req_topo} operation."),
+        ("Choose zero export, or an export-capable (grid feed-in) inverter." if no_export
+         else f"Choose a {req_topo} inverter.")
     ))
 
     # C4.6: Anti-islanding / DC bus readiness
@@ -726,11 +1016,26 @@ def select_inverter(
         ))
     else:
         v_sys = selected.get("v_sys", 0.0)
+        bus_std = _is_finite_num(v_sys) and any(abs(float(v_sys) - b) < 0.05 for b in (12.0, 12.8, 24.0, 25.6, 48.0, 51.2))
+        has_batt = _is_finite_num(battery_v_nom) and battery_v_nom > 0
+        n_ser = _battery_series_count(v_sys, battery_v_nom, battery_chem) if has_batt else None
+        c4_6_ok = bool(bus_std) and (not has_batt or n_ser is not None)
+        if not bus_std:
+            c4_6_msg = f"Inverter DC battery bus is {v_sys} V: not a 12 / 24 / 48 V battery bus."
+        elif not has_batt:
+            c4_6_msg = f"Inverter DC battery bus is {v_sys} V."
+        elif n_ser is None:
+            c4_6_msg = (f"Inverter DC battery bus is {v_sys} V; a {float(battery_v_nom):g} V battery cannot be wired to it "
+                        "(no whole number of units in series).")
+        else:
+            c4_6_msg = (f"Inverter DC battery bus is {v_sys} V; {n_ser} x {float(battery_v_nom):g} V battery unit(s) in "
+                        "series match it.")
         checks.append(make_check(
-            "C4.6", "Battery DC bus voltage alignment", "hard", v_sys in (12.0, 24.0, 48.0, 51.2),
+            "C4.6", "Battery DC bus voltage alignment", "hard", c4_6_ok,
             v_sys, "12/24/48V", "V",
-            f"Inverter DC battery bus is {v_sys} V.",
-            "Ensure battery bank nominal voltage matches inverter DC bus."
+            c4_6_msg,
+            "Choose a battery whose nominal voltage fits the inverter bus (e.g. 2 x 12.8 V or 1 x 25.6 V LFP on 24 V, "
+            "4 x 12 V lead-acid on 48 V), or an inverter with the battery's bus voltage."
         ))
 
     # C4.7: Single-phase DISCO statutory limit (<= 5 kW, strict hard rule for grid-connected systems; N/A for off-grid)
@@ -741,13 +1046,21 @@ def select_inverter(
             f"Off-grid standalone system ({selected['p_rated_kw']} kW): DISCO single-phase statutory limit not applicable.",
         ))
     else:
+        # The 5 kW single-phase cap is an export (net billing) rule: hard when exporting; a zero-export system above
+        # 5 kW on one phase is only a warning to confirm the sanctioned load / connection with the DISCO.
         c4_7_ok = not (connection_phase == "single_phase" and selected["p_rated_kw"] > disco_1ph_limit_kw)
+        exporting = bool(export_wanted)
         checks.append(make_check(
-            "C4.7", "Single-phase DISCO statutory capacity limit", "hard", c4_7_ok,
+            "C4.7", "Single-phase DISCO statutory capacity limit", "hard" if exporting else "soft", c4_7_ok,
             selected["p_rated_kw"], disco_1ph_limit_kw, "kW",
             f"Inverter {selected['p_rated_kw']} kW complies with {connection_phase} DISCO limit."
-            if c4_7_ok else f"Inverter {selected['p_rated_kw']} kW exceeds {disco_1ph_limit_kw} kW single-phase DISCO limit.",
+            if c4_7_ok else (
+                f"Inverter {selected['p_rated_kw']} kW exceeds {disco_1ph_limit_kw} kW single-phase DISCO limit."
+                if exporting else
+                f"Inverter {selected['p_rated_kw']} kW is above {disco_1ph_limit_kw} kW on a single-phase connection "
+                "(zero export): confirm the sanctioned load and connection with the DISCO."),
             "Option A: Cap system at 5 kW single-phase; Option B: Zero-export <= 5 kW; Option C: Upgrade meter to 3-phase 400 V."
+            if exporting else "Confirm the sanctioned load and connection with the DISCO before installing."
         ))
 
     # C4.8: Inverter phase must match site connection_phase (HARD)
@@ -794,10 +1107,29 @@ def size_strings(
 
     checks: list[dict[str, Any]] = []
 
+    for _k in ("v_oc", "v_mp", "i_sc", "i_mp", "p_mp", "max_system_v"):
+        if not _is_finite_num(module.get(_k)) or module[_k] <= 0.0:
+            raise ValueError(f"module[{_k!r}] must be finite and > 0.")
+    for _k in ("v_dc_max", "v_mppt_min", "v_mppt_max", "v_start", "i_sc_max", "i_mppt_max", "p_rated_kw", "p_pv_max"):
+        if not _is_finite_num(inverter.get(_k)) or inverter[_k] <= 0.0:
+            raise ValueError(f"inverter[{_k!r}] must be finite and > 0.")
+    _mppt = inverter.get("mppt_count", 1)
+    if not isinstance(_mppt, int) or isinstance(_mppt, bool) or _mppt < 1:
+        raise ValueError("inverter['mppt_count'] must be an integer >= 1.")
+    if not _is_finite_num(k_bif) or not (1.0 <= k_bif <= 1.5):
+        raise ValueError("k_bif (bifacial gain) must be a number from 1.0 to 1.5.")
+    if module["v_mp"] >= module["v_oc"] or module["i_mp"] >= module["i_sc"]:
+        raise ValueError("module v_mp must be below v_oc and i_mp below i_sc.")
+
     beta_voc_raw = module.get("beta_voc")
-    beta_vmp = module.get("beta_vmp", module.get("gamma_pmp"))
+    beta_vmp = module.get("beta_vmp") if module.get("beta_vmp") is not None else module.get("gamma_pmp")
     if beta_vmp is None:
         raise ValueError("module['beta_vmp'] or module['gamma_pmp'] is required.")
+    # Crystalline modules lose voltage with heat: a zero or positive coefficient would invert the string limits.
+    if not _is_finite_num(beta_vmp) or beta_vmp >= 0.0:
+        raise ValueError("beta_vmp (or gamma_pmp) must be a finite negative value (%/C).")
+    if beta_voc_raw is not None and (not _is_finite_num(beta_voc_raw) or beta_voc_raw >= 0.0):
+        raise ValueError("module['beta_voc'] must be a finite negative value (%/C).")
     max_sys_v = module.get("max_system_v")
     if max_sys_v is None:
         raise ValueError("module['max_system_v'] is required.")
@@ -824,6 +1156,9 @@ def size_strings(
 
     v_mp_hot_mod = module["v_mp"] * (1.0 + (beta_vmp / 100.0) * (t_cell_max - 25.0))
     v_mp_cold_mod = module["v_mp"] * (1.0 + (beta_vmp / 100.0) * (city["T_min"] + 10.0 - 25.0))
+    if not all(_is_finite_num(v) and v > 0.0 for v in (v_oc_max_mod, v_oc_hot_mod, v_mp_hot_mod, v_mp_cold_mod)):
+        raise ValueError("Temperature-corrected module voltage is <= 0: check T_amb_max, T_min and the module "
+                         "temperature coefficients.")
 
     n_s_max = math.floor(v_dc_limit / v_oc_max_mod)
     n_s_safe = math.floor((0.97 * v_dc_limit) / v_oc_max_mod)
@@ -849,7 +1184,7 @@ def size_strings(
         # Pass 2: satisfies 97% cold Voc margin (allows C3.3 soft warning)
         best_choice = None
         for enforce_c3_3 in (True, False):
-            for strings_try in range(1, max_total_strings + 1):
+            for strings_try in range(1, min(max_total_strings, n_mod_target) + 1):  # never more strings than panels
                 ns_try = math.ceil(n_mod_target / strings_try)
                 if n_s_min <= ns_try <= n_s_safe:
                     if enforce_c3_3 and (ns_try * v_mp_cold_mod > inverter["v_mppt_max"]):
@@ -865,9 +1200,21 @@ def size_strings(
         if best_choice is not None:
             _, n_s, n_strings = best_choice
         else:
-            # Fallback to n_s_max if 97% margin couldn't fit cleanly
-            n_s = max(n_s_min, min(n_s_max, n_mod_target))
-            n_strings = max(1, math.ceil(n_mod_target / n_s))
+            # No layout meets every target (MPPT window pinched, or the array is bigger than P_pv_max): take the
+            # uniform layout closest to the target panel count (ties: the larger, then fewer strings) within the
+            # string lengths that keep both hard limits - up to the 97% cold-Voc margin when that length is reachable,
+            # else up to the absolute cold-Voc limit (C3.9 then warns). Never a whole extra string just to reach a
+            # minimum length (9 panels must not become 2 x 8S). A larger array than P_pv_max is flagged by C3.6/C4.3
+            # and the pipeline re-selects the inverter; a smaller one shows in C2.3 and the savings.
+            ns_hi = n_s_safe if n_s_safe >= n_s_min else n_s_max
+            near = None
+            for ns_try in range(n_s_min, max(n_s_min, ns_hi) + 1):
+                for strings_try in range(1, max(1, min(max_total_strings, n_mod_target)) + 1):
+                    n_try = ns_try * strings_try
+                    key = (abs(n_try - n_mod_target), n_try < n_mod_target, strings_try)
+                    if near is None or key < near[0]:
+                        near = (key, ns_try, strings_try)
+            _, n_s, n_strings = near  # type: ignore[misc]
 
     n_mod_final = n_s * n_strings
     p_pv_real_final = (n_mod_final * module["p_mp"]) / 1000.0
@@ -936,7 +1283,7 @@ def size_strings(
     ))
 
     # C3.7: DC/AC oversizing ratio (SOFT)
-    c3_7_ok = 0.9 <= r_dc_ac <= 1.3
+    c3_7_ok = 0.9 <= round(r_dc_ac, 2) <= 1.3  # judge the same (rounded) number that is shown
     checks.append(make_check(
         "C3.7", "DC/AC oversizing ratio", "soft", c3_7_ok,
         round(r_dc_ac, 2), "0.9-1.3", "",
@@ -989,6 +1336,7 @@ def size_strings(
         "R_dc_ac": round(r_dc_ac, 3),
         "N_s_min": int(n_s_min),
         "N_s_max": int(n_s_max),
+        "N_s_safe": int(n_s_safe),
         "max_total_strings": int(max_total_strings),
         "k_bif": k_bif,
     }
@@ -998,6 +1346,44 @@ def size_strings(
 # =============================================================================
 # STAGE 5: BATTERY STORAGE SIZING
 # =============================================================================
+
+# Programmed low-DC cutoff (Prog 29) per 12 V block (LFP: per 4 cells = 3.0 V/cell); Stage 5 and Stage 8 share it.
+_CUTOFF_PER_BLOCK = {"LFP": 12.0, "AGM": 11.0, "GEL": 11.0, "TUBULAR": 11.5, "LEAD_ACID": 11.5}
+
+
+def _c5_4_check(i_ch_need: float, i_ch_set: float, programmed: str = "") -> dict[str, Any]:
+    ok = i_ch_need <= i_ch_set + 1e-9
+    return make_check(
+        "C5.4", "Daily battery recharge current adequacy", "soft", ok,
+        round(i_ch_need, 2), round(i_ch_set, 2), "A",
+        f"Required recharge current {i_ch_need:.2f} A vs {programmed or 'configured charger limit'} {i_ch_set:.1f} A.",
+        "Increase charging window, enable AC supplementary charging, or add parallel battery capacity."
+    )
+
+
+def _autonomy_label(n_aut: int) -> str:
+    """n_aut multiplies the backup energy E_bk (the backed-up load over the backup hours), i.e. nights of backup load."""
+    n = int(n_aut)
+    return f"{n} night{'s' if n != 1 else ''} of backup load"
+
+
+def _spec_positive(spec: dict[str, Any], key: str, default: float) -> float:
+    """A battery datasheet limit: missing or None -> default; otherwise it must be a finite number > 0."""
+    val = spec.get(key)
+    if val is None:
+        return float(default)
+    if not _is_finite_num(val) or val <= 0.0:
+        raise ValueError(f"battery_spec['{key}'] must be a finite number > 0 (or left out for the default).")
+    return float(val)
+
+
+def _lfp_v_nom_ok(v_nom: Any) -> bool:
+    """LFP packs are whole numbers of 3.2 V cells (12.8, 25.6, 48.0, 51.2 V ...)."""
+    if not _is_finite_num(v_nom) or v_nom <= 0:
+        return False
+    cells = float(v_nom) / 3.2
+    return abs(cells - round(cells)) < 0.01 and round(cells) >= 1
+
 
 def size_battery(
     load: dict[str, Any],
@@ -1010,8 +1396,12 @@ def size_battery(
     h_charge: float = 5.0,
     forced_n_par: int | None = None,
     e_gen_day: float | None = None,
+    day_share: float | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Stage 5: Size battery bank capacity, series/parallel layout, and C5.1-C5.7."""
+    """Stage 5: Size battery bank capacity, series/parallel layout, and C5.1-C5.7.
+    day_share: grid-tied designs pass f_day, so C5.5 uses the same average-day balance as Stage 2 and Stage 7 (the
+    sun serves f_day x E_day directly, the rest of the surplus recharges E_bk through eta_rt). Off-grid (None): the
+    whole non-backup load runs in daylight and the recharge also passes the inverter."""
     chem = _normalize_chemistry(battery_spec.get("chemistry"))
     if chem not in VALID_CHEMISTRIES:
         raise ValueError(
@@ -1029,54 +1419,75 @@ def size_battery(
         raise ValueError("inverter['v_sys'] must be > 0 for battery sizing.")
     if not _is_finite_num(v_unit) or v_unit <= 0:
         raise ValueError("battery_spec['v_nom'] must be > 0.")
+    if chem == "LFP" and not _lfp_v_nom_ok(v_unit):
+        raise ValueError("battery_spec['v_nom'] for LFP must be a whole number of 3.2 V cells (e.g. 12.8, 25.6, 51.2 V).")
+    if forced_n_par is not None and (not isinstance(forced_n_par, int) or isinstance(forced_n_par, bool) or forced_n_par <= 0):
+        raise ValueError("forced_n_par must be a positive integer.")
 
-    # Validate nominal voltage alignment (48V bus matches 51.2V LFP or 4x12V / 24x2V lead-acid)
-    if chem == "LFP" and abs(v_sys - 48.0) < 0.5 and abs(v_unit - 51.2) < 0.5:
-        n_series = 1
-        v_bank_nom = float(v_unit)
-    elif chem == "LFP" and abs(v_sys - 24.0) < 0.5 and abs(v_unit - 25.6) < 0.5:
-        n_series = 1
-        v_bank_nom = float(v_unit)
-    elif chem == "LFP" and abs(v_sys - 12.0) < 0.5 and abs(v_unit - 12.8) < 0.5:
-        n_series = 1
-        v_bank_nom = float(v_unit)
-    else:
-        ratio = v_sys / v_unit
-        if abs(ratio - round(ratio)) > 0.1 or round(ratio) < 1:
-            raise ValueError(f"Inverter v_sys ({v_sys} V) does not align with battery v_nom ({v_unit} V).")
-        n_series = int(round(ratio))
-        v_bank_nom = float(n_series * v_unit)
+    # Units in series on the bus (48 V bus: 1 x 51.2 V or 4 x 12.8 V LFP, 4 x 12 V or 24 x 2 V lead-acid).
+    n_series_opt = _battery_series_count(v_sys, v_unit, chem)
+    if n_series_opt is None:
+        raise ValueError(f"Inverter v_sys ({v_sys} V) does not align with battery v_nom ({v_unit} V).")
+    n_series = n_series_opt
+    v_bank_nom = float(n_series * v_unit)
 
     checks: list[dict[str, Any]] = []
     eta_inv = inverter.get("eta_inv", 0.95)
     eta_dis = battery_spec.get("eta_dis", 0.97 if chem == "LFP" else 0.85)
     eta_rt = battery_spec.get("eta_rt", 0.92 if chem == "LFP" else 0.80)
-    k_temp = battery_spec.get("k_temp", 1.0 if chem == "LFP" else (0.85 if city["T_min"] < 10 else 1.0))
+    k_temp = battery_spec.get("k_temp")
+    if k_temp is None:  # missing or explicitly None -> chemistry default
+        k_temp = 1.0 if chem == "LFP" else (0.85 if city["T_min"] < 10 else 1.0)
+    if not _is_finite_num(battery_spec.get("c_ah")) or battery_spec["c_ah"] <= 0.0:
+        raise ValueError("battery_spec['c_ah'] must be finite and > 0.")
+    if not _is_finite_num(h_charge) or h_charge <= 0.0:
+        raise ValueError("h_charge must be finite and > 0.")
+    for _name, _val in (("eta_inv", eta_inv), ("eta_dis", eta_dis), ("eta_rt", eta_rt), ("k_age", k_age)):
+        if not _is_finite_num(_val) or not (0.0 < _val <= 1.0):
+            raise ValueError(f"{_name} must be finite and in (0.0, 1.0].")
+    if not _is_finite_num(k_temp) or not (0.0 < k_temp <= 1.2):
+        raise ValueError("k_temp must be finite and in (0.0, 1.2].")
+    if not isinstance(n_aut, int) or isinstance(n_aut, bool) or n_aut < 1:
+        raise ValueError("n_aut must be an integer >= 1.")
 
     # F5.1 & F5.2
     e_batt = (load["E_bk"] * n_aut) / (dod * eta_inv * eta_dis * k_age * k_temp)
     c_ah_req = (1000.0 * e_batt) / v_bank_nom
     c_unit = battery_spec["c_ah"]
 
-    n_par = int(forced_n_par) if forced_n_par is not None else max(1, math.ceil(c_ah_req / c_unit))
+    # F5.4: Peak discharge current at the programmed low-DC cutoff (Prog 29): the inverter keeps drawing the served
+    # load down to that voltage. LFP 3.0 V/cell, flooded tubular 11.5 V and AGM/GEL 11.0 V per 12 V block (the same
+    # values the Stage 8 card programs). During an outage SUB and SBU both put the whole served load on the battery,
+    # so the current always comes from the load the inverter was selected to serve.
+    cutoff_ratio = _CUTOFF_PER_BLOCK[chem] / (12.8 if chem == "LFP" else 12.0)
+    v_batt_min = round(v_bank_nom * cutoff_ratio, 2)
+    p_served = inverter.get("P_peak_served", load["P_peak"])
+    i_dis = p_served / (v_batt_min * eta_inv)
+    # LFP continuous discharge: 0.5 C by default; a datasheet BMS rating lifts it up to 1 C (SPEC Section 5 table)
+    # when the datasheet gives no C-rate of its own.
+    default_c_dis = 0.5 if chem == "LFP" else 0.20
+    if chem == "LFP" and battery_spec.get("max_c_dis") is None and battery_spec.get("bms_max_dis_a") is not None:
+        bms_a = _spec_positive(battery_spec, "bms_max_dis_a", 0.0)
+        default_c_dis = max(default_c_dis, min(1.0, bms_a / float(battery_spec["c_ah"])))
+    max_c_dis = _spec_positive(battery_spec, "max_c_dis", default_c_dis)
+    bms_unit_a = _spec_positive(battery_spec, "bms_max_dis_a", max_c_dis * c_unit)
+
+    # F5.2 closed form: enough parallel strings for the energy, the discharge C-rate and (LFP) the BMS current.
+    n_par_energy = math.ceil(c_ah_req / c_unit - 1e-9)
+    n_par_crate = math.ceil(i_dis / (max_c_dis * c_unit) - 1e-9) if max_c_dis > 0 else 1
+    n_par_bms = math.ceil(i_dis / bms_unit_a - 1e-9) if (chem == "LFP" and _is_finite_num(bms_unit_a) and bms_unit_a > 0) else 1
+    n_par = int(forced_n_par) if forced_n_par is not None else max(1, n_par_energy, n_par_crate, n_par_bms)
     if n_par < 1:
         raise ValueError("Parallel battery string count must be >= 1.")
     n_units = n_series * n_par
     c_ah_real = n_par * c_unit
     e_batt_real = (c_ah_real * v_bank_nom) / 1000.0
-
-    # F5.4: Peak discharge current at chemistry cutoff ratio
-    cutoff_ratio = (48.0 / 51.2) if chem == "LFP" else (11.0 / 12.0)
-    v_batt_min = round(v_bank_nom * cutoff_ratio, 2)
-
-    p_served = load["P_bk"] if work_mode.upper() == "SUB" else inverter.get("P_peak_served", load["P_peak"])
-    i_dis = p_served / (v_batt_min * eta_inv)
     c_rate_dis = i_dis / c_ah_real
 
     # F5.5: Charge current requirement & setpoint (no 10 A floor, no arbitrary step-down)
     i_ch_need = (1000.0 * load["E_bk"]) / (v_bank_nom * eta_inv * eta_rt * h_charge)
-    default_c_ch = 0.5 if chem == "LFP" else (0.15 if chem in ("AGM", "GEL") else 0.12)
-    max_c_ch = battery_spec.get("max_c_ch", default_c_ch)
+    default_c_ch = 0.5 if chem == "LFP" else (0.15 if chem in ("AGM", "GEL") else 0.10)  # flooded tubular: 0.10 C10
+    max_c_ch = _spec_positive(battery_spec, "max_c_ch", default_c_ch)
     i_ch_batt_max = max_c_ch * c_ah_real
     i_ch_inv_max = inverter.get("max_chg_curr_a")
     if not _is_finite_num(i_ch_inv_max) or i_ch_inv_max <= 0:
@@ -1084,17 +1495,16 @@ def size_battery(
     i_ch_set = round(min(i_ch_batt_max, float(i_ch_inv_max)), 2)
 
     # C5.1: Max discharge C-rate (HARD)
-    max_c_dis = battery_spec.get("max_c_dis", 0.5 if chem == "LFP" else 0.20)
     c5_1_ok = c_rate_dis <= max_c_dis
     checks.append(make_check(
         "C5.1", "Battery continuous discharge C-rate", "hard", c5_1_ok,
         round(c_rate_dis, 3), max_c_dis, "C",
         f"Peak discharge {i_dis:.2f} A on {c_ah_real:.0f} Ah bank is {c_rate_dis:.3f} C (limit {max_c_dis:.2f} C).",
-        f"Add parallel battery string (increase N_par to {n_par + 1}) or switch inverter to SUB mode."
+        f"Add parallel battery strings (increase N_par to {max(n_par + 1, n_par_crate)})."
     ))
 
     # C5.2 (Spec v0.2): BMS continuous discharge limit (HARD for LFP, info for non-LFP)
-    bms_max_a = battery_spec.get("bms_max_dis_a", max_c_dis * c_unit) * n_par
+    bms_max_a = bms_unit_a * n_par
     if chem == "LFP":
         c5_2_ok = i_dis <= bms_max_a
         checks.append(make_check(
@@ -1126,19 +1536,25 @@ def size_battery(
             f"{n_par} parallel LFP rack module(s) with BMS balancing.",
         ))
 
-    # C5.4 (Spec v0.2): Recovery speed / recharge current (SOFT)
-    c5_4_ok = i_ch_need <= i_ch_set
-    checks.append(make_check(
-        "C5.4", "Daily battery recharge current adequacy", "soft", c5_4_ok,
-        round(i_ch_need, 2), round(i_ch_set, 2), "A",
-        f"Required recharge current {i_ch_need:.2f} A vs configured charger limit {i_ch_set:.1f} A.",
-        "Increase charging window, enable AC supplementary charging, or add parallel battery capacity."
-    ))
+    # C5.4 (Spec v0.2): Recovery speed / recharge current (SOFT), against the charge current the settings card will
+    # program: Axpert-class units set Prog 02 in 10 A steps (rounded down, at least 10 A).
+    voltronic_card = (inverter.get("settings_profile") == "voltronic_prog" and inverter.get("phase") == "single_phase"
+                      and inverter.get("topology", "hybrid") != "on_grid")
+    if voltronic_card:
+        checks.append(_c5_4_check(i_ch_need, float(max(10, math.floor(i_ch_set / 10.0 + 1e-9) * 10)),
+                                  "programmed charge current (Prog 02)"))
+    else:
+        checks.append(_c5_4_check(i_ch_need, i_ch_set))
 
     # C5.5 (Spec v0.2): Daily solar replenishment energy surplus (SOFT)
-    req_replenish = load["E_bk"] / (eta_inv * eta_rt) if load["E_bk"] > 0 else 0.0
+    if day_share is not None and not (_is_finite_num(day_share) and 0.0 <= day_share <= 1.0):
+        raise ValueError("day_share must be a number from 0 to 1.")
+    if day_share is not None:
+        req_replenish = load["E_bk"] / eta_rt if load["E_bk"] > 0 else 0.0
+    else:
+        req_replenish = load["E_bk"] / (eta_inv * eta_rt) if load["E_bk"] > 0 else 0.0
     if e_gen_day is not None:
-        e_load_day = max(0.0, load["E_day"] - load["E_bk"])
+        e_load_day = (day_share * load["E_day"]) if day_share is not None else max(0.0, load["E_day"] - load["E_bk"])
         surplus_kwh = e_gen_day - e_load_day
         c5_5_ok = surplus_kwh >= req_replenish
         checks.append(make_check(
@@ -1154,12 +1570,13 @@ def size_battery(
             "Daily generation not supplied to standalone battery sizing; surplus check deferred to pipeline.",
         ))
 
-    # C5.6 (Spec v0.2): Cell symmetry & autonomy energy reserve (HARD)
-    c5_6_ok = e_batt_real >= e_batt * 0.99
+    # C5.6 (Spec v0.2): Cell symmetry & autonomy energy reserve (HARD): judged on the unrounded requirement
+    c5_6_ok = e_batt_real >= e_batt - 1e-9
     checks.append(make_check(
         "C5.6", "Cell symmetry and autonomy energy reserve", "hard", c5_6_ok,
         round(e_batt_real, 2), round(e_batt, 2), "kWh",
-        f"Installed bank {e_batt_real:.2f} kWh ({n_series}S{n_par}P identical units) vs required {e_batt:.2f} kWh.",
+        f"Installed bank {e_batt_real:.2f} kWh ({n_series}S{n_par}P identical units) vs required {e_batt:.2f} kWh "
+        f"({_autonomy_label(n_aut)}).",
         f"Use identical brand/model/Ah/batch units and increase parallel strings to {math.ceil(c_ah_req / c_unit)}."
     ))
 
@@ -1197,6 +1614,11 @@ def size_battery(
         "I_ch_set": round(i_ch_set, 2),
         "dod": dod,
         "eta_dis": eta_dis,
+        "eta_rt": eta_rt,
+        "N_aut": int(n_aut),
+        "v_bulk_cell": battery_spec.get("v_bulk_cell"),
+        "v_float_cell": battery_spec.get("v_float_cell"),
+        "autonomy_label": _autonomy_label(n_aut),
     }
     return result, checks
 
@@ -1221,8 +1643,13 @@ def size_cables_and_protection(
     for key, length in lengths_m.items():
         if not _is_finite_num(length) or length < 0:
             raise ValueError(f"Cable run length '{key}' must be a non-negative finite number.")
-    if not _is_finite_num(ambient_c) or ambient_c >= 70.0:
-        raise ValueError("ambient_c must be strictly less than 70 C.")
+    if not _is_finite_num(ambient_c) or not (-40.0 <= ambient_c < 70.0):
+        raise ValueError("ambient_c must be a design air temperature from -40 C up to (not including) 70 C.")
+    for _name, _k in (("k_group", k_group), ("k_group_batt", k_group_batt)):
+        if not _is_finite_num(_k) or not (0.0 < _k <= 1.0):
+            raise ValueError(f"{_name} must be a finite number in (0, 1].")
+    if forced_pv_cable_mm2 is not None and (not _is_finite_num(forced_pv_cable_mm2) or forced_pv_cable_mm2 <= 0.0):
+        raise ValueError("forced_pv_cable_mm2 must be a finite cable size > 0 mm2.")
 
     norm_amp = _normalize_ampacity_table(ampacity_table)
     avail_cable_sizes = [sz for sz in STANDARD_CABLE_SIZES_MM2 if sz in norm_amp] or STANDARD_CABLE_SIZES_MM2
@@ -1231,33 +1658,41 @@ def size_cables_and_protection(
 
     # Thermal adjustment when ambient_c exceeds the 45 C pre-derated table baseline
     pvc_temp_adj = math.sqrt((70.0 - ambient_c) / (70.0 - 45.0)) if ambient_c > 45.0 else 1.0
+    # pv_60c rows (90 C solar cable) are already rated at 60 C ambient; derate only above that.
+    pv_temp_adj = math.sqrt((90.0 - ambient_c) / (90.0 - 60.0)) if ambient_c > 60.0 else 1.0
     xlpe_temp_adj = math.sqrt((90.0 - ambient_c) / (90.0 - 45.0)) if ambient_c > 45.0 else 1.0
 
     checks: list[dict[str, Any]] = []
 
     # --- PV DC Cable ---
     n_p = strings.get("N_p_per_mppt", 1)
+    active_mppts = max(1, min(int(inverter.get("mppt_count", 1)), int(strings.get("N_strings", 1))))
     k_bif = strings.get("k_bif", 1.0)
     i_b_pv = 1.25 * module["i_sc"] * k_bif * n_p
     l_pv = lengths_m["pv_to_inv"]
     v_mp_stc = strings["V_mp_stc_str"]
     v_mp_hot = strings["V_mp_hot_str"]
+    if not (_is_finite_num(v_mp_stc) and v_mp_stc > 0 and _is_finite_num(v_mp_hot) and v_mp_hot > 0):
+        raise ValueError("String Vmp (STC and hot) must be > 0 for PV cable sizing.")
     i_mp_pv = module["i_mp"] * k_bif * n_p
 
     # String overcurrent fusing (IEC 62548 / F6.4)
     i_fuse_mod = module.get("max_fuse_a", 30.0)
-    fuse_required = (n_p - 1) * 1.25 * module["i_sc"] > i_fuse_mod
-    fuse_rating_a = _next_standard(1.5 * module["i_sc"], [15, 20, 25, 30])
-    fuse_ok = (1.5 * module["i_sc"] <= fuse_rating_a <= min(2.4 * module["i_sc"], i_fuse_mod)) if fuse_required else True
+    i_sc_eff = module["i_sc"] * k_bif  # bifacial gain raises the reverse current the same way it raises i_b_pv
+    fuse_required = (n_p - 1) * 1.25 * i_sc_eff > i_fuse_mod
+    fuse_rating_a = _next_standard(1.5 * i_sc_eff, [15, 20, 25, 30, 32, 35, 40])  # gPV ratings up to 700 W bifacial
+    fuse_ok = (1.5 * i_sc_eff <= fuse_rating_a <= min(2.4 * i_sc_eff, i_fuse_mod)) if fuse_required else True
 
-    a_min_pv_vd = (2.0 * l_pv * i_mp_pv * COPPER_RESISTIVITY_70C) / (0.02 * v_mp_stc) if v_mp_stc > 0 else 4.0
+    # Size PV cable for the worst case: on a hot day the string Vmp is lowest, so the same volt drop is a larger share.
+    v_mp_worst = min(v for v in (v_mp_stc, v_mp_hot) if v > 0) if (v_mp_stc > 0 or v_mp_hot > 0) else 0.0
+    a_min_pv_vd = (2.0 * l_pv * i_mp_pv * COPPER_RESISTIVITY_70C) / (0.02 * v_mp_worst) if v_mp_worst > 0 else 4.0
 
     def _pv_ampacity(mm2: float) -> float:
         row = norm_amp.get(float(mm2))
         if not row:
             return 0.0
         if "pv_60c" in row:
-            return row["pv_60c"] * k_group
+            return row["pv_60c"] * pv_temp_adj * k_group
         if "xlpe_45c" in row:
             return row["xlpe_45c"] * xlpe_temp_adj * k_group
         return 0.0
@@ -1317,7 +1752,7 @@ def size_cables_and_protection(
 
         bat_iz = _bat_ampacity(bat_mm2)
         bat_vd_pct = ((2.0 * l_bat * i_dis_inv * COPPER_RESISTIVITY_70C) / bat_mm2) / battery["V_bank_nom"] * 100.0
-        ka_rating = 25 if battery["chemistry"] == "LFP" else 10
+        ka_rating = 25 if _normalize_chemistry(battery["chemistry"]) == "LFP" else 10
 
         bat_coord_ok = (i_b_bat <= bat_breaker_a <= bat_iz)
         bat_vd_ok = bat_vd_pct <= 1.0
@@ -1330,7 +1765,9 @@ def size_cables_and_protection(
         bat_breaker_info = {"rating_a": bat_breaker_a, "type": "DC MCCB / NH00 gS", "breaking_ka": ka_rating}
 
     # --- AC Cable ---
-    phase = inverter.get("phase", "single_phase")
+    phase = inverter.get("phase")
+    if phase not in ("single_phase", "three_phase"):
+        raise ValueError(f"Unsupported inverter phase: {phase!r} (use 'single_phase' or 'three_phase').")
     pf_ac = 1.0 if inverter.get("topology") == "on_grid" else 0.8
     if phase == "three_phase":
         i_ac_nom = (inverter["p_rated_kw"] * 1000.0) / (math.sqrt(3) * 400.0 * pf_ac)
@@ -1371,12 +1808,17 @@ def size_cables_and_protection(
 
     # C6.1 (HARD): Conductor thermal coordination I_B <= I_n <= I_z across all circuits
     c6_1_ok = pv_coord_ok and bat_coord_ok and ac_coord_ok
-    coord_parts = [f"PV {pv_mm2}mm2 (I_B={i_b_pv:.1f}A, I_z={pv_iz:.1f}A)"]
+    def _le(a: float, b: float) -> str:  # print the comparison that is actually true
+        return "<=" if a <= b else ">"
+
+    coord_parts = [f"PV {pv_mm2}mm2 (I_B={i_b_pv:.1f}A {_le(i_b_pv, pv_iz)} I_z={pv_iz:.1f}A)"]
     if bat_cable_info is not None and bat_breaker_info is not None:
         coord_parts.append(
-            f"Batt {bat_cable_info['mm2']}mm2 (I_B={bat_cable_info['i_b']}A <= I_n={bat_breaker_info['rating_a']}A <= I_z={bat_cable_info['i_z']}A)"
+            f"Batt {bat_cable_info['mm2']}mm2 (I_B={bat_cable_info['i_b']}A {_le(bat_cable_info['i_b'], bat_breaker_info['rating_a'])} "
+            f"I_n={bat_breaker_info['rating_a']}A {_le(bat_breaker_info['rating_a'], bat_cable_info['i_z'])} I_z={bat_cable_info['i_z']}A)"
         )
-    coord_parts.append(f"AC {ac_mm2}mm2 (I_B={i_b_ac:.1f}A <= I_n={ac_breaker_a}A <= I_z={ac_iz:.1f}A)")
+    coord_parts.append(f"AC {ac_mm2}mm2 (I_B={i_b_ac:.1f}A {_le(i_b_ac, ac_breaker_a)} I_n={ac_breaker_a}A "
+                       f"{_le(ac_breaker_a, ac_iz)} I_z={ac_iz:.1f}A)")
     checks.append(make_check(
         "C6.1", "Conductor thermal coordination (I_B <= I_n <= I_z)", "hard", c6_1_ok,
         "coordinated" if c6_1_ok else "violation", "I_B <= I_n <= I_z", "A",
@@ -1385,35 +1827,37 @@ def size_cables_and_protection(
     ))
 
     # C6.2 (HARD): Voltage drop limits across all circuits (PV <= 2%, Batt <= 1%, AC <= 3%)
-    pv_vd_ok = pv_vd_stc_pct <= 2.0
+    pv_vd_worst_pct = max(pv_vd_stc_pct, pv_vd_hot_pct)
+    pv_vd_ok = pv_vd_worst_pct <= 2.0  # IEC 62548 practice: limit applies at the worst operating point (hot Vmp)
     c6_2_ok = pv_vd_ok and bat_vd_ok and ac_vd_ok
     vd_parts = [f"PV {pv_vd_stc_pct:.2f}% (hot {pv_vd_hot_pct:.2f}%, limit 2.0%)"]
     if bat_cable_info is not None:
         vd_parts.append(f"Batt {bat_cable_info['vd_pct']:.2f}% (limit 1.0%)")
     vd_parts.append(f"AC {ac_vd_pct:.2f}% (limit 3.0%)")
+    # Value = the circuit closest to (or furthest over) its own limit, so a failing circuit is never hidden.
+    vd_circuits = [(pv_vd_worst_pct, 2.0), (ac_vd_pct, 3.0)]
+    if bat_cable_info is not None:
+        vd_circuits.append((float(bat_cable_info["vd_pct"]), 1.0))
+    worst_vd_pct = max(vd_circuits, key=lambda c: c[0] / c[1])[0]
     checks.append(make_check(
         "C6.2", "Circuit voltage drop limits", "hard", c6_2_ok,
-        round(pv_vd_stc_pct, 2), "PV<=2%, Batt<=1%, AC<=3%", "%",
+        round(worst_vd_pct, 2), "PV<=2%, Batt<=1%, AC<=3%", "%",
         "; ".join(vd_parts),
         "Increase cable cross-section or shorten cable run length."
     ))
 
-    # C6.3 (HARD): Component DC voltage rating >= N_s * V_oc_max
+    # C6.3 (HARD): DC switchgear, gPV fuse and SPD in a standard PV class (600 / 1000 / 1500 V DC, IEC 60269-6 /
+    # IEC 61643-31) with the SPD's U_cpv >= 1.1 x the cold string Voc.
     v_oc_max_str = strings["V_oc_max_str"]
-    if v_oc_max_str <= 550.0:
-        dc_rating_v = 600
-    elif v_oc_max_str <= 950.0:
-        dc_rating_v = 1000
-    elif v_oc_max_str <= 1200.0:
-        dc_rating_v = 1200
-    else:
-        dc_rating_v = 1500
-    c6_3_ok = dc_rating_v >= v_oc_max_str
+    v_dc_need = 1.1 * v_oc_max_str
+    dc_rating_v = next((t for t in (600, 1000, 1500) if t >= v_dc_need - 1e-9), 1500)
+    c6_3_ok = dc_rating_v >= v_dc_need - 1e-9
     checks.append(make_check(
         "C6.3", "DC disconnect, fuse, and SPD voltage rating", "hard", c6_3_ok,
-        dc_rating_v, round(v_oc_max_str, 2), "V",
-        f"DC isolator, gPV fuse, and Type 2 DC SPD rated {dc_rating_v} V DC (>= {v_oc_max_str:.2f} V cold Voc).",
-        "Select DC-certified switchgear and SPD rated >= N_s * V_oc_max."
+        dc_rating_v, round(v_dc_need, 2), "V",
+        f"DC isolator, gPV fuse, and Type 2 DC SPD rated {dc_rating_v} V DC ({'>=' if c6_3_ok else '<'} 1.1 x "
+        f"{v_oc_max_str:.2f} V cold Voc = {v_dc_need:.2f} V).",
+        "Shorten the strings: no standard PV DC class (max 1500 V) covers 1.1 x this cold Voc."
     ))
 
     # C6.4 (HARD if fuse triggered): PV string overcurrent fuse coordination
@@ -1421,7 +1865,8 @@ def size_cables_and_protection(
         "C6.4", "PV string overcurrent fuse coordination", "hard" if fuse_required else "info", fuse_ok,
         fuse_rating_a if fuse_required else 0, i_fuse_mod, "A",
         f"String gPV fuse {fuse_rating_a} A required (N_p={n_p})."
-        if fuse_required else f"String fuses optional (N_p={n_p}); 2-pole DC isolator rated {dc_rating_v} V DC specified.",
+        if fuse_required else (f"String fuses optional (N_p={n_p}); {active_mppts} x 2-pole DC isolator rated "
+                               f"{dc_rating_v} V DC specified (one per MPPT input)."),
         "Select gPV DC fuse between 1.5x Isc and min(2.4x Isc, module max series fuse rating)."
     ))
 
@@ -1443,9 +1888,12 @@ def size_cables_and_protection(
     # C6.6 (INFO): Equipment grounding
     spd_ac_v = 440 if phase == "three_phase" else 275
     checks.append(make_check(
-        "C6.6", "Earthing and DC breaking capacity check", "info", True,
-        "<5 Ohm", "<5 Ohm", "Ohm",
-        "Bond panel frames, structure, and Type 2 SPDs to an independent earth pit (< 5 Ohm verified on site).",
+        "C6.6", "Earthing (site check required)", "info", True,
+        "not measured", "<5 Ohm", "Ohm",
+        "Site check required: bond panel frames, structure and Type 2 SPDs to an independent earth pit and MEASURE "
+        "earth resistance on site (target < 5 Ohm). Not measured by this design tool."
+        + (" Battery breaker breaking capacity must also be confirmed against the battery maker's short-circuit "
+           "current." if battery is not None else ""),
     ))
 
     # C6.7 (HARD): Dedicated PV DC cable minimum gauge
@@ -1453,7 +1901,7 @@ def size_cables_and_protection(
     checks.append(make_check(
         "C6.7", "Dedicated PV DC cable minimum gauge", "hard", c6_7_ok,
         pv_mm2, 4.0, "mm2",
-        f"PV DC conductor is {pv_mm2} mm2 H1Z2Z2-K / PV1-F (>= 4.0 mm2 minimum).",
+        f"PV DC conductor is {pv_mm2} mm2 H1Z2Z2-K / PV1-F ({'>=' if c6_7_ok else '<'} 4.0 mm2 minimum).",
         "Use dedicated dual-insulated >= 4 mm2 solar DC cable."
     ))
 
@@ -1470,12 +1918,22 @@ def size_cables_and_protection(
             },
         },
         "protection": {
-            "pv_isolator": {"rating_a": _next_standard(i_b_pv, STANDARD_BREAKER_RATINGS_A), "voltage_v": dc_rating_v, "poles": 2},
-            "pv_fuse": {"required": fuse_required, "rating_a": fuse_rating_a, "voltage_v": dc_rating_v},
-            "pv_spd": {"type": "Type 2 DC SPD", "ucpv_v": dc_rating_v, "secondary_roof_spd": l_pv > 10.0},
+            # Each MPPT input is its own PV circuit: one 2-pole isolator and one DC SPD per active MPPT (IEC 62548 /
+            # IEC 60364-7-712 isolate all live conductors of every input; a single 2-pole switch would join them).
+            "pv_isolator": {"rating_a": _next_standard(i_b_pv, STANDARD_BREAKER_RATINGS_A), "voltage_v": dc_rating_v,
+                            "poles": 2, "units": active_mppts, "poles_total": 2 * active_mppts},
+            "pv_fuse": {"required": fuse_required, "rating_a": fuse_rating_a if fuse_required else 0, "voltage_v": dc_rating_v},
+            "pv_spd": {"type": "Type 2 DC SPD", "ucpv_v": dc_rating_v, "units": active_mppts,
+                       "secondary_roof_spd": l_pv > 10.0},
             "bat_breaker": bat_breaker_info,
             "ac_breaker": {"rating_a": ac_breaker_a, "poles": 4 if phase == "three_phase" else 2, "curve": "Type C"},
-            "ac_rcd": {"sensitivity_ma": 30, "type": "Type A"},
+            # IEC 60364-7-712: a transformerless inverter can leak smooth DC fault current, which blinds a Type A RCD;
+            # the inverter AC feeder takes a Type B RCD of 100-300 mA (PV array leakage capacitance trips 30 mA).
+            "ac_rcd": {"type": "Type B", "sensitivity_ma": 300, "sensitivity_range_ma": [100, 300],
+                       "circuit": "inverter AC feeder",
+                       "type_a_allowed_if": "the inverter has a certified IEC 62109-2 RCMU"},
+            "load_rcd": {"type": "Type A", "sensitivity_ma": 30, "circuit": "socket and load circuits"},
+            "rcd_text": RCD_TEXT,
             "ac_spd": {"type": "Type 2 AC SPD", "uc_v": spd_ac_v},
         },
     }
@@ -1485,6 +1943,117 @@ def size_cables_and_protection(
 # =============================================================================
 # STAGE 7: FINANCIALS & PAYBACK (NEPRA 2026 NET BILLING)
 # =============================================================================
+
+def _usable_battery_day(battery: dict[str, Any] | None, inverter: dict[str, Any]) -> float:
+    """Energy one daily battery cycle delivers to the load (kWh)."""
+    if battery is None:
+        return 0.0
+    is_lfp = battery.get("chemistry") == "LFP"
+    dod = float(battery.get("dod", 0.80 if is_lfp else 0.50))
+    eta_dis = float(battery.get("eta_dis", 0.97 if is_lfp else 0.85))
+    return float(battery.get("E_batt_real", 0.0)) * dod * eta_dis * float(inverter.get("eta_inv", 0.95))
+
+
+def _fallback_share(profile: str, battery: dict[str, Any] | None) -> float:
+    """Fixed self-consumption shares, used only when the daily load is unknown."""
+    if profile == "commercial":
+        return 0.85 if battery is not None else 0.70
+    if battery is None:
+        return 0.40
+    return 0.70 if battery.get("chemistry") == "LFP" else 0.45
+
+
+def _self_use_split(e_gen_yr: float, e_day: float, profile: str, battery: dict[str, Any] | None,
+                    inverter: dict[str, Any], export_mode: str,
+                    cycles_daily: bool = True) -> tuple[float, float]:
+    """Average-day energy balance for grid modes -> (self-used kWh/yr, exported kWh/yr).
+    direct = min(G, f_day x E_day); shift = min(one usable battery cycle, rest of the day's load, surplus x eta_rt);
+    exported = G - direct - shift / eta_rt for net billing, 0 for zero export (curtailed).
+    A battery that is not cycled every day (SUB: kept full for outages) shifts nothing."""
+    if not cycles_daily:
+        battery = None
+    if e_day <= 0:
+        share = _fallback_share(profile, battery)
+        e_self = e_gen_yr * share
+        return e_self, (e_gen_yr - e_self) if export_mode == "net_billing" else 0.0
+    g = e_gen_yr / 365.0
+    f_day = _day_share(profile)
+    direct = min(g, f_day * e_day)
+    surplus = g - direct
+    shift = 0.0
+    charge = 0.0
+    if battery is not None:
+        is_lfp = battery.get("chemistry") == "LFP"
+        eta_rt = float(battery.get("eta_rt", 0.92 if is_lfp else 0.80))
+        shift = max(0.0, min(_usable_battery_day(battery, inverter), (1.0 - f_day) * e_day, surplus * eta_rt))
+        charge = shift / eta_rt
+    e_self = 365.0 * (direct + shift)
+    e_exp = 365.0 * max(0.0, surplus - charge) if export_mode == "net_billing" else 0.0
+    return e_self, e_exp
+
+
+def _irr_bisection(cashflows: list[float]) -> float | None:
+    """True IRR (% per year) of yearly cashflows (index 0 = today): the unique rate r >= 0 where NPV(r) = 0.
+    NPV is scanned from 0 to 1000 %/yr; exactly one sign change is refined by bisection. NPV(0) == 0 exactly means
+    the money just comes back: 0.0. No root (the money never comes back) or several roots (replacement years can
+    make NPV cross zero more than once): None, as no single rate describes the project."""
+    def npv(r: float) -> float:
+        d = 1.0 / (1.0 + r)
+        total, f = 0.0, 1.0
+        for cf in cashflows:
+            total += cf * f
+            f *= d
+        return total
+
+    def _sign_changes(seq: list[float]) -> int:
+        signs = [1 if v > 0 else -1 for v in seq if v != 0.0]
+        return sum(1 for a, b in zip(signs, signs[1:]) if a != b)
+
+    if not cashflows:
+        return None
+    if sum(cashflows) == 0.0:
+        return 0.0
+    cumulative, run = [], 0.0
+    for cf in cashflows:
+        run += cf
+        cumulative.append(run)
+    r_top = 10.0
+    npv_0, npv_top = npv(0.0), npv(r_top)
+    if _sign_changes(cashflows) == 1:
+        # One sign change of the cashflow (Descartes): NPV has exactly one root above -100 %; it counts only on [0, top].
+        brackets = [(0.0, r_top)] if npv_0 > 0.0 > npv_top else []
+    elif _sign_changes(cumulative) == 1 and npv_0 > 0.0 > npv_top:
+        # The cumulative cashflow changes sign once (Norstrom): exactly one positive root.
+        brackets = [(0.0, r_top)]
+    else:
+        grid = [k / 200.0 for k in range(0, 201)] + [1.0 + k / 10.0 for k in range(1, 91)]  # 0.5 % steps to 100 %
+        values = [npv(r) for r in grid]
+        if not all(math.isfinite(v) for v in values):
+            return None
+        brackets = []
+        for (r0, v0), (r1, v1) in zip(zip(grid, values), zip(grid[1:], values[1:])):
+            if v1 == 0.0:
+                brackets.append((r1, r1))
+            elif v0 * v1 < 0.0:
+                brackets.append((r0, r1))
+    if len(brackets) != 1:
+        return None
+    lo, hi = brackets[0]
+    f_lo = npv(lo)
+    for _ in range(80):  # far below the 0.1 % shown
+        if lo == hi:
+            break
+        mid = 0.5 * (lo + hi)
+        f_mid = npv(mid)
+        if f_mid == 0.0:
+            lo = hi = mid
+            break
+        if (f_mid > 0) == (f_lo > 0):
+            lo, f_lo = mid, f_mid
+        else:
+            hi = mid
+    return round(50.0 * (lo + hi), 1)
+
 
 def calc_cost_and_payback(
     strings: dict[str, Any],
@@ -1501,10 +2070,24 @@ def calc_cost_and_payback(
     om_rate: float = 0.01,
     e_yr_1: float = 0.0,
     e_day: float = 0.0,
+    discount: float = 0.12,
+    battery_cycles_daily: bool = True,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """Stage 7: Calculate low/high CAPEX in PKR, Year-1 savings, payback, NPV, and C7.1-C7.5."""
+    """Stage 7: Calculate low/high CAPEX in PKR, Year-1 savings, payback, NPV, and C7.1-C7.5.
+    bos: the Stage 6 result. It is not priced here: the cables and protection are the prices["bos_lump"] line; the
+    argument stays so every caller (pipeline, quote re-pricing) passes the same full design.
+    battery_cycles_daily: False when the settings card keeps the battery full for outages (SUB); then the battery
+    shifts no solar energy into the evening and the savings count only the daytime direct use."""
     if not _is_finite_num(t_imp) or not _is_finite_num(t_exp) or t_imp < 0 or t_exp < 0:
         raise ValueError("t_imp and t_exp must be finite numbers >= 0.")
+    if not _is_finite_num(escalation) or not (-1.0 < escalation <= 1.0):
+        raise ValueError("escalation must be a yearly rate above -1.0 and at most 1.0 (100 %/yr).")
+    if not _is_finite_num(om_rate) or om_rate < 0.0:
+        raise ValueError("om_rate must be finite and >= 0.0.")
+    if not _is_finite_num(discount) or discount <= -1.0:
+        raise ValueError("discount must be finite and > -1.0.")
+    if not _is_finite_num(s_gen_yr):
+        raise ValueError("s_gen_yr must be finite.")
 
     checks: list[dict[str, Any]] = []
     n_mod = strings["N_mod_final"]
@@ -1519,7 +2102,9 @@ def calc_cost_and_payback(
             vf = float(v)
             return (vf, vf, True)
         if isinstance(v, (list, tuple)) and len(v) == 2 and _is_finite_num(v[0]) and _is_finite_num(v[1]):
-            return (float(v[0]), float(v[1]), float(v[0]) <= float(v[1]))
+            lo, hi = float(v[0]), float(v[1])
+            # A reversed pair still fails C7.1, but the returned range is never upside down.
+            return (min(lo, hi), max(lo, hi), lo <= hi)
         return (0.0, 0.0, False)
 
     p_mod_lo, p_mod_hi, ok_mod = _pair("panel_unit")
@@ -1552,68 +2137,57 @@ def calc_cost_and_payback(
         "Populate positive low/high PKR prices (low <= high) for all active BOM items."
     ))
 
-    # C7.2: Tariff bounds
-    c7_2_ok = t_imp > 0 and 0.0 <= t_exp <= t_imp
+    # C7.2: Tariff bounds (the export rate only matters, and is only checked, for net billing)
+    if export_mode == "net_billing":
+        c7_2_ok = t_imp > 0 and 0.0 <= t_exp <= t_imp
+    else:
+        c7_2_ok = t_imp > 0
     checks.append(make_check(
         "C7.2", "Import and export tariff bounds", "hard", c7_2_ok,
-        f"imp={t_imp}, exp={t_exp}", "0<=exp<=imp", "PKR/kWh",
-        (f"Off-grid avoided energy rate: PKR {t_imp}/kWh (no utility export)." if export_mode == "off_grid" else f"Tariffs validated: import PKR {t_imp}/kWh, export PKR {t_exp}/kWh ({export_mode})."),
+        f"imp={t_imp}, exp={t_exp}", "0<=exp<=imp" if export_mode == "net_billing" else "imp>0", "PKR/kWh",
+        (f"Off-grid avoided energy rate: PKR {t_imp}/kWh (no utility export)." if export_mode == "off_grid"
+         else f"Import PKR {t_imp}/kWh; zero export, so no export rate applies." if export_mode == "zero_export"
+         else f"Tariffs validated: import PKR {t_imp}/kWh, export PKR {t_exp}/kWh ({export_mode})."),
         "Ensure import tariff > 0 and export buyback rate does not exceed import tariff."
+        if export_mode == "net_billing" else "Ensure import tariff > 0."
     ))
 
-    # F7.2: Self-consumption share. Net billing and zero export use the SAME share table (the house, the panels and
-    # the load are identical; zero export only removes the export credit), so zero export can never save more than
-    # net billing. Off-grid has no export and no grid: its savings are capped by the energy it can really serve.
-    if profile == "commercial":
-        base_share = 0.85 if battery is not None else 0.70
-    elif battery is None:
-        base_share = 0.40
-    elif battery["chemistry"] == "LFP":
-        base_share = 0.70
-    else:
-        base_share = 0.45
-    s_share = base_share
+    # F7.2: Self-consumption by an average-day energy balance (grid modes): the array first serves the daytime load
+    # directly, then one battery cycle shifts surplus to the evening; the rest is exported (net billing) or curtailed
+    # (zero export). Both grid modes use the same self-use, so zero export can never save more than net billing.
+    # Off-grid has no grid and no export: savings are capped by the energy it can really serve.
     annual_load_kwh = 365.0 * e_day if e_day > 0 else float("inf")
-    annual_served_kwh = float("inf")
-    if export_mode == "off_grid":
-        s_share = 1.0  # no grid and no export: every kWh used replaces a kWh bought (capped below when the load is known)
-    if export_mode == "off_grid" and e_day > 0:
-        # Daytime load served directly by the array + what the battery can deliver in one cycle per day.
-        f_day = 0.70 if profile == "commercial" else 0.40
-        is_lfp = battery is not None and battery["chemistry"] == "LFP"
-        usable_batt_day = 0.0
-        if battery is not None:
-            dod = float(battery.get("dod", 0.80 if is_lfp else 0.50))
-            eta_dis = float(battery.get("eta_dis", 0.97 if is_lfp else 0.85))
-            usable_batt_day = float(battery.get("E_batt_real", 0.0)) * dod * eta_dis * float(inverter.get("eta_inv", 0.95))
-        served_day = min(e_day, f_day * e_day + usable_batt_day)
-        annual_served_kwh = 365.0 * served_day
-        s_share = served_day / e_day
-
-    if export_mode != "off_grid" and e_day > 0:
-        e_yr_1_est = e_yr_1 if e_yr_1 > 0 else (365.0 * p_kwp * 4.5 * 0.95)
-        s_share = min(base_share, annual_load_kwh / e_yr_1_est)  # report the share actually used when the load cap binds
-
-    # F7.3 - F7.5: Annual savings & 25-year cashflow
-    c_om = max(12000.0, om_rate * c_cap_mid)
     e_yr_base = e_yr_1 if e_yr_1 > 0 else (365.0 * p_kwp * 4.5 * 0.95)
+    annual_served_kwh = float("inf")
+    if export_mode == "off_grid" and e_day > 0:
+        served_day = min(e_day, _day_share(profile) * e_day + _usable_battery_day(battery, inverter))
+        annual_served_kwh = 365.0 * served_day
+    if not isinstance(battery_cycles_daily, bool):
+        raise ValueError("battery_cycles_daily must be True or False.")
+
+    def _energy_split(e_gen: float) -> tuple[float, float]:
+        if export_mode == "off_grid":
+            return min(e_gen, annual_served_kwh), 0.0
+        return _self_use_split(e_gen, e_day, profile, battery, inverter, export_mode, battery_cycles_daily)
+
+    e_self_1, _ = _energy_split(e_yr_base)
+    if export_mode == "off_grid":
+        s_share = (e_self_1 / annual_load_kwh) if e_day > 0 else 1.0  # share of the load served by the system
+    else:
+        s_share = (e_self_1 / e_yr_base) if e_yr_base > 0 else 0.0     # share of the generation used on site
+
+    # F7.3 - F7.5: Annual savings & 25-year cashflow in nominal PKR. The import tariff, O&M and the replacement
+    # prices all rise at the same escalation rate; the export rate is regulated and stays flat.
+    # O&M is a share of the plant cost; the net meter is the utility's one-off fee, not plant to maintain.
+    c_om = max(12000.0, om_rate * (c_cap_mid - 0.5 * (p_met_lo + p_met_hi)))
 
     s_1 = 0.0
-    cum_savings = 0.0
-    cum_outlay = c_cap_mid
-    pb_lifetime: float | None = None
-    pb_escalated: float | None = None
-    npv_25 = -c_cap_mid
-    discount = 0.12
-
+    cashflows: list[float] = []
     for yr in range(1, 26):
+        esc = (1.0 + escalation) ** (yr - 1)
         e_yr_n = e_yr_base * ((1.0 - 0.005) ** (yr - 1))
-        if export_mode == "off_grid":
-            e_self, e_exp = min(e_yr_n, annual_served_kwh), 0.0
-        else:
-            e_self = min(base_share * e_yr_n, annual_load_kwh)
-            e_exp = (e_yr_n - e_self) if export_mode == "net_billing" else 0.0
-        s_n = e_self * t_imp * ((1.0 + escalation) ** (yr - 1)) + e_exp * t_exp + s_gen_yr - c_om
+        e_self, e_exp = _energy_split(e_yr_n)
+        s_n = e_self * t_imp * esc + e_exp * t_exp + s_gen_yr - c_om * esc
         if yr == 1:
             s_1 = s_n
         repl = 0.0
@@ -1624,23 +2198,39 @@ def calc_cost_and_payback(
                 repl += n_batt * 0.5 * (p_bat_lo + p_bat_hi)
         if yr in (11, 22):
             repl += 0.5 * (p_inv_lo + p_inv_hi)
-        prev_cum = cum_savings
-        cum_savings += s_n
-        if pb_escalated is None and s_n > 0 and cum_savings >= c_cap_mid:
-            frac = (c_cap_mid - prev_cum) / s_n
-            pb_escalated = round((yr - 1) + max(0.0, min(1.0, frac)), 2)
-        cum_outlay += repl
-        if pb_lifetime is None and cum_savings >= cum_outlay:
-            pb_lifetime = float(yr)
-        npv_25 += (s_n - repl) / ((1.0 + discount) ** yr)
+        cashflows.append(s_n - repl * esc)
 
-    raw_pb_flat = (c_cap_mid / s_1) if s_1 > 0 else None
+    # Payback on cumulative net cashflow (savings minus replacements) vs CAPEX. The payback is the LAST time the
+    # cumulative line crosses CAPEX, so a replacement that pulls it back under CAPEX cannot leave an early payback.
+    pb_escalated: float | None = None
+    pb_lifetime: float | None = None
+    cum = 0.0
+    for yr, cf in enumerate(cashflows, start=1):
+        prev = cum
+        cum += cf
+        if cum >= c_cap_mid and prev < c_cap_mid and cf > 0:
+            frac = (c_cap_mid - prev) / cf
+            pb_escalated = round((yr - 1) + max(0.0, min(1.0, frac)), 2)
+            pb_lifetime = float(yr)
+        elif cum < c_cap_mid:
+            pb_escalated, pb_lifetime = None, None
+    if c_cap_mid <= 0:
+        pb_escalated, pb_lifetime = None, None  # no valid CAPEX (C7.1 fails): no payback, never a "0-year" one
+    npv_25 = -c_cap_mid + sum(cf / ((1.0 + discount) ** yr) for yr, cf in enumerate(cashflows, start=1))
+    irr = _irr_bisection([-c_cap_mid] + cashflows)
+
+    raw_pb_flat = (c_cap_mid / s_1) if (s_1 > 0 and c_cap_mid > 0) else None
     pb_flat: float | None = round(raw_pb_flat, 2) if (raw_pb_flat is not None and raw_pb_flat <= 25.0) else None
     pb_simple: float | None = pb_flat
 
-    # C7.3: Simple payback viability (<= 25.0 years consistent with PB_flat)
-    c7_3_ok = pb_simple is not None and pb_simple <= 25.0
-    if pb_simple is not None:
+    # C7.3: Simple payback viability (spec: flag when PB_simple >= 25 years)
+    # Also flagged when the simple payback looks fine but the system is not repaid within 25 years once O&M,
+    # the tariff rise and battery/inverter replacements are counted.
+    c7_3_ok = pb_simple is not None and pb_simple < 25.0 and pb_escalated is not None
+    if pb_simple is not None and pb_escalated is None:
+        c7_3_msg = (f"Simple payback is {pb_simple:.1f} years, but the system is not repaid within 25 years once "
+                    "battery/inverter replacements are counted.")
+    elif pb_simple is not None:
         c7_3_msg = f"Simple payback is {pb_simple:.1f} years (lifetime payback: {pb_lifetime or '>25'} years)."
     elif s_1 > 0:
         c7_3_msg = "Simple payback is longer than 25 years (exceeds 25-year system lifetime)."
@@ -1676,13 +2266,13 @@ def calc_cost_and_payback(
         "panels": {"label": "Solar PV Modules", "qty": int(n_mod), "unit": "panels", "low": round(n_mod * p_mod_lo, 0), "high": round(n_mod * p_mod_hi, 0)},
         "inverter": {"label": "Inverter", "qty": 1, "unit": "unit", "low": round(p_inv_lo, 0), "high": round(p_inv_hi, 0)},
         "battery": {"label": "Battery Bank", "qty": int(n_batt), "unit": "units", "low": round(n_batt * p_bat_lo, 0), "high": round(n_batt * p_bat_hi, 0)},
-        "structure": {"label": "Mounting Structure", "qty": round(p_kwp, 2), "unit": "kWp", "low": round(p_kwp * p_str_lo, 0), "high": round(p_kwp * p_str_hi, 0)},
+        "structure": {"label": "Mounting Structure", "qty": round(p_kwp, 3), "unit": "kWp", "low": round(p_kwp * p_str_lo, 0), "high": round(p_kwp * p_str_hi, 0)},
         "bos": {"label": "BOS, Cables, Breakers & Earthing", "qty": 1, "unit": "lump", "low": round(p_bos_lo, 0), "high": round(p_bos_hi, 0)},
         "labour": {"label": "Installation & Commissioning", "qty": 1, "unit": "lump", "low": round(p_lab_lo, 0), "high": round(p_lab_hi, 0)},
         "net_meter": {"label": "Green Meter / Net-Billing Dossier", "qty": 1 if export_mode not in ("zero_export", "off_grid") else 0, "unit": "lump", "low": round(p_met_lo, 0), "high": round(p_met_hi, 0)},
     }
 
-    irr_approx = round((s_1 / c_cap_mid) * 100.0, 1) if c_cap_mid > 0 and s_1 > 0 else 0.0
+    yr1_return = round((s_1 / c_cap_mid) * 100.0, 1) if c_cap_mid > 0 and s_1 > 0 else 0.0
     result = {
         "C_cap_low": round(c_cap_low, 0),
         "C_cap_high": round(c_cap_high, 0),
@@ -1696,9 +2286,21 @@ def calc_cost_and_payback(
         "PB_label": "indicative",
         "PB_lifetime": pb_lifetime,
         "NPV_25": round(npv_25, 0),
-        "IRR": irr_approx,
-        "self_consumption_share": s_share,
+        "IRR": irr,
+        "YR1_RETURN_PCT": yr1_return,
+        "self_consumption_share": round(s_share, 4),
         "price_as_of": price_date,
+        "escalation": escalation,
+        "discount": discount,
+        "om_rate": om_rate,
+        # Scalar inputs of this Stage 7 run, so a quote can re-run it with other prices (Seller Mode, BOS tier).
+        "model_inputs": {
+            "t_imp": t_imp, "t_exp": t_exp, "profile": profile, "export_mode": export_mode, "escalation": escalation,
+            "s_gen_yr": s_gen_yr, "om_rate": om_rate, "e_yr_1": e_yr_1, "e_day": e_day, "discount": discount,
+            "battery_cycles_daily": battery_cycles_daily,
+        },
+        "battery_cycles_daily": battery_cycles_daily,
+        "tariff_note": f"Savings assume a flat import rate of {t_imp:g} PKR/kWh (real bills are slab-based).",
     }
     return result, checks
 
@@ -1719,11 +2321,16 @@ def build_inverter_settings(
     system_mode: str = "hybrid",
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Stage 8: Generate Voltronic/Axpert settings matrix and run C8.1-C8.6."""
-    if export_approved and approved_kw <= 0:
-        raise ValueError("approved_kw must be > 0 when export_approved is True.")
+    if export_approved and (not _is_finite_num(approved_kw) or approved_kw <= 0):
+        raise ValueError("approved_kw must be a finite number > 0 when export_approved is True.")
+    if not _is_finite_num(h_grid) or not (0.0 <= h_grid <= 24.0):
+        raise ValueError("h_grid (hours of grid supply per day) must be a number from 0 to 24.")
 
     checks: list[dict[str, Any]] = []
-    export_limit_w = int(min(inverter["p_rated_kw"], approved_kw) * 1000) if export_approved else 0
+    can_export = _export_capable(inverter) and system_mode != "off_grid"  # off-grid: no grid to export to
+    export_limit_w = (max(0, int(min(inverter["p_rated_kw"], approved_kw) * 1000))
+                      if (export_approved and can_export) else 0)
+    approved_limit_w = max(0, int(approved_kw * 1000)) if export_approved else 0
 
     if battery is None:
         checks.append(make_check(
@@ -1731,10 +2338,10 @@ def build_inverter_settings(
             "Grid-Tie", "Grid-Tie", "",
             "Grid-tied inverter; battery voltage settings not applicable.",
         ))
-        c8_5_ok = (export_limit_w == 0) if not export_approved else (export_limit_w <= int(approved_kw * 1000))
+        c8_5_ok = (export_limit_w == 0) if not export_approved else (export_limit_w <= approved_limit_w)
         checks.append(make_check(
             "C8.5", "Grid export power clamping", "hard", c8_5_ok,
-            export_limit_w, int(approved_kw * 1000), "W",
+            export_limit_w, approved_limit_w, "W",
             f"Export power limit set to {export_limit_w} W (export_approved={export_approved}).",
         ))
         model_name = inverter.get("selected_model") or inverter.get("model", "this inverter")
@@ -1770,61 +2377,76 @@ def build_inverter_settings(
 
     v_bank_nom = float(battery.get("V_bank_nom", inverter.get("v_sys", 48.0)))
     scale = (v_bank_nom / 12.8) if chem == "LFP" else (v_bank_nom / 12.0)
+    # The inverter's own bus sets its program ranges and steps: a 15S 48.0 V LFP pack still sits on a 48 V model.
+    v_sys_inv = inverter.get("v_sys")
+    bus = (float(v_sys_inv) / 48.0) if (_is_finite_num(v_sys_inv) and v_sys_inv > 0) else (scale / 4.0)
+
+    def _v01(v: float) -> float:  # charge and cutoff menus are set in 0.1 V clicks
+        return round(math.floor(v * 10.0 + 0.5) / 10.0, 1)
 
     is_off_grid = (system_mode == "off_grid")
-    if is_off_grid:
-        out_prio = "SBU"
-        chg_prio = "OSO"
-    elif use_case == "minimize_bill" and chem == "LFP":
-        out_prio = "SBU"
-        chg_prio = "CSO"
-    elif use_case == "maximize_backup":
-        out_prio = "SUB"
-        chg_prio = "SNU" if h_grid < 12.0 else "CSO"
-    else:
-        out_prio = "SUB"
-        chg_prio = "CSO"
+    out_prio, chg_prio = _output_priority(system_mode, use_case, chem, h_grid)
 
     if chem == "LFP":
-        bulk_v = round(14.0 * scale, 2)
-        float_v = round(13.5 * scale, 2)
-        cutoff_v = round(12.0 * scale, 2)
+        # Generic LFP default 3.50 / 3.375 V per cell (56.0 / 54.0 V on 16S); a datasheet value overrides it.
+        v_bulk_cell = battery.get("v_bulk_cell")
+        v_float_cell = battery.get("v_float_cell")
+        bulk_raw = (4.0 * float(v_bulk_cell) if _is_finite_num(v_bulk_cell) and v_bulk_cell > 0 else 14.0) * scale
+        float_raw = (4.0 * float(v_float_cell) if _is_finite_num(v_float_cell) and v_float_cell > 0 else 13.5) * scale
         abs_min_v = round(10.0 * scale, 2)  # 2.50 V/cell absolute minimum
-        bulk_bounds = (round(13.8 * scale, 2), round(14.6 * scale, 2))
-        back_grid_v = round(12.5 * scale, 2)
-        back_batt_v = round(13.25 * scale, 2)
+        bounds_raw = (13.8 * scale, 14.6 * scale)
+        back_grid_raw = 12.5 * scale
+        back_batt_raw = 13.25 * scale
         eq_enabled = False
-        eq_v = 0.0
+        eq_raw = 0.0
         prog_05 = "LIB" if bms_comms else "USE"
     elif chem in ("AGM", "GEL"):
-        bulk_v = round((14.4 if chem == "AGM" else 14.1) * scale, 2)
-        float_v = round((13.6 if chem == "AGM" else 13.7) * scale, 2)
-        cutoff_v = round(11.0 * scale, 2)
+        bulk_raw = (14.4 if chem == "AGM" else 14.1) * scale
+        float_raw = (13.6 if chem == "AGM" else 13.7) * scale
         abs_min_v = round(10.5 * scale, 2)
-        bulk_bounds = (round(14.0 * scale, 2), round(14.7 * scale, 2))
-        back_grid_v = round(11.8 * scale, 2)
-        back_batt_v = round(13.2 * scale, 2)
+        bounds_raw = (14.0 * scale, 14.7 * scale)
+        back_grid_raw = 11.8 * scale
+        back_batt_raw = 13.2 * scale
         eq_enabled = False
-        eq_v = 0.0
-        prog_05 = "AGM"
+        eq_raw = 0.0
+        prog_05 = "USE"  # user-defined: Axpert applies the custom Prog 26/27/29 (and equalization) only in USE mode
     else:
-        # Tall tubular flooded lead-acid
-        bulk_v = round(14.4 * scale, 2)
-        float_v = round(13.6 * scale, 2)
-        cutoff_v = round(11.0 * scale, 2)
+        # Tall tubular flooded lead-acid: 11.5 V per 12 V block low cutoff (46.0 V on 48 V) protects cycle life
+        bulk_raw = 14.4 * scale
+        float_raw = 13.6 * scale
         abs_min_v = round(10.5 * scale, 2)
-        bulk_bounds = (round(14.2 * scale, 2), round(14.8 * scale, 2))
-        back_grid_v = round(11.8 * scale, 2)
-        back_batt_v = round(13.2 * scale, 2)
+        bounds_raw = (14.2 * scale, 14.8 * scale)
+        back_grid_raw = 11.8 * scale
+        back_batt_raw = 13.2 * scale
         eq_enabled = True
-        eq_v = round(15.0 * scale, 2)
-        prog_05 = "FLD"
+        eq_raw = 15.0 * scale
+        prog_05 = "USE"  # user-defined: Axpert applies the custom Prog 26/27/29 (and equalization) only in USE mode
+
+    # Settable values: 0.1 V clicks, bulk kept inside its bounds, float strictly below bulk.
+    bulk_bounds = (round(math.ceil(bounds_raw[0] * 10.0 - 1e-6) / 10.0, 1),
+                   round(math.floor(bounds_raw[1] * 10.0 + 1e-6) / 10.0, 1))
+    bulk_v = _v01(bulk_raw)
+    if bounds_raw[0] <= bulk_raw <= bounds_raw[1]:  # rounding must not push a valid value out of its bounds
+        bulk_v = min(max(bulk_v, bulk_bounds[0]), bulk_bounds[1])
+    float_v = _v01(float_raw)
+    if float_raw < bulk_raw and float_v >= bulk_v:  # rounding must not make a valid float reach the bulk value
+        float_v = round(bulk_v - 0.1, 1)
+    cutoff_v = _v01(_CUTOFF_PER_BLOCK[chem] * scale)
+    eq_v = _v01(eq_raw) if eq_enabled else 0.0
+    # Back to grid at least 2 V above the cutoff on a 48 V bus (1 V on 24 V): the low-battery warning sits there,
+    # so a lower transfer point alarms (or trips) under load before the grid takes over.
+    transfer_margin = 2.0 * bus
+    back_grid_v = round(max(back_grid_raw, cutoff_v + transfer_margin), 2)
+    back_batt_v = round(max(back_batt_raw, back_grid_v + 0.5 * bus), 2)
+    by_bms = prog_05 == "LIB"  # LIB/BMS mode: the BMS sets charge and cutoff voltages over CAN/RS485
+    soc_grid_pct, soc_batt_pct = 25, 80  # LIB mode: Prog 12 / 13 become state-of-charge points
 
     max_chg_a = round(float(battery["I_ch_set"]), 2)
     i_ch_inv_max = float(inverter.get("max_chg_curr_a", max_chg_a))
     i_ch_batt_max = float(battery.get("I_ch_batt_max", max_chg_a))
     chg_ceiling = min(i_ch_batt_max, i_ch_inv_max)
-    max_ac_chg_a = 0.0 if is_off_grid else round(min(max_chg_a, float(inverter.get("max_ac_chg_curr_a", max_chg_a))), 2)
+    no_grid_charge = is_off_grid or h_grid <= 0.0  # no grid hours: the grid can never charge the battery
+    max_ac_chg_a = 0.0 if no_grid_charge else round(min(max_chg_a, float(inverter.get("max_ac_chg_curr_a", max_chg_a))), 2)
     if is_off_grid:
         back_grid_v = 0.0
         back_batt_v = 0.0
@@ -1836,6 +2458,35 @@ def build_inverter_settings(
     )
     settings_profile = "voltronic_prog" if is_voltronic else "generic"
 
+    if is_voltronic:
+        # Only values the inverter can actually be set to (Axpert-class 48 V ranges, scaled for 24 V / 12 V buses of
+        # the INVERTER): Prog 02 in 10 A steps, Prog 11 in {2, 10, 20, ..., 60} A, Prog 12 (rounded down) 44-51 V and
+        # Prog 13 (rounded up) 48-58 V in 1 V steps on 48 V (0.5 V on 24 V / 12 V). The settings fields below are
+        # these rounded values, so the dict and the printed card always agree.
+        step = 1.0 if bus >= 0.99 else 0.5
+        lo12, hi12 = 44.0 * bus, math.floor(51.0 * bus / step + 1e-9) * step
+        lo13, hi13 = 48.0 * bus, 58.0 * bus
+        max_chg_a = float(max(10, math.floor(chg_ceiling / 10.0 + 1e-9) * 10))
+        if not is_off_grid:
+            ac_cap = 0.0 if no_grid_charge else min(max_chg_a, float(inverter.get("max_ac_chg_curr_a", max_chg_a)))
+            # No AC charging allowed (cap 0) or below the smallest step -> 0 A, never rounded up to 2 A.
+            max_ac_chg_a = float(max([a for a in (2, 10, 20, 30, 40, 50, 60) if a <= ac_cap + 1e-9], default=0))
+            if chem == "LFP":
+                # Largest reserve for load-shedding without BMS comms: 51 V on a 16S pack (3.1875 V/cell), scaled
+                # by the pack's own cell count (a 15S pack gets 47.8 V -> 47 V), then onto the inverter's steps.
+                target12 = 51.0 / 16.0 * (v_bank_nom / 3.2)
+            else:
+                target12 = back_grid_raw
+            target12 = max(target12, cutoff_v + transfer_margin)
+            back_grid_v = math.floor(target12 / step + 1e-9) * step
+            if back_grid_v < cutoff_v + transfer_margin - 1e-9:  # rounding down must not eat the margin
+                back_grid_v = math.ceil((cutoff_v + transfer_margin) / step - 1e-9) * step
+            back_grid_v = min(hi12, max(lo12, back_grid_v))
+            back_batt_v = min(hi13, max(lo13, math.ceil(back_batt_raw / step - 1e-9) * step))
+            if back_batt_v <= back_grid_v:
+                back_batt_v = min(hi13, back_grid_v + step)
+            back_grid_v, back_batt_v = round(back_grid_v, 2), round(back_batt_v, 2)
+
     # Spec v0.2 Section 8.4 Engineering Checks (C8.1 - C8.6)
     # C8.1: Low-voltage disconnect strictly exceeds manufacturer absolute minimum
     c8_1_ok = (cutoff_v > abs_min_v) if is_off_grid else ((cutoff_v > abs_min_v) and (cutoff_v < back_grid_v < back_batt_v))
@@ -1844,6 +2495,14 @@ def build_inverter_settings(
             f"Prog 29 cutoff={cutoff_v} V (> {abs_min_v} V abs min); off-grid mode (Prog 12/13 N/A)."
             if is_voltronic else
             f"Low-DC cutoff={cutoff_v} V (> {abs_min_v} V abs min); off-grid standalone mode (no grid transfer)."
+        )
+    elif by_bms:
+        c8_1_msg = (
+            f"BMS mode: the BMS sets the cutoff (default {cutoff_v} V > {abs_min_v} V abs min); transfer points are "
+            f"state of charge: Prog 12 = {soc_grid_pct} % SOC, Prog 13 = {soc_batt_pct} % SOC."
+            if is_voltronic else
+            f"BMS mode: the BMS sets the cutoff (default {cutoff_v} V > {abs_min_v} V abs min); back to grid at "
+            f"{soc_grid_pct} % SOC, back to battery at {soc_batt_pct} % SOC."
         )
     else:
         c8_1_msg = (
@@ -1901,7 +2560,9 @@ def build_inverter_settings(
             if is_voltronic else
             f"Max charge current {max_chg_a} A vs min(battery {i_ch_batt_max:.1f} A, inverter {i_ch_inv_max:.1f} A) = {chg_ceiling:.1f} A."
         ),
-        f"Lower Prog 02 to <= {chg_ceiling:.1f} A."
+        (("The Axpert's Prog 02 cannot be set below 10 A, but this battery allows only "
+          f"{chg_ceiling:.1f} A: use a bigger battery bank (more Ah) or an inverter with a finer charge setting.")
+         if chg_ceiling < 10.0 else f"Lower Prog 02 to <= {chg_ceiling:.1f} A.")
         if is_voltronic else f"Lower max charge current setting to <= {chg_ceiling:.1f} A."
     ))
 
@@ -1913,10 +2574,10 @@ def build_inverter_settings(
             "Off-grid standalone system: no utility grid export path (export = 0 W).",
         ))
     else:
-        c8_5_ok = (export_limit_w == 0) if not export_approved else (export_limit_w <= int(approved_kw * 1000))
+        c8_5_ok = (export_limit_w == 0) if not export_approved else (export_limit_w <= approved_limit_w)
         checks.append(make_check(
             "C8.5", "Grid export regulatory clamping", "hard", c8_5_ok,
-            export_limit_w, int(approved_kw * 1000), "W",
+            export_limit_w, approved_limit_w, "W",
             f"Grid export clamped to {export_limit_w} W (export_approved={export_approved}).",
             "Disable export (0 W) until bidirectional DISCO meter is installed and approved."
         ))
@@ -1946,26 +2607,43 @@ def build_inverter_settings(
             ),
         ))
 
+    # Prog 12 / 13 act under SBU and under solar first (SUB); in LIB mode they are state-of-charge points.
+    sub_note = " (applies in SBU / solar-first)" if out_prio == "SUB" else ""
+    if is_off_grid:
+        p12_txt, p13_txt = "N/A (Off-Grid)", "N/A (Off-Grid)"
+    elif by_bms:
+        p12_txt, p13_txt = f"{soc_grid_pct} % SOC{sub_note}", f"{soc_batt_pct} % SOC{sub_note}"
+    else:
+        p12_txt, p13_txt = f"{back_grid_v} V{sub_note}", f"{back_batt_v} V{sub_note}"
     prog_map = {
         "Prog 01 (Output Priority)": out_prio,
         "Prog 02 (Max Total Charge Current)": f"{max_chg_a} A",
         "Prog 03 (AC Input Range)": "UPS" if use_case == "ups_mode" else "APL",
         "Prog 05 (Battery Type)": prog_05,
-        "Prog 06 (Auto Restart on Over-Temperature)": "ETE (Enabled)",
-        "Prog 07 (Auto Restart on Overload)": "EOL (Enabled)",
+        "Prog 06 (Auto Restart on Overload)": "LTE (Enabled)",
+        "Prog 07 (Auto Restart on Over-Temperature)": "TTE (Enabled)",
         "Prog 11 (Max Utility Charge Current)": "0 A (Off-Grid)" if is_off_grid else f"{max_ac_chg_a} A",
-        "Prog 12 (Back to Grid Voltage)": "N/A (Off-Grid)" if is_off_grid else f"{back_grid_v} V",
-        "Prog 13 (Back to Battery Voltage)": "N/A (Off-Grid)" if is_off_grid else f"{back_batt_v} V",
+        "Prog 12 (Back to Grid Voltage)": p12_txt,
+        "Prog 13 (Back to Battery Voltage)": p13_txt,
         "Prog 16 (Charger Source Priority)": "OSO (Only Solar)" if is_off_grid else chg_prio,
-        "Prog 26 (Bulk / Absorption Voltage)": f"{bulk_v} V",
-        "Prog 27 (Floating Charge Voltage)": f"{float_v} V",
-        "Prog 29 (Low DC Cut-off Voltage)": f"{cutoff_v} V",
+        "Prog 26 (Bulk / Absorption Voltage)": "Set by BMS" if by_bms else f"{bulk_v} V",
+        "Prog 27 (Floating Charge Voltage)": "Set by BMS" if by_bms else f"{float_v} V",
+        "Prog 29 (Low DC Cut-off Voltage)": "Set by BMS" if by_bms else f"{cutoff_v} V",
         "Prog 30 (Battery Equalization)": "Enabled" if eq_enabled else "Disabled",
     }
     if eq_enabled:
         prog_map["Prog 31 (Equalization Voltage)"] = f"{eq_v} V"
-        prog_map["Prog 33 (Equalization Interval)"] = "30 Days"
-        prog_map["Prog 35 (Equalization Duration)"] = "60 min"
+        prog_map["Prog 33 (Equalization Time)"] = "60 min"
+        prog_map["Prog 34 (Equalization Timeout)"] = "120 min"
+        prog_map["Prog 35 (Equalization Interval)"] = "30 days"
+    if export_approved and can_export and not is_voltronic:
+        prog_map["Grid Export Power Limit"] = f"{export_limit_w} W"
+    card_notes = ["Program numbers and values are for Axpert VM II / MKS II class inverters; check the model's manual."]
+    if eq_enabled:
+        card_notes.append("Axpert MKS 1-5 kVA models have no Prog 30-35: equalize manually as the battery maker advises.")
+    if chem == "LFP" and not bms_comms and not is_off_grid:
+        card_notes.append("Battery reserve for load-shedding is approximate without BMS comms (Prog 12 works on voltage, "
+                          "and LFP voltage is flat over most of its charge).")
 
     model_name = inverter.get("selected_model") or inverter.get("model", "this inverter")
     if settings_profile == "voltronic_prog":
@@ -1973,15 +2651,17 @@ def build_inverter_settings(
             "brand_map": True,
             "profile": "voltronic_prog",
             "program_map": prog_map,
+            "notes": card_notes,
         }
         out_prog_map = prog_map
     else:
+        v_txt = (lambda v: "Set by BMS") if by_bms else (lambda v: v)
         rec_vals = {
             "work_mode": out_prio,
-            "charger_source_priority": chg_prio,
-            "bulk_chg_v": bulk_v,
-            "float_chg_v": float_v,
-            "low_dc_cutoff_v": cutoff_v,
+            "charger_priority": "OSO (Only Solar)" if is_off_grid else chg_prio,
+            "bulk_chg_v": v_txt(bulk_v),
+            "float_chg_v": v_txt(float_v),
+            "low_dc_cutoff_v": v_txt(cutoff_v),
             "max_chg_curr_a": max_chg_a,
             "export_power_limit_w": export_limit_w,
             "equalization": f"Enabled ({eq_v} V)" if eq_enabled else "Disabled",
@@ -1990,22 +2670,33 @@ def build_inverter_settings(
             "brand_map": False,
             "note": (
                 f"Follow the manufacturer manual for {model_name}; recommended values: "
-                f"work mode {out_prio}, bulk {bulk_v} V, float {float_v} V, "
-                f"low cutoff {cutoff_v} V, max charge {max_chg_a} A, "
-                f"export limit {export_limit_w} W."
+                f"work mode {out_prio}, "
+                + ("charge voltages and cutoff set by the BMS (closed-loop), "
+                   if by_bms else f"bulk {bulk_v} V, float {float_v} V, low cutoff {cutoff_v} V, ")
+                + f"max charge {max_chg_a} A, export limit {export_limit_w} W."
             ),
             "recommended_values": rec_vals,
         }
         out_prog_map = {}
 
+    # Prog 12/13 battery-transfer points act whenever there is a grid (SBU and solar first). Off-grid the fields are
+    # None, exactly as the card prints N/A; in LIB mode they are the SOC points below instead of voltages.
+    transfer_active = not is_off_grid
+    volts_shown = transfer_active and not by_bms
     return {
         "output_source_priority": out_prio,
         "charger_source_priority": chg_prio,
         "bulk_chg_v": bulk_v,
         "float_chg_v": float_v,
         "low_dc_cutoff_v": cutoff_v,
-        "back_to_grid_v": back_grid_v,
-        "back_to_batt_v": back_batt_v,
+        "back_to_grid_v": back_grid_v if volts_shown else None,
+        "back_to_batt_v": back_batt_v if volts_shown else None,
+        "back_to_grid_soc_pct": soc_grid_pct if (transfer_active and by_bms) else None,
+        "back_to_batt_soc_pct": soc_batt_pct if (transfer_active and by_bms) else None,
+        "transfer_points_active": transfer_active,
+        # Same points again under SUB (kept for callers that read them from here).
+        "transfer_points_if_sbu": ({"back_to_grid_v": back_grid_v, "back_to_batt_v": back_batt_v}
+                                   if (volts_shown and out_prio == "SUB") else None),
         "max_chg_curr_a": max_chg_a,
         "max_ac_chg_curr_a": max_ac_chg_a,
         "export_power_limit_w": export_limit_w,
@@ -2018,6 +2709,26 @@ def build_inverter_settings(
 # =============================================================================
 # ORCHESTRATOR: 8-STAGE DETERMINISTIC PIPELINE WITH AUTO-REMEDIATION
 # =============================================================================
+
+def _beyond_largest_inverter_fix(p_pv_w: float, inverter_catalog: list[dict[str, Any]], connection_phase: str,
+                                 req_topo: str) -> str | None:
+    """When the array is larger than the biggest same-phase inverter of the needed type accepts, say so and name the
+    real options (this tool sizes one inverter; it does not design parallel units)."""
+    same = [float(i["p_pv_max"]) for i in inverter_catalog
+            if isinstance(i, dict) and i.get("phase") == connection_phase and _topology_fits(i, req_topo)
+            and _is_finite_num(i.get("p_pv_max"))]
+    if not same or p_pv_w <= max(same):
+        return None
+    ph = "single-phase" if connection_phase == "single_phase" else "three-phase"
+    opts = []
+    if connection_phase == "single_phase":
+        opts.append("a 3-phase supply (larger 3-phase inverters)")
+    opts.append("a smaller load" if req_topo == "on_grid" else "a smaller load or less backup")
+    opts.append("two parallel-capable inverters (confirm parallel operation in that model's manual; "
+                "this tool sizes a single inverter only)")
+    return (f"The array ({p_pv_w / 1000.0:.2f} kWp) is larger than the biggest {ph} inverter in the catalog accepts "
+            f"({max(same) / 1000.0:.2f} kWp PV input). Options: " + "; ".join(opts) + ".")
+
 
 def _replace_check(checks: list[dict[str, Any]], new_check: dict[str, Any]) -> None:
     for idx, c in enumerate(checks):
@@ -2053,6 +2764,7 @@ def run_design_pipeline(
     f_off: float = 1.0,
     k_soil: float = 0.95,
     k_bif: float = 1.0,
+    k_tilt: float | None = None,
     work_mode: str = "SBU",
     use_case: str = "minimize_bill",
     export_approved: bool = False,
@@ -2061,12 +2773,15 @@ def run_design_pipeline(
     h_grid: float = 6.0,
     profile: str = "home",
     lengths_m: dict[str, float] | None = None,
-    ambient_c: float = 45.0,
+    ambient_c: float | None = None,
     forced_n_s: int | None = None,
     forced_n_strings: int | None = None,
     forced_n_par: int | None = None,
     forced_pv_cable_mm2: float | None = None,
     auto_fix: bool = True,
+    escalation: float = 0.05,
+    om_rate: float = 0.01,
+    discount: float = 0.12,
 ) -> dict[str, Any]:
     """
     Execute Stages 1-8 with upfront completeness gating and up to 3 deterministic
@@ -2080,7 +2795,16 @@ def run_design_pipeline(
     # Normalize physically contradictory mode flags
     effective_grid_status = "off_grid" if system_mode == "off_grid" else grid_status
     effective_export_wanted = False if system_mode == "off_grid" else bool(export_wanted)
-    effective_backup_needed = True if system_mode == "off_grid" else (False if system_mode == "on_grid" else bool(backup_needed))
+    # A hybrid system is solar + grid + battery by definition (the inverter selection already assumes a battery bus),
+    # so "hybrid, no backup" is designed with a battery rather than failing inside the pipeline.
+    effective_backup_needed = system_mode in ("off_grid", "hybrid") or (system_mode != "on_grid" and bool(backup_needed))
+    # Same topology rule as select_inverter.
+    if system_mode == "off_grid":
+        req_topo = "off_grid"
+    elif system_mode == "on_grid":
+        req_topo = "on_grid"
+    else:
+        req_topo = "hybrid" if effective_backup_needed else "on_grid"
 
     missing_inputs = _collect_missing_inputs(
         city=city,
@@ -2095,6 +2819,10 @@ def run_design_pipeline(
         export_wanted=effective_export_wanted,
         sanctioned_load_kw=sanctioned_load_kw,
     )
+    missing_inputs += [m for m in _invalid_catalog_numbers(city, module, inverter_catalog, battery_spec, k_bif)
+                       if m not in missing_inputs]
+    if not (_is_finite_num(f_off) and f_off > 0.0):
+        missing_inputs.append("f_off (offset factor must be a finite number > 0)")
     required_notes: list[str] = []
     if (
         isinstance(battery_spec, dict)
@@ -2105,6 +2833,18 @@ def run_design_pipeline(
         and float(city["T_min"]) <= 5.0
     ):
         required_notes.append(COLD_LFP_REQUIRED_NOTE)
+
+    if isinstance(city, dict) and isinstance(city.get("design_notes"), (list, tuple)):
+        # Site notes from the city table (e.g. coastal salt mist) travel with every result.
+        required_notes.extend(str(n) for n in city["design_notes"] if isinstance(n, str) and n.strip())
+
+    if not missing_inputs and effective_export_wanted:
+        # Net billing needs an inverter that can export. Off-grid class units (no grid feed-in) are never used for it.
+        topo_fit = [inv for inv in inverter_catalog if isinstance(inv, dict) and _topology_fits(inv, req_topo)]
+        if topo_fit and not any(_export_capable(inv) for inv in topo_fit):
+            missing_inputs.append(
+                "inverter_catalog (net billing needs an export-capable inverter; the listed "
+                f"{req_topo.replace('_', '-')} models cannot feed the grid: choose zero export or another inverter)")
 
     if missing_inputs:
         return {
@@ -2119,15 +2859,62 @@ def run_design_pipeline(
         }
 
     effective_export_approved = bool(export_approved) if effective_export_wanted else False
-    effective_approved_kw = float(approved_kw) if effective_export_approved else 0.0
+    effective_approved_kw = approved_kw if effective_export_approved else 0.0  # validated (no bool) inside the try
+    # Cable derating ambient: the table is rated at 45 C; a hotter site design maximum derates PVC/XLPE runs
+    # (cables run in the same air). PV 90 C cable keeps its own 60 C rule inside Stage 6.
+    if ambient_c is None:
+        t_hot = city.get("T_amb_max")
+        cable_ambient_c = max(45.0, float(t_hot)) if _is_finite_num(t_hot) else 45.0
+    else:
+        cable_ambient_c = ambient_c
 
     lengths = dict(lengths_m)  # type: ignore[arg-type]
     fixes_applied: list[dict[str, Any]] = []
+    pv_floor_kw = 0.0  # array really strung in an earlier cycle; the inverter is re-selected for at least this size
+    pending_reselect: tuple[Any, float] | None = None
+    # Models that failed a check that depends on the inverter (string window, MPPT current, phase, ...): the next
+    # cycle selects the next suitable model instead, so a larger catalog can never give a worse result.
+    excluded_models: set[Any] = set()
+    pending_exclusion: tuple[Any, list[str]] | None = None
+    fixed_par_for: Any = None  # inverter model the battery auto-fix count was made for
+    best_attempt: tuple[int, dict[str, Any]] | None = None
+    battery_fixes: list[dict[str, Any]] = []  # log entries of that count
+
+    def _bus_takes_battery(inv: dict[str, Any]) -> bool:
+        if not bat_chem_norm:
+            return True
+        return (inv.get("topology", "hybrid") != "on_grid"
+                and _battery_series_count(inv.get("v_sys"), battery_spec.get("v_nom"), bat_chem_norm) is not None
+                and _is_finite_num(inv.get("max_chg_curr_a")) and inv["max_chg_curr_a"] > 0)
+
+    def _could_serve(inv: dict[str, Any], served: dict[str, Any]) -> bool:
+        """A model worth trying next: right topology and phase, exports when net billing, the battery fits its bus,
+        and it carries the load and its start-up surge."""
+        if not (isinstance(inv, dict) and _topology_fits(inv, req_topo) and inv.get("phase") == connection_phase
+                and (not effective_export_wanted or _export_capable(inv)) and _bus_takes_battery(inv)):
+            return False
+        p_ac_w = float(inv["p_rated_kw"]) * 1000.0
+        return (p_ac_w >= 1.25 * float(served.get("P_peak_served", 0.0))
+                and float(inv.get("p_surge_w", 2.0 * p_ac_w)) >= float(served.get("P_surge_served", 0.0)))
 
     cur_forced_n_s = forced_n_s
     cur_forced_n_strings = forced_n_strings
     cur_forced_n_par = forced_n_par
     cur_forced_pv_mm2 = forced_pv_cable_mm2
+
+    # The battery is cycled daily only under SBU / off-grid (same rule as the Stage 8 card); Stage 2 and Stage 7 use it.
+    bat_chem_norm = (_normalize_chemistry(battery_spec.get("chemistry"))
+                     if (isinstance(battery_spec, dict) and effective_backup_needed) else "")
+    cycles_daily = bool(bat_chem_norm) and battery_cycles_daily(system_mode, use_case, bat_chem_norm)
+    bat_eta_rt = (float(battery_spec["eta_rt"]) if (bat_chem_norm and _is_finite_num(battery_spec.get("eta_rt")))
+                  else None)
+    zero_export_grid = system_mode != "off_grid" and not effective_export_wanted
+    battery_shift_kwh: float | None = None  # real daily battery shift for the zero-export target, once known
+    shift_pass_done = False
+    # Off-grid autonomy: at least two nights; a longer request (C1.6 allows up to 72 h) adds a night per 24 h.
+    n_aut_req = (max(2, math.ceil(float(h_bk) / 24.0 - 1e-9))
+                 if (system_mode == "off_grid" and _is_finite_num(h_bk) and h_bk > 0) else
+                 (2 if system_mode == "off_grid" else 1))
 
     load_res: dict[str, Any] | None = None
     pv_res: dict[str, Any] | None = None
@@ -2140,7 +2927,12 @@ def run_design_pipeline(
     all_checks: list[dict[str, Any]] = []
 
     try:
-        for cycle in range(4):
+        if effective_export_approved and (not _is_finite_num(effective_approved_kw) or effective_approved_kw <= 0):
+            raise ValueError("approved_kw must be a finite number > 0 (not true/false) when export is approved.")
+        effective_approved_kw = float(effective_approved_kw)
+        cycle = 0
+        max_fix_cycles = 3
+        while True:
             all_checks = []
 
             # Stage 1
@@ -2155,10 +2947,13 @@ def run_design_pipeline(
             )
             all_checks.extend(c1)
 
-            # Stop early if Stage 1 load inputs are invalid (C1.1 hard fail)
-            if any(c["id"] == "C1.1" and not c["passed"] for c in c1):
+            # Stop early if Stage 1 inputs are invalid (C1.1 load or C1.6 backup duration): one clear input error
+            # instead of a cascade of downstream failures sized for an impossible load.
+            if any(c["id"] in ("C1.1", "C1.6") and not c["passed"] for c in c1):
                 return {
                     "status": "hard_fail",
+                    "primary_blocker": None,
+                    "other_issues": [],
                     "required_notes": list(required_notes),
                     "design": {"load": load_res},
                     "checks": all_checks,
@@ -2178,6 +2973,11 @@ def run_design_pipeline(
                 a_roof_m2=a_roof_m2,
                 sanctioned_load_kw=sanctioned_load_kw,
                 export_enabled=effective_export_wanted,
+                profile=profile,
+                eta_rt=bat_eta_rt,
+                battery_shift_kwh=battery_shift_kwh,
+                battery_cycles_daily=cycles_daily,
+                k_tilt=k_tilt,
             )
             all_checks.extend(c2)
 
@@ -2185,8 +2985,9 @@ def run_design_pipeline(
             bat_v_nom = float(battery_spec["v_nom"]) if (isinstance(battery_spec, dict) and effective_backup_needed and _is_finite_num(battery_spec.get("v_nom"))) else None
             inv_res, c4 = select_inverter(
                 load=load_res,
-                pv=pv_res,
-                inverter_catalog=inverter_catalog,
+                pv=dict(pv_res, P_pv_real=max(pv_res["P_pv_real"], pv_floor_kw)),
+                inverter_catalog=[i for i in inverter_catalog if i.get("model") not in excluded_models]
+                or inverter_catalog,
                 grid_status=effective_grid_status,
                 backup_needed=effective_backup_needed,
                 export_wanted=effective_export_wanted,
@@ -2195,8 +2996,32 @@ def run_design_pipeline(
                 whole_house_backup=whole_house_backup,
                 system_mode=system_mode,
                 battery_v_nom=bat_v_nom,
+                battery_chem=bat_chem_norm or None,
             )
             all_checks.extend(c4)
+            if pending_reselect is not None:
+                if inv_res.get("selected_model") != pending_reselect[0]:
+                    fixes_applied.append({
+                        "check_id": "C3.6",
+                        "action": (f"Re-selected the inverter for the array as strung ({pending_reselect[1]:.2f} kWp): "
+                                   f"{pending_reselect[0]} -> {inv_res.get('selected_model')}."),
+                    })
+                pending_reselect = None
+            if fixed_par_for is not None and inv_res.get("model", inv_res.get("selected_model")) != fixed_par_for:
+                # A battery count added for another inverter (another bus) does not carry over: size it afresh, and
+                # drop its log entries so the listed fixes match the final design.
+                cur_forced_n_par = forced_n_par
+                fixed_par_for = None
+                fixes_applied[:] = [f for f in fixes_applied if not any(f is b for b in battery_fixes)]
+                battery_fixes.clear()
+            if pending_exclusion is not None:
+                if inv_res.get("selected_model") != pending_exclusion[0]:
+                    fixes_applied.append({
+                        "check_id": "/".join(pending_exclusion[1]),
+                        "action": (f"{pending_exclusion[0]} cannot meet {', '.join(pending_exclusion[1])} for this "
+                                   f"design: re-selected the next model, {inv_res.get('selected_model')}."),
+                    })
+                pending_exclusion = None
 
             # Stage 4
             n_mod_before_str = pv_res["N_mod"]
@@ -2240,24 +3065,32 @@ def run_design_pipeline(
 
             # Re-evaluate C2.3 (generation-to-load ratio) on N_mod_final
             gen_ratio = pv_res["E_yr_1"] / (365.0 * load_res["E_day"]) if load_res["E_day"] > 0 else 0.0
-            _replace_check(all_checks, make_check(
-                "C2.3", "Annual generation-to-load ratio", "soft", 0.8 <= gen_ratio <= 1.3,
-                round(gen_ratio, 2), "0.8-1.3", "",
-                f"Year-1 generation covers {gen_ratio*100:.0f}% of annual load ({pv_res['E_yr_1']:.0f} kWh/yr).",
-                "Adjust offset factor f_off or panel count if oversizing/undersizing is unintended."
-            ))
+            _replace_check(all_checks, _c2_3_check(gen_ratio, pv_res["E_yr_1"], system_mode,
+                                                   zero_export=not effective_export_wanted,
+                                                   e_target=pv_res["E_target"]))
 
-            # Re-evaluate C4.3 (array DC power vs inverter P_pv_max) on N_mod_final
+            # Re-evaluate C4.3 (array DC power vs inverter P_pv_max) on N_mod_final. The "beyond the largest inverter"
+            # advice quotes the array the load NEEDS (Stage 2), not a strung array that had to be trimmed.
             p_pv_final_w = pv_res["P_pv_real"] * 1000.0
+            p_pv_needed_w = max(p_pv_final_w, float(pv_res["P_pv"]) * 1000.0)
+            beyond_fix = _beyond_largest_inverter_fix(p_pv_needed_w, inverter_catalog, connection_phase, req_topo)
+            _replace_check(all_checks, _c2_4_check(system_mode, pv_res["P_pv_real"], city, pv_res["k_soil"],
+                                                   pv_res["E_target"], pv_res["P_pv"], beyond_fix))
             _replace_check(all_checks, make_check(
                 "C4.3", "PV array power vs inverter P_pv_max", "hard", p_pv_final_w <= inv_res["p_pv_max"],
                 p_pv_final_w, inv_res["p_pv_max"], "W",
                 f"Final PV array {p_pv_final_w:.0f} W vs inverter max PV input {inv_res['p_pv_max']:.0f} W.",
-                "Reduce panel count or select an inverter with higher PV input capacity."
+                beyond_fix or "Reduce panel count or select an inverter with higher PV input capacity."
             ))
+            if beyond_fix:
+                for c in all_checks:
+                    # C4.8 fails when the selector had to fall back to another phase because no same-phase unit fits.
+                    if c["id"] in ("C3.6", "C4.8", "C2.4") and not c["passed"]:
+                        c["fix"] = beyond_fix
 
-            # Stage 5
-            if system_mode == "on_grid" and not effective_backup_needed:
+            # Stage 5 (a battery design on an inverter whose bus the battery cannot be wired to is already a C4.5 / C4.6
+            # hard failure: no bank is sized for it)
+            if (system_mode == "on_grid" and not effective_backup_needed) or not _bus_takes_battery(inv_res):
                 bat_res = None
             else:
                 bat_res, c5 = size_battery(
@@ -2266,11 +3099,19 @@ def run_design_pipeline(
                     battery_spec=battery_spec,  # type: ignore[arg-type]
                     city=city,
                     work_mode=work_mode,
-                    n_aut=2 if system_mode == "off_grid" else 1,
+                    n_aut=n_aut_req,
                     forced_n_par=cur_forced_n_par,
-                    e_gen_day=pv_res["E_yr_1"] / 365.0,
+                    # C5.5: off-grid must refill the battery in winter too (no grid to fall back on)
+                    e_gen_day=(pv_res["P_pv_real"] * float(city["Y_winter"]) * pv_res["k_soil"]
+                               if system_mode == "off_grid" else pv_res["E_yr_1"] / 365.0),
+                    day_share=None if system_mode == "off_grid" else _day_share(profile),
                 )
                 all_checks.extend(c5)
+                if zero_export_grid and cycles_daily and not shift_pass_done:
+                    # Zero export: size the array once more for what this battery really shifts per day.
+                    shift_pass_done = True
+                    battery_shift_kwh = _usable_battery_day(bat_res, inv_res)
+                    continue
 
             # Stage 6
             bos_res, c6 = size_cables_and_protection(
@@ -2280,7 +3121,7 @@ def run_design_pipeline(
                 battery=bat_res,
                 lengths_m=lengths,
                 ampacity_table=ampacity_table,
-                ambient_c=ambient_c,
+                ambient_c=cable_ambient_c,
                 forced_pv_cable_mm2=cur_forced_pv_mm2,
             )
             all_checks.extend(c6)
@@ -2298,7 +3139,11 @@ def run_design_pipeline(
                 profile=profile,
                 export_mode=export_mode,
                 e_yr_1=pv_res["E_yr_1"],
-                e_day=load_res["E_day"],
+                e_day=load_res.get("E_day_exact", load_res["E_day"]),
+                escalation=escalation,
+                om_rate=om_rate,
+                discount=discount,
+                battery_cycles_daily=cycles_daily if bat_res is not None else True,
             )
             all_checks.extend(c7)
 
@@ -2315,6 +3160,12 @@ def run_design_pipeline(
                 system_mode=system_mode,
             )
             all_checks.extend(c8)
+            if bat_res is not None and _is_finite_num(set_res.get("max_chg_curr_a")):
+                # C5.4 against the charge current the card really programs (e.g. Prog 02 rounded down to 10 A steps)
+                _replace_check(all_checks, _c5_4_check(
+                    float(bat_res["I_ch_need"]), float(set_res["max_chg_curr_a"]),
+                    "programmed charge current (Prog 02)" if set_res.get("settings_profile") == "voltronic_prog"
+                    else "programmed charge current"))
 
             hard_fails = [c for c in all_checks if c["severity"] == "hard" and not c["passed"]]
             if not hard_fails:
@@ -2337,7 +3188,13 @@ def run_design_pipeline(
 
             fail_ids = {c["id"] for c in hard_fails}
 
-            # Regulatory / contractual blockers require explicit user choice -> needs_input
+            # Regulatory / contractual blockers require explicit user choice -> needs_input. They are decisions, not
+            # design defects, so attempts are compared on the other hard failures: when an auto-fix left more of those
+            # than an earlier attempt, the earlier attempt is returned instead.
+            n_engineering = len(fail_ids - set(REGULATORY_BLOCKER_PRIORITY))
+            if fail_ids.intersection({"C2.2", "C4.4", "C4.7"}) and best_attempt is not None \
+                    and n_engineering > best_attempt[0]:
+                break
             if fail_ids.intersection({"C2.2", "C4.4", "C4.7"}):
                 primary_blocker = next(
                     (cid for cid in REGULATORY_BLOCKER_PRIORITY if cid in fail_ids),
@@ -2367,7 +3224,16 @@ def run_design_pipeline(
                     "fixes_applied": fixes_applied,
                 }
 
-            if not auto_fix or cycle >= 3:
+            # Keep the attempt with the fewest hard failures: a fix that turns out worse is never what is returned.
+            if best_attempt is None or n_engineering < best_attempt[0]:
+                best_attempt = (n_engineering, {
+                    "design": {"load": load_res, "pv": pv_res, "inverter": inv_res, "strings": str_res,
+                               "battery": bat_res, "bos": bos_res, "financials": fin_res, "settings": set_res},
+                    "checks": list(all_checks),
+                    "fixes_applied": [dict(f) for f in fixes_applied],
+                })
+
+            if not auto_fix or cycle >= max_fix_cycles:
                 break
 
             # Deterministic auto-remediation (honest logging, upward-only panel sizing, no bogus loops)
@@ -2379,25 +3245,37 @@ def run_design_pipeline(
                 old_panels = str_res["N_mod_final"]
                 old_kwp = str_res["P_pv_real_final"]
                 target_panels = max(n_mod_before_str, old_panels)
-                max_strs = str_res["max_total_strings"]
+                p_pv_max_w = float(inv_res["p_pv_max"])
+                k_area_fix = float(pv_res["k_tilt"])
+                # Every legal uniform layout (cold Voc and hot Vmp window, MPPT inputs) that stays within the inverter's
+                # PV input and the roof: the smallest one that reaches the target, else the largest below it (trim,
+                # e.g. a 1-MPPT inverter that cannot take a second string). Ties: fewer strings, then the 97 % margin.
+                best = None
+                for n_str_try in range(1, max(1, min(str_res["max_total_strings"], target_panels)) + 1):
+                    for ns_try in range(str_res["N_s_min"], str_res["N_s_max"] + 1):
+                        n_try = ns_try * n_str_try
+                        if n_try * module["p_mp"] > p_pv_max_w + 1e-9:
+                            continue
+                        if a_roof_m2 is not None and k_area_fix * n_try * module["area_m2"] > a_roof_m2 + 1e-9:
+                            continue
+                        reach = (0, n_try - target_panels) if n_try >= target_panels else (1, target_panels - n_try)
+                        key = (reach, n_str_try, ns_try > str_res["N_s_safe"])
+                        if best is None or key < best[0]:
+                            best = (key, ns_try, n_str_try)
 
-                chosen = None
-                for n_str_try in range(2, max_strs + 1):
-                    ns_try = math.ceil(target_panels / n_str_try)
-                    if str_res["N_s_min"] <= ns_try <= str_res["N_s_max"]:
-                        if (ns_try * n_str_try) >= target_panels:
-                            chosen = (ns_try, n_str_try)
-                            break
-
-                if chosen is not None and chosen != (old_ns, old_n_str):
-                    new_ns, new_n_str = chosen
+                if best is not None and (best[1], best[2]) != (old_ns, old_n_str):
+                    _, new_ns, new_n_str = best
                     new_panels = new_ns * new_n_str
                     new_kwp = round((new_panels * module["p_mp"]) / 1000.0, 3)
                     cur_forced_n_s = new_ns
                     cur_forced_n_strings = new_n_str
+                    why = "" if new_panels >= target_panels else (
+                        " (fewer panels: the larger layouts exceed the inverter's PV input or MPPT inputs"
+                        + (" or the roof" if a_roof_m2 is not None else "") + ")")
                     fixes_applied.append({
                         "check_id": "C3.1",
-                        "action": f"Reconfigured string from {old_n_str}x{old_ns}S to {new_n_str}x{new_ns}S to clear cold Voc limit.",
+                        "action": (f"Reconfigured string from {old_n_str}x{old_ns}S to {new_n_str}x{new_ns}S to clear "
+                                   f"cold Voc limit{why}."),
                         "old_panels": old_panels,
                         "new_panels": new_panels,
                         "old_kwp": old_kwp,
@@ -2405,7 +3283,8 @@ def run_design_pipeline(
                     })
                     remediated = True
 
-            if ("C5.1" in fail_ids or "C5.2" in fail_ids or "C5.6" in fail_ids) and bat_res is not None:
+            bat_fails = sorted(fail_ids & {"C5.1", "C5.2", "C5.6"})
+            if bat_fails and bat_res is not None:
                 old_par = bat_res["N_par"]
                 old_units = bat_res["N_units"]
                 old_kwh = bat_res["E_batt_real"]
@@ -2413,29 +3292,51 @@ def run_design_pipeline(
                 new_units = bat_res["N_series"] * new_par
                 new_kwh = round((new_par * battery_spec["c_ah"] * bat_res["V_bank_nom"]) / 1000.0, 3)  # type: ignore[index]
                 cur_forced_n_par = new_par
-                fixes_applied.append({
-                    "check_id": "C5.1/C5.2",
+                fixed_par_for = inv_res.get("model", inv_res.get("selected_model"))
+                battery_fixes.append({
+                    "check_id": "/".join(bat_fails),
                     "action": f"Incremented parallel battery strings from {old_par}P to {new_par}P.",
                     "old_units": old_units,
                     "new_units": new_units,
                     "old_kwh": old_kwh,
                     "new_kwh": new_kwh,
                 })
+                fixes_applied.append(battery_fixes[-1])
                 remediated = True
 
-            if ("C6.2" in fail_ids or "C6.1" in fail_ids) and cur_forced_pv_mm2 is not None:
+            c6_pv_fail = fail_ids.intersection({"C6.1", "C6.2", "C6.7"})
+            if c6_pv_fail and cur_forced_pv_mm2 is not None:
                 old_mm2 = bos_res["cables"]["pv"]["mm2"]
                 cur_forced_pv_mm2 = None
                 fixes_applied.append({
-                    "check_id": "C6.2",
+                    "check_id": "/".join(sorted(c6_pv_fail)),
                     "action": f"Released forced {old_mm2} mm2 PV cable to auto-select compliant standard gauge.",
                 })
                 remediated = True
 
+            if ("C3.6" in fail_ids or "C4.3" in fail_ids) and str_res["P_pv_real_final"] > pv_floor_kw + 1e-9:
+                pv_floor_kw = str_res["P_pv_real_final"]
+                # Logged next cycle, and only if the selection really changes to another model.
+                pending_reselect = (inv_res.get("selected_model"), pv_floor_kw)
+                remediated = True
+
+            # A hard failure that depends on the inverter (and was not fixed above): try the next suitable model.
+            inv_fails = sorted(fail_ids & INVERTER_DEPENDENT_CHECKS)
+            if inv_fails and not remediated:
+                model = inv_res.get("model", inv_res.get("selected_model"))
+                others = [i for i in inverter_catalog if isinstance(i, dict) and i.get("model") != model
+                          and i.get("model") not in excluded_models and _could_serve(i, inv_res)]
+                if others and model is not None:
+                    excluded_models.add(model)
+                    pending_exclusion = (inv_res.get("selected_model"), inv_fails)
+                    max_fix_cycles += 1  # each excluded model earns one more cycle (bounded by the catalog)
+                    remediated = True
+
             if not remediated:
                 break
+            cycle += 1
 
-    except (ValueError, TypeError, ZeroDivisionError, KeyError) as exc:
+    except (ValueError, TypeError, ZeroDivisionError, KeyError, OverflowError) as exc:
         all_checks.append(make_check(
             "PIPELINE", "Input and execution validation", "hard", False,
             type(exc).__name__, "valid inputs", "",
@@ -2444,6 +3345,8 @@ def run_design_pipeline(
         ))
         return {
             "status": "hard_fail",
+            "primary_blocker": None,
+            "other_issues": [],
             "error": str(exc),
             "required_notes": list(required_notes),
             "design": None,
@@ -2451,8 +3354,18 @@ def run_design_pipeline(
             "fixes_applied": fixes_applied,
         }
 
+    if best_attempt is not None:
+        return {
+            "status": "hard_fail",
+            "primary_blocker": None,
+            "other_issues": [],
+            "required_notes": list(required_notes),
+            **best_attempt[1],
+        }
     return {
         "status": "hard_fail",
+        "primary_blocker": None,
+        "other_issues": [],
         "required_notes": list(required_notes),
         "design": {
             "load": load_res,

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import math
 import re
 from typing import Any
 
@@ -174,6 +175,7 @@ def _extract_requirements(messages: list[dict[str, Any]]) -> dict[str, Any]:
 
 def _extract_backup_hours(messages: list[dict[str, Any]]) -> float | None:
     """Recover explicit backup duration, including short conversational answers."""
+    messages = _customer_messages(messages)
     user_messages = [
         str(item.get("content", "")).strip()
         for item in messages
@@ -188,10 +190,19 @@ def _extract_backup_hours(messages: list[dict[str, Any]]) -> float | None:
         rf"\b(\d+(?:\.\d+)?)\s*{_H}\s+(?:of\s+|ka\s+|ki\s+|ke\s+)?(?:battery\s+|power\s+|ups\s+)?backup\b",
         rf"\bbackup\s*(?:should\s+be|time|duration|for|of|ke\s+liye|ka|ki|:|=|-|chahiye)?\s*(?:of\s+|about\s+|around\s+)?(\d+(?:\.\d+)?)\s*{_H}\b",
     )
+    # A correction of the hours after a design ("sorry, I meant 6 hours", "nahi, 6 ghante") wins over the earlier text.
+    latest = user_messages[-1]
+    if re.match(r"\s*(?:sorry|nahi|nahin|no|actually|correction|i\s+meant|matlab|galti)\b", latest, re.I):
+        for clause in re.split(r"[,;\n]|\.(?!\d)", latest):
+            value = _clause_backup_hours(re.sub(r"\b(?:sorry|nahi|nahin|no|actually|correction|i|meant|matlab|"
+                                                r"mera|galti|se|hui|oops)\b", " ", clause, flags=re.I))
+            if value is not None:
+                return value
+
     for text in reversed(user_messages):
         for pattern in patterns:
             match = re.search(pattern, text, re.I)
-            if match:
+            if match and not _negative_at(text, match.start(1)):
                 value = float(match.group(1))
                 if 0 < value <= 24:
                     return value
@@ -207,7 +218,9 @@ def _extract_backup_hours(messages: list[dict[str, Any]]) -> float | None:
              if messages[i].get("role") == "assistant"),
             "",
         )
-        if re.search(r"backup.{0,50}(?:how many|hours?|kitne|ghante)|(?:how many|kitne).{0,50}backup", previous_assistant, re.I):
+        numeric_asked = [f for f in _asked_fields(previous_assistant) if f in _NUMERIC_FIELDS]
+        if len(numeric_asked) <= 1 and re.search(
+                r"backup.{0,50}(?:how many|hours?|kitne|ghante)|(?:how many|kitne).{0,50}backup", previous_assistant, re.I):
             answer = user_messages[-1]
             match = re.fullmatch(
                 r"\s*(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|hr|h|ghant(?:a|e|ay|y|ey|on|o)?)?\s*",
@@ -220,6 +233,17 @@ def _extract_backup_hours(messages: list[dict[str, Any]]) -> float | None:
     return None
 
 
+def _negative_at(text: str, idx: int) -> bool:
+    """True when the number starting at idx carries a minus sign ("-500 units"), not a range dash ("300-500")."""
+    j = idx - 1
+    if j < 0 or text[j] != "-":
+        return False
+    k = j - 1
+    while k >= 0 and text[k] == " ":
+        k -= 1
+    return k < 0 or not text[k].isdigit()
+
+
 def _clean_city(city_value: Any, cities: dict[str, dict[str, Any]]) -> str | None:
     if not isinstance(city_value, str):
         return None
@@ -230,6 +254,24 @@ def _clean_city(city_value: Any, cities: dict[str, dict[str, Any]]) -> str | Non
     return None
 
 
+def _default_surge(name: str) -> float:
+    """Start-up surge factor by appliance type, used when the customer gave none (SPEC F1.3 reference values):
+    fixed-speed / non-inverter AC, water pump or motor 5.0; fridge, freezer, washing machine 3.0 (an inverter fridge
+    or a VFD pump 1.5); inverter AC, fans, lights, TV and other loads 1.0. An AC not stated as an inverter type is
+    taken as fixed-speed, the safe side for the inverter's surge rating."""
+    n = re.sub(r"[_\-/()]+", " ", str(name).lower())
+    soft_start = re.search(r"\b(?:inverter|vfd|variable\s+speed|bldc)\b", n)
+    non_inverter = re.search(r"\bnon\s*inverter\b|\bfixed\s*speed\b|\bwithout\s+inverter\b|\bbina\s+inverter\b"
+                             r"|\bconventional\b|\bon\s*off\b", n)
+    if re.search(r"\b(?:a\.?c|air\s*con\w*|air\s*condition\w*|split\s+unit|window\s+unit)\b", n):
+        return 5.0 if (non_inverter or not soft_start) else 1.0
+    if re.search(r"\b(?:fridge|refrigerator|freezer|deep\s*freezer|washer|washing|chiller|water\s+dispenser)\b", n):
+        return 1.5 if (soft_start and not non_inverter) else 3.0
+    if re.search(r"\b(?:pump|motor|moter|tube\s*well|tubewell|bore|borewell|submersible|compressor)\b", n):
+        return 1.5 if (soft_start and not non_inverter) else 5.0
+    return 1.0
+
+
 def _merge_appliances(items: Any) -> list[dict[str, Any]]:
     if not isinstance(items, list):
         return []
@@ -238,14 +280,26 @@ def _merge_appliances(items: Any) -> list[dict[str, Any]]:
         if not isinstance(item, dict):
             continue
         try:
+            if any(isinstance(item.get(k), bool) for k in ("qty", "wattage", "hours_day", "surge_factor")):
+                continue  # a true/false is never a quantity, a wattage or hours
             name = str(item["name"]).strip()
-            qty = int(item["qty"])
+            qty_f = float(item["qty"])
+            if not qty_f.is_integer():
+                continue
+            qty = int(qty_f)
             wattage = float(item["wattage"])
             hours = float(item["hours_day"])
-            surge = float(item.get("surge_factor", 1.0))
-            is_backup = bool(item.get("is_backup", False))
-        except (KeyError, TypeError, ValueError):
+            raw_surge = item.get("surge_factor")
+            surge = 1.0 if raw_surge is None else float(raw_surge)
+            backup_flag = item.get("is_backup", False)
+            is_backup = backup_flag is True or (isinstance(backup_flag, str) and backup_flag.strip().casefold()
+                                                in ("true", "yes"))
+        except (KeyError, TypeError, ValueError, OverflowError):
             continue
+        if not all(math.isfinite(v) for v in (wattage, hours, surge)):
+            continue
+        if surge == 1.0:  # the extractor leaves 1.0 when the customer gave no figure: use the appliance type
+            surge = _default_surge(name)
         if name and qty >= 1 and wattage > 0 and 0 <= hours <= 24 and surge >= 1:
             cleaned.append({
                 "name": name, "qty": qty, "wattage": wattage,
@@ -277,19 +331,21 @@ _RU_CHECK_HINTS = {
 _ARRAY_CHECKS = ("C3.6", "C3.8", "C4.3")
 
 
-def _array_hint(phase: Any, roman_urdu: bool, check_id: str = "") -> str:
-    """Chat-actionable advice when the array this load needs exceeds the largest listed inverter's PV input."""
+def _array_hint(phase: Any, roman_urdu: bool, check_id: str = "", backup_advice: bool = True) -> str:
+    """Chat-actionable advice when the array this load needs exceeds the largest listed inverter's PV input.
+    "Fewer backup hours" is offered only when that can help (a battery design with more than 1 h asked)."""
     three = phase == "three_phase"
-    if check_id == "C3.8" and not roman_urdu:
-        return ("What you can change here: a lower monthly usage or fewer backup hours"
-                + ("" if three else ", or a three-phase connection")
-                + " (the strings this load needs do not fit the listed inverter's MPPT inputs).")
     if roman_urdu:
-        return ("Aap yeh badal sakte hain: mahana units ya backup ke ghante kam karein"
-                + ("." if three else ", ya three-phase connection chunein."))
-    return ("What you can change here: a lower monthly usage or fewer backup hours"
+        what = "mahana units" + (" ya backup ke ghante" if backup_advice else "") + " kam karein"
+        return f"Aap yeh badal sakte hain: {what}" + ("." if three else ", ya three-phase connection chunein.")
+    what = "a lower monthly usage" + (" or fewer backup hours" if backup_advice else "")
+    if check_id == "C3.8":
+        return (f"What you can change here: {what}" + ("" if three else ", or a three-phase connection")
+                + " (the strings this load needs do not fit the listed inverter's MPPT inputs).")
+    return (f"What you can change here: {what}"
             + (" (the array this load needs is larger than the biggest listed inverter accepts)."
-               if three else ", or a three-phase connection (the array this load needs is larger than the biggest listed inverter accepts)."))
+               if three else ", or a three-phase connection (the array this load needs is larger than the biggest "
+               "listed inverter accepts)."))
 
 _RU_MISSING_LABELS = {
     "city": "aap ka shehar", "sanctioned_load_kw": "sanctioned load (kW)",
@@ -298,14 +354,15 @@ _RU_MISSING_LABELS = {
 }
 
 
-def _check_line(check: dict[str, Any], label: str, roman_urdu: bool, phase: Any = None) -> list[str]:
+def _check_line(check: dict[str, Any], label: str, roman_urdu: bool, phase: Any = None,
+                backup_advice: bool = True) -> list[str]:
     """One check record as text; in Roman Urdu, a Roman Urdu summary plus the exact engine detail."""
     out = []
     if roman_urdu:
         hint = _RU_CHECK_HINTS.get(str(check.get("id")))
         if hint is None and str(check.get("id")) in _ARRAY_CHECKS:
             hint = ("Is load ke liye zaroori solar array inverter ki PV input had se bara hai. "
-                    + _array_hint(phase, True, str(check.get("id"))))
+                    + _array_hint(phase, True, str(check.get("id")), backup_advice))
         out.append(f"{label} [{check.get('id')}]: {hint}" if hint else f"{label} [{check.get('id')}] {check.get('name')}.")
         out.append(f"Engineering tafseel: {check.get('message')}")
         if check.get("fix"):
@@ -315,7 +372,7 @@ def _check_line(check: dict[str, Any], label: str, roman_urdu: bool, phase: Any 
         if check.get("fix"):
             out.append(f"Recommended action: {check['fix']}")
         if str(check.get("id")) in _ARRAY_CHECKS:
-            out.append(_array_hint(phase, False, str(check.get("id"))))
+            out.append(_array_hint(phase, False, str(check.get("id")), backup_advice))
     return out
 
 
@@ -336,6 +393,27 @@ def _basis_line(result: dict[str, Any], roman_urdu: bool) -> str | None:
     return f"- {'Design ki bunyad' if roman_urdu else 'Designed for'}: {text}."
 
 
+ONGRID_OUTAGE_EN = ("During load-shedding this on-grid system switches off (anti-islanding safety): it gives no "
+                    "backup power when the grid is down.")
+ONGRID_OUTAGE_RU = ("Load-shedding ke dauran yeh on-grid system band ho jata hai (anti-islanding hifazat): bijli jane "
+                    "par backup nahi milta.")
+
+
+def _price_date(fin: dict[str, Any], roman_urdu: bool) -> str:
+    d = fin.get("price_as_of")
+    if not d:
+        return ""
+    return f" (qeematein {d} ke mutabiq)" if roman_urdu else f" (prices as of {d})"
+
+
+def _customer_advisories(result: dict[str, Any]) -> list[str]:
+    try:
+        from quote_pdf import customer_advisories
+        return customer_advisories(result)
+    except Exception:
+        return []
+
+
 def _fmt_years(v: Any) -> str:
     try:
         return f"{float(v):.2f}"
@@ -343,11 +421,15 @@ def _fmt_years(v: Any) -> str:
         return str(v)
 
 
-def _format_result(result: dict[str, Any], roman_urdu: bool = False) -> str:
+def _format_result(result: dict[str, Any], roman_urdu: bool = False, backup_advice: bool | None = None) -> str:
     status = result.get("status")
     notes = result.get("required_notes") or []
     ru = roman_urdu
-    ph = (result.get("design_basis") or {}).get("phase")
+    basis = result.get("design_basis") or {}
+    ph = basis.get("phase")
+    if backup_advice is None:  # fewer backup hours can only help a battery design with more than 1 h asked
+        h = basis.get("h_bk")
+        backup_advice = basis.get("mode") in ("hybrid", "off_grid") and isinstance(h, (int, float)) and h > 1.0
 
     if status == "needs_input":
         missing = result.get("missing_inputs") or []
@@ -368,11 +450,11 @@ def _format_result(result: dict[str, Any], roman_urdu: bool = False) -> str:
         lines = ["Design rok diya gaya hai: engineering ya regulatory faisla darkar hai." if ru
                  else "The design is paused because an engineering or regulatory decision is required."]
         if primary:
-            lines.extend(_check_line(primary, "Asal rukawat" if ru else "Primary blocker", ru, ph))
+            lines.extend(_check_line(primary, "Asal rukawat" if ru else "Primary blocker", ru, ph, backup_advice))
         for cid in result.get("other_issues") or []:
             check = _check_record(result, cid)
             if check:
-                lines.extend(_check_line(check, "Mazeed masla" if ru else "Additional issue", ru, ph))
+                lines.extend(_check_line(check, "Mazeed masla" if ru else "Additional issue", ru, ph, backup_advice))
         lines.append(
             "Batayein aap asal rukawat ko kaise hal karna chahte hain; jawab milte hi main engineering checks dobara chalaunga."
             if ru else
@@ -385,7 +467,7 @@ def _format_result(result: dict[str, Any], roman_urdu: bool = False) -> str:
                  else "The engineering engine has blocked this design. No quotation has been issued."]
         failures = [c for c in result.get("checks", []) if c.get("severity") == "hard" and not c.get("passed")]
         for check in failures:
-            lines.extend(_check_line(check, "Rukawat" if ru else "Blocked by", ru, ph))
+            lines.extend(_check_line(check, "Rukawat" if ru else "Blocked by", ru, ph, backup_advice))
         if notes:
             lines.append(("Zaroori notes: " if ru else "Required notes: ") + " ".join(str(n) for n in notes))
         return "\n\n".join(lines)
@@ -395,7 +477,11 @@ def _format_result(result: dict[str, Any], roman_urdu: bool = False) -> str:
                 if ru else
                 "The sizing engine returned an unexpected status. No quotation has been issued. Please try again or contact the project team.")
 
-    design = result["design"]
+    design = result.get("design")
+    if not isinstance(design, dict) or not all(isinstance(design.get(k), dict)
+                                               for k in ("pv", "inverter", "strings", "financials")):
+        return ("Sizing engine ka natija adhoora hai. Koi quotation issue nahi hui. Dobara koshish karein." if ru else
+                "The sizing engine returned an incomplete result. No quotation has been issued. Please try again.")
     pv = design["pv"]
     inv = design["inverter"]
     strings = design["strings"]
@@ -409,13 +495,16 @@ def _format_result(result: dict[str, Any], roman_urdu: bool = False) -> str:
             f"- Inverter: {inv['selected_model']} — {inv['p_rated_kw']} kW.",
             f"- Strings: {strings['N_strings']} string, har string mein {strings['N_s']} panels.",
             f"- Saalana andaazan paidawar: {pv['E_yr_1']:,.0f} kWh.",
-            f"- Andaazan lagat (budgetary): PKR {fin['C_cap_low']:,.0f} se PKR {fin['C_cap_high']:,.0f}.",
+            f"- Andaazan lagat (budgetary): PKR {fin['C_cap_low']:,.0f} se PKR {fin['C_cap_high']:,.0f}"
+            f"{_price_date(fin, True)}.",
             f"- Pehle saal ki andaazan bachat: PKR {fin['S_1']:,.0f}.",
         ]
         if battery:
-            lines.append(f"- Battery: {battery['E_batt_real']} kWh, {battery['N_units']} unit, {_chem_label(battery['chemistry'])}.")
+            aut = f", {int(battery['N_aut'])} raaton ke backup load ke liye" if int(battery.get("N_aut", 1)) > 1 else ""
+            lines.append(f"- Battery: {battery['E_batt_real']} kWh, {battery['N_units']} unit, {_chem_label(battery['chemistry'])}{aut}.")
         else:
             lines.append("- Battery: is on-grid design mein battery shamil nahi.")
+            lines.append(f"- {ONGRID_OUTAGE_RU}")
     else:
         lines = [
             "Your solar design has passed all hard engineering checks. The following figures are taken directly from the sizing engine:",
@@ -424,28 +513,58 @@ def _format_result(result: dict[str, Any], roman_urdu: bool = False) -> str:
             f"- Inverter: {inv['selected_model']} — {inv['p_rated_kw']} kW.",
             f"- String configuration: {strings['N_strings']} string(s), {strings['N_s']} panels per string.",
             f"- Expected annual generation: {pv['E_yr_1']:,.0f} kWh.",
-            f"- Estimated budgetary cost: PKR {fin['C_cap_low']:,.0f} to PKR {fin['C_cap_high']:,.0f}.",
+            f"- Estimated budgetary cost: PKR {fin['C_cap_low']:,.0f} to PKR {fin['C_cap_high']:,.0f}"
+            f"{_price_date(fin, False)}.",
             f"- Estimated first-year savings: PKR {fin['S_1']:,.0f}.",
         ]
         if battery:
-            lines.append(f"- Battery: {battery['E_batt_real']} kWh, {battery['N_units']} unit(s), {_chem_label(battery['chemistry'])}.")
+            aut = f", sized for {battery['autonomy_label']}" if int(battery.get("N_aut", 1)) > 1 else ""
+            lines.append(f"- Battery: {battery['E_batt_real']} kWh, {battery['N_units']} unit(s), {_chem_label(battery['chemistry'])}{aut}.")
         else:
             lines.append("- Battery: Not included in this on-grid design.")
+            lines.append(f"- {ONGRID_OUTAGE_EN}")
 
     pb_flat = fin.get("PB_flat", fin.get("PB_simple"))
     pb_escalated = fin.get("PB_escalated")
     if pb_flat is not None and pb_escalated is not None:
-        # Ascending order: escalated-tariff payback is the shorter one.
-        lo, hi = _fmt_years(pb_escalated), _fmt_years(pb_flat)
+        # Always low - high (once when equal); the escalated figure also counts O&M and battery/inverter replacements.
+        lo, hi = (_fmt_years(v) for v in sorted((float(pb_flat), float(pb_escalated))))
+        span_en = lo if lo == hi else f"{lo} to {hi}"
+        span_ru = lo if lo == hi else f"{lo} se {hi}"
+        esc = fin.get("escalation", 0.05)
+        esc_pct = f"{float(esc) * 100:g}%" if isinstance(esc, (int, float)) and not isinstance(esc, bool) else "5%"
         lines.append(
-            f"- Andaazan payback: {lo} se {hi} saal (5%/saal tariff izafa se flat tariff tak)." if ru else
-            f"- Indicative payback: {lo} to {hi} years (5%/yr tariff rise to flat tariff)."
+            f"- Andaazan payback: {span_ru} saal (saada {_fmt_years(pb_flat)}; {esc_pct}/saal tariff izafa aur "
+            f"replacements ke saath {_fmt_years(pb_escalated)})." if ru else
+            f"- Indicative payback: {span_en} years (simple {_fmt_years(pb_flat)}; with a {esc_pct}/yr tariff rise and "
+            f"replacements {_fmt_years(pb_escalated)})."
+        )
+    elif pb_flat is None and pb_escalated is not None:
+        esc = fin.get("escalation", 0.05)
+        esc_pct = f"{float(esc) * 100:g}%" if isinstance(esc, (int, float)) and not isinstance(esc, bool) else "5%"
+        lines.append(
+            f"- Andaazan payback: {_fmt_years(pb_escalated)} saal ({esc_pct}/saal tariff izafa aur replacements ke "
+            "saath; saada payback 25 saal se zyada)." if ru else
+            f"- Indicative payback: {_fmt_years(pb_escalated)} years with a {esc_pct}/yr tariff rise and replacements "
+            "(simple payback over 25 years)."
         )
     elif pb_flat is not None:
-        lines.append(f"- Andaazan payback: {_fmt_years(pb_flat)} saal." if ru else f"- Indicative payback: {_fmt_years(pb_flat)} years.")
+        lines.append(
+            f"- Andaazan payback: saada {_fmt_years(pb_flat)} saal; battery/inverter replacement shamil karne par "
+            "25 saal mein raqam wapas nahi aati." if ru else
+            f"- Indicative payback: simple {_fmt_years(pb_flat)} years; not repaid within 25 years once "
+            "battery/inverter replacements are counted."
+        )
     else:
         lines.append("- Andaazan payback: engine ki range mein dastiyab nahi." if ru
                      else "- Indicative payback: Not available within the engine's reported range.")
+    if fin.get("tariff_note"):
+        t_note = fin["tariff_note"]
+        if ru:
+            rate = (fin.get("model_inputs") or {}).get("t_imp")
+            t_note = (f"Bachat ek hi flat rate {rate:g} PKR/unit par lagayi gayi hai (asal bill slab ke hisaab se hota hai)."
+                      if isinstance(rate, (int, float)) else t_note)
+        lines.append(f"- {t_note}")
 
     fixes = result.get("fixes_applied") or []
     if fixes:
@@ -458,6 +577,11 @@ def _format_result(result: dict[str, Any], roman_urdu: bool = False) -> str:
                 lines.append(f"  Battery units: {fix['old_units']} → {fix['new_units']}.")
     else:
         lines.append("\nKoi automatic engineering islah darkar nahi thi." if ru else "\nNo automatic engineering corrections were required.")
+
+    advisories = _customer_advisories(result)
+    if advisories:
+        lines.append("\nIn baaton ki tasdeeq karein (engineering mashwara):" if ru else "\nPlease check before purchase:")
+        lines.extend(f"- {a}" for a in advisories)
 
     if notes:
         lines.append("\nKhareedari se pehle zaroori notes (engineering):" if ru else "\nRequired notes before purchase:")
@@ -475,10 +599,10 @@ _NO = r"(?:no|nope|nah|nahi|nahin|na|nai|bilkul nahi|n)"
 
 # Question text per field (also used to detect what the previous assistant turn asked)
 _PROMPTS_EN = {
-    "city": "City (Lahore, Quetta, Islamabad, Karachi, Multan or Peshawar)?",
+    "city": "City (Lahore, Quetta, Islamabad, Karachi, Multan, Peshawar, Hyderabad or Faisalabad)?",
     "connection_phase": "Is the house wiring/connection single-phase or three-phase?",
     "system_mode": "Which system: hybrid (solar + grid + battery), on-grid (no battery) or off-grid (no grid at all)?",
-    "usage": "Monthly electricity units (kWh), e.g. \"600 units\" (or appliances with quantity, watts and daily hours). A PKR bill amount alone is not enough.",
+    "usage": "Monthly electricity units (kWh), e.g. \"600 units\". A PKR bill amount alone is not enough.",
     "appliance_details": "For each appliance: quantity, watts (W) and daily hours. I will not guess missing loads.",
     "export_wanted": "Grid export: net billing (export surplus) or zero export?",
     "sanctioned_load_kw": "Sanctioned load in kW, as printed on your bill?",
@@ -488,10 +612,10 @@ _PROMPTS_EN = {
     "approved_kw": "What export capacity (kW) has your DISCO formally approved?",
 }
 _PROMPTS_RU = {
-    "city": "Shehar (Lahore, Quetta, Islamabad, Karachi, Multan ya Peshawar)?",
+    "city": "Shehar (Lahore, Quetta, Islamabad, Karachi, Multan, Peshawar, Hyderabad ya Faisalabad)?",
     "connection_phase": "Ghar ki wiring/connection single-phase hai ya three-phase?",
     "system_mode": "Kaunsa system: hybrid (solar + grid + battery), on-grid (battery ke baghair) ya off-grid (grid bilkul nahi)?",
-    "usage": "Mahana bijli units (kWh), maslan \"600 units\" (ya appliances: tadaad, watts aur rozana ghante). Sirf PKR bill kafi nahi.",
+    "usage": "Mahana bijli units (kWh), maslan \"600 units\". Sirf PKR bill kafi nahi.",
     "appliance_details": "Har appliance ki tadaad, watts (W) aur rozana ghante batayein. Main missing load khud andaza nahi lagaunga.",
     "export_wanted": "Grid export: net billing (extra bijli grid ko) ya zero export?",
     "sanctioned_load_kw": "Bill par sanctioned load kitna kW likha hai?",
@@ -500,6 +624,14 @@ _PROMPTS_RU = {
     "battery_preference": "Battery: lithium (LFP) ya tubular lead-acid?",
     "approved_kw": "DISCO ne kitni kW export capacity formally approve ki hai?",
 }
+# The rule parser reads monthly units only; only with the online extractor does the usage question also invite an
+# appliance list (quantity, watts, daily hours).
+_USAGE_SMART = {
+    "en": "Monthly electricity units (kWh), e.g. \"600 units\" (or appliances with quantity, watts and daily hours). "
+          "A PKR bill amount alone is not enough.",
+    "ru": "Mahana bijli units (kWh), maslan \"600 units\" (ya appliances: tadaad, watts aur rozana ghante). "
+          "Sirf PKR bill kafi nahi.",
+}
 # Off-grid has no grid, so "backup" means the hours the battery alone runs the house (evening and night, no sun).
 _H_BK_OFF_GRID = {
     "en": "Off-grid has no grid: how many hours of battery backup should run the house when there is no sun "
@@ -507,13 +639,44 @@ _H_BK_OFF_GRID = {
     "ru": "Off-grid mein grid nahi hota: dhoop na hone par (shaam aur raat) battery backup kitne ghante ghar "
           "chalaye? Maslan: 8 ghante",
 }
+# Which inverter topologies can serve each system mode (a hybrid inverter can also run off-grid).
+_TOPOLOGIES_FOR_MODE = {"on_grid": ("on_grid",), "hybrid": ("hybrid",), "off_grid": ("hybrid", "off_grid")}
 _ASK_ORDER = ("city", "system_mode", "connection_phase", "usage", "appliance_details", "export_wanted",
               "sanctioned_load_kw", "backup_needed", "h_bk", "battery_preference", "approved_kw")
 _BOOL_FIELDS = ("backup_needed", "export_wanted")
+_NUMERIC_FIELDS = ("usage", "sanctioned_load_kw", "h_bk", "approved_kw")
+
+
+_PRESET_RUN_RE = re.compile(r"^\s*Run preset:\s")
+
+
+def _is_preset_message(m: Any) -> bool:
+    """A sidebar demo-preset run stored in the chat history (its name is not something the customer said)."""
+    if not isinstance(m, dict):
+        return False
+    if m.get("source") == "preset":
+        return True
+    return m.get("role") == "user" and bool(_PRESET_RUN_RE.match(str(m.get("content", ""))))
+
+
+def _customer_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The conversation without sidebar preset runs (and the app's reply to them)."""
+    out: list[dict[str, Any]] = []
+    skip_reply = False
+    for m in messages:
+        if _is_preset_message(m):
+            skip_reply = m.get("role") == "user"
+            continue
+        if skip_reply and isinstance(m, dict) and m.get("role") == "assistant":
+            skip_reply = False
+            continue
+        skip_reply = False
+        out.append(m)
+    return out
 
 
 def _user_texts(messages: list[dict[str, Any]]) -> list[str]:
-    return [str(m.get("content", "")) for m in messages
+    return [str(m.get("content", "")) for m in _customer_messages(messages)
             if m.get("role") == "user" and isinstance(m.get("content", ""), str)]
 
 
@@ -549,6 +712,8 @@ def _asked_fields(text: str) -> list[str]:
             asked.append(key)
     if "h_bk" not in asked and (_H_BK_OFF_GRID["en"] in text or _H_BK_OFF_GRID["ru"] in text):
         asked.append("h_bk")
+    if "usage" not in asked and (_USAGE_SMART["en"] in text or _USAGE_SMART["ru"] in text):
+        asked.append("usage")
     if not asked:  # older/LLM wording: light keyword detection
         low = text.lower()
         if re.search(r"export|net billing|zero.?export", low):
@@ -568,9 +733,13 @@ def _last_match(patterns: dict[Any, str], text: str, skip_negated: bool = False)
     best, best_pos = None, -1
     for value, pat in patterns.items():
         for m in re.finditer(pat, text, re.I):
-            if skip_negated and (
-                re.match(r"\s*(?:hai\s*)?(?:nahi|nahin|nai|not)\b", text[m.end():m.end() + 14], re.I)
-                or re.search(r"\b(?:not|no|nahi)\s*$", text[max(0, m.start() - 6):m.start()], re.I)
+            before = text[max(0, m.start() - 14):m.start()]
+            corrected = re.search(r"\b(?:nahi|nahin|no)[\s,]+(?:nahi|nahin|no)[\s,]*$", before, re.I)
+            # A negation belongs to the same message line: "LFP" at the end of one message is not negated by a
+            # later message that starts with "nahi, 6 ghante".
+            if skip_negated and not corrected and (  # "nahi nahi single phase" corrects; it is not a negation
+                re.match(r"[ \t]*(?:hai[ \t]*)?(?:nahi|nahin|nai|not)\b", text[m.end():m.end() + 14], re.I)
+                or re.search(r"\b(?:not|no|nahi)[ \t]*$", text[max(0, m.start() - 6):m.start()], re.I)
             ):
                 continue
             if m.start() >= best_pos:
@@ -597,11 +766,77 @@ def _clause_backup_hours(clause: str) -> float | None:
     found = _DURATION_RE.findall(text)
     if len(found) != 1:
         return None
+    if any(_negative_at(text, m.start(1)) for m in _DURATION_RE.finditer(text)):
+        return None  # "-4 hours" is not a backup duration: ask again
     rest = _DURATION_RE.sub(" ", text)
     if any(tok not in _FILLER for tok in re.findall(r"[a-z']+|\d+(?:\.\d+)?", rest)):
         return None
     v = max(float(x) for x in found[0] if x)
     return v if 0 < v <= 24 else None
+
+
+_EXPORT_NO = (r"\bzero\s*-?\s*exp\w*|\bno\s*-?\s*export\b|export\s+(?:nahi|nahin|nai|na)\b"
+              r"|without\s+(?:grid\s+)?export|\bnon[\s-]*export"
+              r"|\b(?:don'?t|do\s+not|not|no|never|nahi|nahin)\s+(?:want\s+to\s+|wanna\s+|going\s+to\s+)?"
+              r"(?:(?:ever|really|actually|even|at\s+all)\s+)?sell\w*(?:\s+\w+){0,4}"
+              r"|\b(?:sell|bech|baich)\w*\s+(?:karna\s+|krna\s+)?(?:nahi|nahin|nai)\b"
+              r"|\b(?:nahi|nahin|nai)\s+(?:bech|baich)\w*"
+              # English refusals of export / net billing: "no net metering please", "we do not want net billing",
+              # "not interested in net metering", "I never want to export", "don't want export".
+              r"|\b(?:no|not|never|don'?t|do\s+not)(?:\s+\w+){0,3}?\s+(?:net\s*-?\s*(?:bill|meter)\w*|export\w*"
+              r"|green\s*-?\s*meter\w*)\b"
+              r"|\bgreen\s*-?\s*meter\w*\s+(?:\w+\s+){0,2}(?:nahi|nahin|nai)\b")
+_EXPORT_YES = (r"\bnet\s*-?\s*(?:bill\w*|meter\w*)\b|\bgreen\s*-?\s*meter\w*\b"
+               r"|(?<!zero\s)(?<!zero-)(?<!zero)(?<!no\s)(?<!non\s)(?<!non-)\bexport\s+(?:karna|chahiye|chahta|chahti|wanted|yes)\b"
+               r"|\bwant\s+(?:to\s+)?export\b"
+               r"|\bsell\w*\s+(?:\w+\s+){0,3}(?:to\s+|back\s+to\s+)?(?:the\s+)?grid\b"
+               r"|\b(?:grid|wapda|disco|lesco|iesco|fesco|gepco|mepco|pesco|hesco|sepco|qesco|kelectric|k-electric|company)"
+               r"\s+ko\s+(?:\w+\s+){0,2}(?:bech|baich|sell)\w*"
+               r"|\b(?:bijli\s+)?(?:bech|baich)(?:ni|na|nay|ne)\s+(?:hai|he|hain|chahiye|chahta|chahti)\b")
+
+
+def _export_hits(text: str) -> list[tuple[int, bool]]:
+    """Export intent statements in order: (position, wants_export). A 'sell' inside a negated phrase
+    ("don't want to sell to the grid", "grid ko sell nahi karna") counts only as no-export."""
+    no = [(m.start(), m.end()) for m in re.finditer(_EXPORT_NO, text, re.I)]
+    hits = []
+    for a, b in no:
+        # "zero export nahi (chahiye)" / "not zero export" = NOT zero export: refusing a no-export phrase means export.
+        phrase = text[a:b]
+        flipped = bool(re.match(r"\s*(?:nahi|nahin|nai)\b", text[b:b + 12], re.I)
+                       or (re.search(r"\bzero\b", phrase, re.I)
+                           and (re.match(r"(?:not|no|never)\b", phrase, re.I)
+                                or re.search(r"\b(?:not|no|never)\s+$", text[max(0, a - 8):a], re.I))))
+        hits.append((a, flipped))
+    for m in re.finditer(_EXPORT_YES, text, re.I):
+        if any(a <= m.start() < b or m.start() <= a < m.end() for a, b in no):
+            continue
+        tail = text[m.end():m.end() + 25]
+        if re.match(r"\s*(?:karna\s+|krna\s+)?(?:nahi|nahin|nai)\b|\s*(?:\w+\s+){0,2}(?:nahi|nahin|nai)\b", tail, re.I):
+            hits.append((m.start(), False))
+            continue
+        hits.append((m.start(), True))
+    return sorted(hits)
+
+
+_APPROVAL_NEGATION = (r"\b(?:no|not|never|without|pending|awaiting|await|waiting|applied|apply|applying|"
+                      r"yet|nahi|nahin|nai|na|abhi)\b|n't\b")
+
+
+def _approval_statement(text: str) -> float | bool | None:
+    """Export approval in the customer's words: the approved kW (float); True when an approval is stated without a
+    kW (the kW is then asked); False when an approval is mentioned but negated or still pending; None when approval
+    is not mentioned."""
+    for m in re.finditer(r"\bapprov\w*", text, re.I):
+        # the sentence piece around the word (up to the next comma / full stop)
+        start = max(text.rfind(",", 0, m.start()), text.rfind(".", 0, m.start()), text.rfind("\n", 0, m.start())) + 1
+        ends = [i for i in (text.find(",", m.end()), text.find(".", m.end()), text.find("\n", m.end())) if i >= 0]
+        piece = text[start:min(ends) if ends else len(text)]
+        if re.search(_APPROVAL_NEGATION, piece, re.I):
+            return False
+        k = re.search(r"(?<![\d.\-])(\d+(?:\.\d+)?)\s*kw\b", piece, re.I)
+        return float(k.group(1)) if k else True
+    return None
 
 
 def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dict[str, Any]:
@@ -612,7 +847,7 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
 
     # City: last supported city named
     city_pats = {name: rf"\b{re.escape(name)}\b" for name in cities}
-    out["city"] = _last_match(city_pats, joined)
+    out["city"] = _last_match(city_pats, joined, skip_negated=True)  # "Lahore, not Quetta" / "Quetta nahi"
 
     out["connection_phase"] = _last_match({
         "single_phase": r"\b(?:1|one|single|ek|aik)\s*-?\s*(?:phase|ph)\b",
@@ -620,40 +855,52 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
     }, joined, skip_negated=True)
 
     out["system_mode"] = _last_match({
-        "off_grid": r"\boff\s*-?\s*grid\b|\boffgrid\b|grid\s+(?:nahi|nahin|nai)\s+hai|\bno\s+grid\b|without\s+grid",
-        "on_grid": r"\bon\s*-?\s*grid\b|\bongrid\b|\bgrid[\s-]*tied\b",
+        # "no grid export" / "without grid export" is zero export, not a site without a grid
+        "off_grid": (r"\boff\s*-?\s*grid\b|\boffgrid\b|grid\s+(?:nahi|nahin|nai)\s+hai"
+                     r"|\bno\s+grid\b(?!\s*-?\s*(?:export|feed|sell))|without\s+(?:the\s+)?grid\b(?!\s*-?\s*(?:export|feed|sell))"),
+        "on_grid": (r"\bon\s*-?\s*grid\b|\bongrid\b|\bgrid[\s-]*tied\b"
+                    r"|\bbina\s+battery\b|\bbattery\s+ke\s+(?:baghair|bagair|baghir|beghair|begair)\b"),
         "hybrid": r"\bhybrid\b",
-    }, joined)
+    }, joined, skip_negated=True)  # "hybrid, not off-grid" / "off-grid nahi chahiye" keep the other mode
 
-    export_pats = {
-        False: r"\bzero\s*-?\s*exp\w*|\bno\s+export\b|export\s+(?:nahi|nahin|nai|na)\b|without\s+export|\bnon[\s-]*export",
-        True: r"\bnet\s*-?\s*(?:bill\w*|meter\w*)\b|\bexport\s+(?:karna|chahiye|chahta|chahti|wanted|yes)\b|\bwant\s+(?:to\s+)?export\b"
-              r"|\bsell\w*\s+(?:\w+\s+){0,3}(?:to\s+|back\s+to\s+)?(?:the\s+)?grid\b|\bgrid\s+ko\s+(?:\w+\s+){0,2}(?:bech|baich)\w*",
-    }
-    out["export_wanted"] = _last_match(export_pats, joined)
+    export_hits = _export_hits(joined)
+    out["export_wanted"] = export_hits[-1][1] if export_hits else None
     # One message asking for both (e.g. "zero export and sell extra to grid"): ask instead of picking one.
-    latest = texts[-1] if texts else ""
-    out["export_conflict"] = all(re.search(pat, latest, re.I) for pat in export_pats.values())
+    latest_values = {v for _, v in _export_hits(texts[-1] if texts else "")}
+    out["export_conflict"] = latest_values == {True, False}
+    if out.get("system_mode") == "off_grid" and True in latest_values:
+        # Off-grid has no grid connection, so export / net metering cannot apply: say so, never silently drop it.
+        out["export_conflict"] = True
 
     backup = _last_match({
-        True: r"\bbackup\s+(?:chahiye|chahye|chaiye|needed|required|zaroori)\b|\bneed\s+(?:a\s+)?backup\b|\bwith\s+backup\b",
-        False: r"\bno\s+backup\b|\bbackup\s+(?:nahi|nahin|nai|na)\b|\bwithout\s+backup\b|\bbackup\s+not\s+needed\b",
+        True: (r"\bbackup\s+(?:chahiye|chahye|chaiye|needed|required|zaroori)\b"
+               r"|(?<!n't\s)(?<!dont\s)(?<!not\s)\bneed\s+(?:a\s+)?backup\b|\bwith\s+backup\b"),
+        False: (r"\bno\s+backup\b|\bbackup\s+(?:nahi|nahin|nai|na)\b|\bwithout\s+backup\b|\bbackup\s+not\s+needed\b"
+                r"|\b(?:don'?t|do\s+not|does\s+not|doesn'?t)\s+need\s+(?:a\s+|any\s+)?backup\b"
+                r"|\bbackup\s+ki\s+(?:zaroorat|zarurat|zarorat)\s+(?:nahi|nahin|nai)\b"
+                r"|\bbina\s+battery\b|\bbattery\s+ke\s+(?:baghair|bagair|baghir|beghair|begair)\b"),
     }, joined)
     out["backup_needed"] = backup
 
     out["battery_preference"] = _last_match({
         "lfp": r"\blfp\b|\blithium\b|\bli[\s-]*ion\b",
         "tubular": r"\btubular\b|\blead[\s-]*acid\b",
-    }, joined)
+    }, joined, skip_negated=True)  # "tubular, lithium nahi" / "LFP, not tubular"
 
     # Units: "600 units", "600 kWh/month", "7200 units per year"
     bill_m = bill_y = None
     for text in texts:
-        for m in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*(?:units?|kwh|unit)\b([^\n\d]{0,25})", text, re.I):
+        seasonal: list[float] = []
+        # commas only as thousands separators ("1,200"); "600,4" is not 6004
+        for m in re.finditer(r"(?<![\d,.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:units?|kwh|unit)\b([^\n\d]{0,25})",
+                             text, re.I):
             val = float(m.group(1).replace(",", ""))
+            ctx = text[max(0, m.start() - 20):m.end() + 12].lower()
+            if re.search(r"\b(?:summer|winter|garmi|garmiyon|sardi|sardiyon|garmiyan|sardiyan)\b", ctx):
+                seasonal.append(val)
             tail = m.group(2).lower()
-            if val <= 0:
-                continue
+            if val <= 0 or _negative_at(text, m.start(1)):
+                continue  # "-500 units" is not usage: leave it unanswered so it is asked again
             before = text[max(0, m.start() - 26):m.start()].lower()
             monthly = re.match(r"\s*(?:per\s*month|/\s*month|monthly|mahana|mahine)", tail)
             daily = (re.match(r"\s*(?:daily|per\s*day|a\s+day|/\s*day|every\s*day|each\s+day|roz(?:ana)?|har\s+din|din\s+(?:ka|ke|ki))\b", tail)
@@ -666,13 +913,55 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
                 bill_m, bill_y = (round(val * 30, 1) if val * 30 <= 3000 else None), None
             else:
                 bill_m, bill_y = val, None
+        if len(seasonal) >= 2 and bill_y is None:
+            # summer and winter bills in one message: size on the average month, not on whichever came last
+            bill_m = round(sum(seasonal) / len(seasonal), 1)
     out["bill_kwh_month"], out["bill_kwh_year"] = bill_m, bill_y
+
+    # Roof area in the customer's words: "roof 20 m2", "chhat 200 sq ft", "40 square meter roof"
+    roof = None
+    _UNIT = r"(m2|m²|sq\.?\s*m(?:eters?|etres?)?\b|square\s*met(?:er|re)s?|sq\.?\s*f(?:ee)?t|sqft|square\s*f(?:ee|oo)t)"
+    for text in texts:
+        for m in re.finditer(rf"\b(?:roof|chhat|chhath|chat)\b(?:\s+(?:area|ka|ki|size|space|is|hai|of|about|around|"
+                             rf"approx|takriban|area:|=|:))*\s*[:=]?\s*(\d+(?:\.\d+)?)\s*{_UNIT}"
+                             rf"|(\d+(?:\.\d+)?)\s*{_UNIT}\s+(?:\w+\s+){{0,2}}(?:roof|chhat)\b", text, re.I):
+            num, unit = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+            if _negative_at(text, m.start(1) if m.group(1) else m.start(3)):
+                continue
+            v = float(num)
+            roof = round(v * 0.092903, 2) if re.search(r"f(?:ee|oo)?t", unit, re.I) else v
+    out["a_roof_m2"] = roof if (roof is not None and roof > 0) else None
+
+    # Export approval stated by the customer ("DISCO approved 5 kW export", "approved 5 kW"). A negated or pending
+    # approval ("no approval yet", "approval not yet received", "applied for approval", "approval abhi nahi") is
+    # never an approval: export stays at 0 W.
+    approved_kw, approval_denied = None, False
+    for text in texts:
+        state = _approval_statement(text)
+        if state is None:
+            continue
+        approved_kw, approval_denied = (None, True) if state is False else (state, False)
+    if approved_kw is True:  # approval stated without a kW: approved, and the kW is asked
+        out["export_approved"], out["approved_kw"] = True, None
+    else:
+        out["export_approved"] = True if approved_kw else (False if approval_denied else None)
+        out["approved_kw"] = approved_kw
 
     sanc = None
     for text in texts:
         m = re.search(r"sanction\w*(?:\s+load)?\D{0,15}?(\d+(?:\.\d+)?)\s*kw|(\d+(?:\.\d+)?)\s*kw\s+sanction", text, re.I)
         if m:
+            idx = m.start(1) if m.group(1) else m.start(2)
+            if _negative_at(text, idx):
+                sanc = None  # "-5 kW" is not a sanctioned load: asked again
+                continue
             sanc = float(m.group(1) or m.group(2))
+            # Self-correction after it ("..., nahi nahi single phase 5 kw hai"): the corrected kW wins.
+            fix = re.search(r"\b(?:nahi|nahin|no)[\s,]+(?:nahi|nahin|no)\b(.*)", text[m.end():], re.I)
+            if fix:
+                m2 = re.search(r"(?<![\d.])(\d+(?:\.\d+)?)\s*kw\b", fix.group(1), re.I)
+                if m2:
+                    sanc = float(m2.group(1))
     out["sanctioned_load_kw"] = sanc
 
     # A duration counts as backup hours ONLY when it answers the backup-hours question, and only when the rest of its
@@ -690,6 +979,10 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
     latest = texts[-1].strip().lower() if texts else ""
     asked = _asked_fields(_previous_assistant(messages))
     asked_bools = [f for f in asked if f in _BOOL_FIELDS]
+    if "export_wanted" in asked_bools and re.search(r"\bor\s+zero\s+export|\bya\s+zero\s+export",
+                                                     _previous_assistant(messages), re.I):
+        # "net billing or zero export?" is an either/or question: a bare yes/no answers neither (asked again).
+        asked_bools = [f for f in asked_bools if f != "export_wanted"]
     if len(asked_bools) == 1 and out.get(asked_bools[0]) is None:
         if re.fullmatch(rf"\s*{_YES}(?:\s+(?:ji|jee|please|plz|chahiye|chahiya|bilkul|zaroor|thanks))*[\s.!]*", latest):
             out[asked_bools[0]] = True
@@ -703,18 +996,108 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
                     out["connection_phase"] = "single_phase"
                 elif re.fullmatch(r"\s*(?:ji\s+)?(?:3|three|teen)(?:\s+(?:hai|wala|wali|ji))?[\s.!?]*", clause, re.I):
                     out["connection_phase"] = "three_phase"
-    if "usage" in asked and bill_m is None and bill_y is None:
-        m = re.fullmatch(r"\s*(\d[\d,]*(?:\.\d+)?)\s*", latest)
-        if m and float(m.group(1).replace(",", "")) > 0:
-            out["bill_kwh_month"] = float(m.group(1).replace(",", ""))
+    out["ambiguous_number"] = False
+    bare = re.fullmatch(r"\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*", latest)
+    if bare and len([f for f in asked if f in _NUMERIC_FIELDS]) > 1:
+        out["ambiguous_number"] = True  # "20" after a message asking units AND hours: ask which, fill neither
+    elif "usage" in asked and bill_m is None and bill_y is None and bare:
+        val = float(bare.group(1).replace(",", "") + (bare.group(2) or ""))
+        if val > 0:
+            out["bill_kwh_month"] = val
+    return out
+
+
+def _num(value: Any, lo: float, hi: float) -> float | None:
+    """A finite number in (lo, hi] from the extractor: int/float, or a string that is only a number with an optional
+    unit word ("600", "5 kW", "20 m2"). Booleans are never numbers."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        v = float(value)
+    elif isinstance(value, str):
+        m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(?:kw|kwh|units?|m2|m²|sq\s*m|h|hrs?|hours?|ghante|%)?\s*", value, re.I)
+        if not m:
+            return None
+        v = float(m.group(1))
+    else:
+        return None
+    return v if (math.isfinite(v) and lo < v <= hi) else None
+
+
+def _flag(value: Any) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        v = value.strip().casefold()
+        if v in ("true", "yes", "y", "haan", "ji"):
+            return True
+        if v in ("false", "no", "n", "nahi", "nahin"):
+            return False
+    return None
+
+
+def _enum(value: Any, table: dict[str, str]) -> str | None:
+    if not isinstance(value, str):
+        return None
+    key = re.sub(r"[\s_\-]+", " ", value.strip().casefold())
+    return table.get(key)
+
+
+_PHASE_WORDS = {"single phase": "single_phase", "1 phase": "single_phase", "one phase": "single_phase",
+                "single": "single_phase", "1ph": "single_phase", "three phase": "three_phase",
+                "3 phase": "three_phase", "three": "three_phase", "3ph": "three_phase"}
+_MODE_WORDS = {"hybrid": "hybrid", "on grid": "on_grid", "ongrid": "on_grid", "grid tied": "on_grid",
+               "net metering": "on_grid", "off grid": "off_grid", "offgrid": "off_grid"}
+_BATTERY_WORDS = {"lfp": "lfp", "lithium": "lfp", "lithium ion": "lfp", "li ion": "lfp", "lifepo4": "lfp",
+                  "tubular": "tubular", "lead acid": "tubular", "tall tubular": "tubular"}
+
+
+def _clean_llm(llm: Any, cities: dict[str, Any], user_text: str) -> dict[str, Any]:
+    """Validate and normalise every field the online extractor returned (type, enum, case, range). Anything that is
+    not a clean value becomes None. Approval of export and roof area are kept only when the customer's own text has
+    them (with the same number); profile is decided from the customer's words alone."""
+    raw = llm if isinstance(llm, dict) else {}
+    out: dict[str, Any] = {}
+    city = raw.get("city")
+    if isinstance(city, str):
+        hits = [name for name in cities if re.search(rf"\b{re.escape(name)}\b", city, re.I)]
+        out["city"] = hits[0] if len(hits) == 1 else None
+    else:
+        out["city"] = None
+    out["connection_phase"] = _enum(raw.get("connection_phase"), _PHASE_WORDS)
+    out["system_mode"] = _enum(raw.get("system_mode"), _MODE_WORDS)
+    out["battery_preference"] = _enum(raw.get("battery_preference"), _BATTERY_WORDS)
+    out["grid_status"] = _enum(raw.get("grid_status"), {"reliable": "reliable", "frequent outages": "frequent_outages"})
+    out["bill_kwh_month"] = _num(raw.get("bill_kwh_month"), 0.0, 100000.0)
+    out["bill_kwh_year"] = _num(raw.get("bill_kwh_year"), 0.0, 1200000.0)
+    out["sanctioned_load_kw"] = _num(raw.get("sanctioned_load_kw"), 0.0, 1000.0)
+    out["h_bk"] = _num(raw.get("h_bk"), 0.0, 72.0)
+    for key in ("export_wanted", "backup_needed"):
+        out[key] = _flag(raw.get(key))
+    out["appliances"] = raw.get("appliances") if isinstance(raw.get("appliances"), list) else []
+
+    def _stated(value: float | None, words: str) -> float | None:
+        if value is None or not re.search(words, user_text, re.I):
+            return None
+        shown = f"{value:g}"
+        return value if re.search(rf"(?<![\d.]){re.escape(shown)}(?![\d])", user_text) else None
+
+    out["a_roof_m2"] = _stated(_num(raw.get("a_roof_m2"), 0.0, 100000.0), r"\b(?:roof|chhat|chhath|chat)\b")
+    # Approval only when the customer's own text states a (non-negated) approval with that kW.
+    stated = _approval_statement(user_text)
+    approved = _flag(raw.get("export_approved"))
+    out["export_approved"] = approved if (approved is not True or isinstance(stated, float)) else None
+    kw_llm = _num(raw.get("approved_kw"), 0.0, 1000.0)
+    out["approved_kw"] = kw_llm if (isinstance(stated, float) and kw_llm == stated) else None
     return out
 
 
 def _merge_extractions(llm: dict[str, Any], rules: dict[str, Any]) -> dict[str, Any]:
-    """LLM values first; deterministic values fill anything the LLM left null."""
+    """What the customer stated in their own words (the rule parser) wins; the online extractor fills only what the
+    rules could not read."""
     merged = dict(llm or {})
     for key, value in rules.items():
-        if value is not None and merged.get(key) is None:
+        if value is not None:
             merged[key] = value
     return merged
 
@@ -727,11 +1110,13 @@ def _detect_roman_urdu(messages: list[dict[str, Any]]) -> bool:
         r"ghante|ghanta|haan|jee|shehar|wala|wali|karna|batayein)\b", recent, re.I))
 
 
-def _ask_next(missing: list[str], data: dict[str, Any], roman_urdu: bool = False) -> str:
+def _ask_next(missing: list[str], data: dict[str, Any], roman_urdu: bool = False, smart: bool = True) -> str:
     """Ask every missing field in ONE short numbered message (batched intake)."""
     prompts = dict(_PROMPTS_RU if roman_urdu else _PROMPTS_EN)
     if data.get("system_mode") == "off_grid":
         prompts["h_bk"] = _H_BK_OFF_GRID["ru" if roman_urdu else "en"]
+    if smart:
+        prompts["usage"] = _USAGE_SMART["ru" if roman_urdu else "en"]
     keys = [k for k in _ASK_ORDER if k in missing]
     if not keys:
         return ("Yeh maloomat darkar hai: " if roman_urdu else "Please provide: ") + ", ".join(missing) + "."
@@ -749,20 +1134,68 @@ def _ask_next(missing: list[str], data: dict[str, Any], roman_urdu: bool = False
     return "\n".join(lines)
 
 
+def _max_backup_hint(result: Any, run_kwargs: dict[str, Any], mode: str | None, phase: str | None,
+                     h_bk: Any, roman_urdu: bool) -> str:
+    """When the array needed for the asked backup is too big for every listed inverter of this phase (C4.3 / C3.6),
+    find the most whole backup hours that DO pass, and offer them (the design itself is not changed)."""
+    if not isinstance(result, dict) or result.get("status") != "hard_fail" or mode == "on_grid":
+        return ""
+    if not isinstance(h_bk, (int, float)) or h_bk <= 1:
+        return ""
+    failed = {c.get("id") for c in result.get("checks", []) if c.get("severity") == "hard" and not c.get("passed")}
+    if not failed & {"C4.3", "C3.6"}:
+        return ""
+    for h in range(int(math.ceil(h_bk)) - 1, 0, -1):
+        if run_design_pipeline(**dict(run_kwargs, h_bk=float(h))).get("status") == "ok":
+            ph = "1-phase" if phase == "single_phase" else "3-phase"
+            if roman_urdu:
+                return (f"\n\nTajweez: {ph} par hamari list ke inverter zyada se zyada {h} ghante backup utha sakte hain. "
+                        f"\"{h} ghante\" likhein" + (", ya 3-phase connection ho to 3 phase batayein." if phase == "single_phase" else "."))
+            return (f"\n\nSuggestion: on {ph}, the inverters we list can carry at most {h} hours of backup. "
+                    f"Reply \"{h} hours\"" + (", or tell us if you have a 3-phase connection." if phase == "single_phase" else "."))
+    return ""
+
+
+def _profile_from_text(text: str) -> str:
+    """Commercial only from clear shop / business wording; "store" counts only as a noun ("my store", "general
+    store"), never the verb ("a battery to store power for my home")."""
+    biz = re.search(r"\b(?:shop|shops|dukan|dukaan|(?<!home\s)office|factory|workshop|business|commercial|restaurant|"
+                    r"hotel|clinic|karobar|karobaar)\b", text, re.I)
+    store = re.search(r"\b(?:my|our|the|a|general|medical|grocery|kiryana|karyana|retail)\s+store\b"
+                      r"|\bstore\s+(?:ke|ka|ki|mein|me|hai)\b", text, re.I)
+    return "commercial" if (biz or store) else "home"
+
+
+def _array_failed(result: Any) -> bool:
+    return isinstance(result, dict) and any(
+        c.get("id") in _ARRAY_CHECKS and c.get("severity") == "hard" and not c.get("passed")
+        for c in result.get("checks", []))
+
+
 def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[str, dict[str, Any] | None]:
     """Handle one Streamlit chat turn and return (reply_text, pipeline_result_or_none)."""
     try:
         # Import lazily: app.py imports this module before its fixture dictionaries exist.
         import app as app_module
 
+        # The customer's conversation only (no sidebar preset runs), ending with this turn's own text.
+        messages = _customer_messages([m for m in (messages or []) if isinstance(m, dict)])
+        if isinstance(user_prompt, str) and user_prompt.strip():
+            last_user = next((m for m in reversed(messages) if m.get("role") == "user"), None)
+            if last_user is None or str(last_user.get("content", "")) != user_prompt:
+                messages = messages + [{"role": "user", "content": user_prompt}]
+
         roman_urdu = _detect_roman_urdu(messages)
         rules = _rule_extract(messages, app_module.CITIES)
+        smart = bool(_get_api_key())  # basic mode (rule parser only) without the online extractor
         try:
-            llm = _extract_requirements(messages)
+            llm_raw = _extract_requirements(messages)
         except Exception as llm_exc:
             # Missing key / network / malformed tool output: carry on with the deterministic parser.
             _LOG.warning("LLM extraction failed (%s); using the rule parser", type(llm_exc).__name__)
-            llm = {}
+            llm_raw, smart = {}, False
+        all_user_text = " ".join(_user_texts(messages))
+        llm = _clean_llm(llm_raw, app_module.CITIES, all_user_text)
         extracted = _merge_extractions(llm, rules)
 
         city_name = _clean_city(extracted.get("city"), app_module.CITIES)
@@ -780,20 +1213,25 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
         sanctioned = extracted.get("sanctioned_load_kw")
         h_bk = _extract_backup_hours(messages)
         if h_bk is None:
-            h_bk = (llm or {}).get("h_bk")
+            h_bk = llm.get("h_bk")
         if h_bk is None and not (extracted.get("appliances") or []):
             h_bk = rules.get("h_bk")
         battery_pref = extracted.get("battery_preference")
         notice = ""
+        if rules.get("ambiguous_number"):
+            notice = ("Note: yeh number kis sawal ka jawab hai? Unit ke saath likhein, maslan \"600 units\" ya "
+                      "\"4 ghante\".\n\n" if roman_urdu else
+                      "Note: that number could answer more than one question. Please add the unit, e.g. \"600 units\" "
+                      "or \"4 hours\".\n\n")
 
         # Mode-aware routing: never ask grid questions on off-grid, or battery questions on on-grid.
         if mode == "off_grid":
             export_wanted, backup_needed, sanctioned = False, True, None
         elif mode == "on_grid":
-            if backup_needed is True:
-                notice = ("Note: on-grid system battery ke baghair hota hai; backup ke liye hybrid ya off-grid chunein.\n\n"
-                          if roman_urdu else
-                          "Note: an on-grid system has no battery; choose hybrid or off-grid if you need backup.\n\n")
+            if backup_needed is True or (isinstance(h_bk, (int, float)) and not isinstance(h_bk, bool) and h_bk > 0):
+                notice += ("Note: on-grid system battery ke baghair hota hai; backup ke liye hybrid ya off-grid chunein.\n\n"
+                           if roman_urdu else
+                           "Note: an on-grid system has no battery; choose hybrid or off-grid if you need backup.\n\n")
             backup_needed, h_bk, battery_pref = False, 0.0, None
         elif mode == "hybrid" and backup_needed is None:
             backup_needed = True  # hybrid means solar + grid + battery
@@ -830,29 +1268,37 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
 
         catalog = [
             item for item in app_module.INVERTER_CATALOG
-            if item.get("phase") == phase and item.get("topology", "hybrid") == ("on_grid" if mode == "on_grid" else "hybrid")
+            if item.get("phase") == phase and item.get("topology", "hybrid") in _TOPOLOGIES_FOR_MODE.get(mode, ("hybrid",))
         ]
         if not catalog and phase in ("single_phase", "three_phase") and mode in ("hybrid", "on_grid", "off_grid"):
             # Say which combinations ARE available, so the customer is not left guessing.
             names = {"single_phase": "1-phase", "three_phase": "3-phase"}
+            topo_names = {"on_grid": "on-grid", "off_grid": "off-grid", "hybrid": "hybrid / off-grid"}
             combos = sorted({
                 f"{names.get(item.get('phase'), item.get('phase'))} "
-                + ("on-grid" if item.get("topology", "hybrid") == "on_grid" else "hybrid / off-grid")
+                + topo_names.get(item.get("topology", "hybrid"), str(item.get("topology")))
                 for item in app_module.INVERTER_CATALOG
             })
             listed = ", ".join(combos)
-            hint_1ph = phase == "single_phase" and mode == "on_grid"
+            hint_1ph = phase == "single_phase" and mode == "on_grid" and any(
+                item.get("phase") == "single_phase" and item.get("topology", "hybrid") == "hybrid"
+                for item in app_module.INVERTER_CATALOG)
             return notice + (f"Hamari equipment list mein is phase aur system ka inverter abhi nahi hai. Yeh dastiyab hain: {listed}."
                              + (" 1-phase ghar ke liye hybrid chunein (battery ke saath; grid bhi istemal hota hai)." if hint_1ph else "")
                              if roman_urdu else
                              f"Our equipment list has no inverter for that phase and system yet. Available: {listed}."
                              + (" For a 1-phase home, choose hybrid (with a battery; it still uses the grid)." if hint_1ph else "")), None
+        if export_conflict and mode == "off_grid":
+            notice += ("Note: off-grid system mein grid connection nahi hota, is liye net metering / export nahi ho "
+                       "sakta. Design off-grid ke hisaab se hai.\n\n" if roman_urdu else
+                       "Note: an off-grid system has no grid connection, so net metering / export cannot apply. "
+                       "The design is off-grid.\n\n")
         if export_conflict and mode != "off_grid":
             notice += ("Note: aap ne zero export aur grid ko bijli bechna dono likha hai; dono aik saath nahi ho sakte.\n\n"
                        if roman_urdu else
                        "Note: you asked for both zero export and selling to the grid; only one can apply.\n\n")
         if missing:
-            question = _ask_next(missing, extracted, roman_urdu)
+            question = _ask_next(missing, extracted, roman_urdu, smart)
             if question.strip() == _previous_assistant(messages).strip():
                 # The last reply answered none of the open questions: say so instead of looping verbatim.
                 question = ("Shukriya. Is jawab se yeh sawal abhi baqi hain:\n" if roman_urdu
@@ -869,12 +1315,14 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
                 battery_spec = app_module.BATTERY_LFP_51V
 
 
-        all_user_text = " ".join(_user_texts(messages))
-        profile = extracted.get("profile") or ("commercial" if re.search(r"\b(shop|dukan|store|business|commercial)\b", all_user_text, re.I) else "home")
+        profile = _profile_from_text(all_user_text)
         grid_status = extracted.get("grid_status") or "frequent_outages"
         if mode == "off_grid":
             grid_status = "off_grid"
-        pipeline_result = run_design_pipeline(
+        # A hybrid always has a battery: with no hours given (e.g. "no backup") 4 h is assumed and said so.
+        h_bk_assumed = h_bk is None and mode != "on_grid"
+        h_bk_used = float(h_bk) if h_bk is not None else 4.0
+        run_kwargs = dict(
             city=app_module.CITIES[city_name],
             module=app_module.PANEL_580W,
             inverter_catalog=catalog,
@@ -882,31 +1330,51 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
             ampacity_table=app_module.AMPACITY_TABLE,
             prices=prices,
             lengths_m=app_module.DEFAULT_LENGTHS_M,
-            t_imp=55.0,
+            t_imp=60.0 if profile == "commercial" else 55.0,  # flat import rate (commercial vs home)
             t_exp=8.13,
             appliances=appliances or None,
             bill_kwh_month=bill_month,
             bill_kwh_year=bill_year,
-            h_bk=float(h_bk) if h_bk is not None else 4.0,
+            h_bk=h_bk_used,
             sanctioned_load_kw=float(sanctioned) if sanctioned is not None else None,
             system_mode=mode,
             grid_status=grid_status,
             backup_needed=backup_needed,
             export_wanted=export_wanted,
             connection_phase=phase,
-            a_roof_m2=float(extracted["a_roof_m2"]) if extracted.get("a_roof_m2") is not None else None,
-            export_approved=bool(extracted.get("export_approved") or False) and mode != "off_grid",
-            approved_kw=float(extracted["approved_kw"]) if extracted.get("approved_kw") is not None else 0.0,
+            a_roof_m2=extracted.get("a_roof_m2"),
+            export_approved=(extracted.get("export_approved") is True and extracted.get("approved_kw") is not None
+                             and mode != "off_grid"),
+            approved_kw=extracted.get("approved_kw") or 0.0,
             profile=profile,
             auto_fix=True,
         )
+        pipeline_result = run_design_pipeline(**run_kwargs)
+        hint = _max_backup_hint(pipeline_result, run_kwargs, mode, phase, h_bk, roman_urdu)
         if isinstance(pipeline_result, dict):
+            load = (pipeline_result.get("design") or {}).get("load") or {}
+            e_day = load.get("E_day_exact", load.get("E_day"))
+            # The load the engine really sized, per month: the customer's own bill figure when the engine used it
+            # (a yearly bill / 12), otherwise (an appliance list) E_day x 30.
+            if isinstance(e_day, (int, float)) and e_day > 0:
+                if bill_year and abs(e_day - float(bill_year) / 365.0) < 1e-6:
+                    units_month = round(float(bill_year) / 12.0, 1)
+                elif bill_month and abs(e_day - float(bill_month) / 30.0) < 1e-6:
+                    units_month = float(bill_month)
+                else:
+                    units_month = round(float(e_day) * 30.0, 1)
+            else:
+                units_month = float(bill_month) if bill_month else (float(bill_year) / 12.0 if bill_year else None)
             pipeline_result["design_basis"] = {
                 "city": city_name, "mode": mode, "phase": phase,
-                "units_month": (float(bill_month) if bill_month else (float(bill_year) / 12.0 if bill_year else None)),
-                "h_bk": float(h_bk) if (h_bk is not None and mode != "on_grid") else None,
+                "units_month": units_month,
+                "h_bk": h_bk_used if mode != "on_grid" else None,
             }
-        return notice + _format_result(pipeline_result, roman_urdu), pipeline_result
+            if h_bk_assumed:
+                pipeline_result["design_basis"]["h_bk_assumed"] = True
+        backup_advice = mode in ("hybrid", "off_grid") and h_bk_used > 1.0 and (bool(hint) or not _array_failed(
+            pipeline_result))
+        return notice + _format_result(pipeline_result, roman_urdu, backup_advice) + hint, pipeline_result
 
     except Exception as exc:
         # Keep the UI responsive without exposing secrets or issuing an unverified quote.
