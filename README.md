@@ -1,14 +1,18 @@
 # SolarSizer-AI
 
-Solar system sizing assistant: a deterministic sizing engine plus a Groq (GPT-OSS) tool-calling agent, served through a Streamlit app.
+Solar system sizing assistant: a deterministic sizing engine plus a Groq-hosted tool-calling agent, served through a Streamlit app.
 
 ## Layout
 
 | File | Purpose |
 |---|---|
 | `solarsizer_engine.py` | Core deterministic sizing engine |
-| `test_solarsizer.py` | Unit tests (`pytest`) |
-| `agent.py` | Groq / GPT-OSS tool-calling agent |
+| `test_solarsizer.py` | Engine unit tests (`pytest`) |
+| `test_agent.py` | Offline chat-intake tests (no API key needed) |
+| `test_app.py` | Headless app preset check |
+| `quote_pdf.py` | One-page A4 PDF quotation |
+| `equipment_catalog.py` | Verified Pakistan panels and inverters |
+| `agent.py` | Groq-hosted tool-calling intake agent (English / Roman Urdu) |
 | `app.py` | Streamlit front end |
 | `data/` | JSON/CSV reference tables |
 | `docs/PRD.md` | [Product Requirements Document](docs/PRD.md) |

@@ -6,11 +6,16 @@ Bilingual-ready Streamlit UI for SolarSizer-AI (PakAngels Cohort 12 Mid-Term Hac
 Features:
 1. Chat panel (English + Roman Urdu) — auto-wires to `agent.py` when present,
    with a built-in deterministic demo fallback so UI and engine can be tested standalone.
-2. Hard / Soft Safety Warning Strip, Primary Blocker Gate, Required Notes, and Auto-Fix Banner.
-3. One-Page Customer Quote (strictly gated on `status == "ok"`) with itemized CAPEX table,
-   indicative payback range, and one-click Markdown quote download.
-4. Inverter Settings Card (Voltronic Prog map for Voltronic models, generic baseline card otherwise).
-5. Full Engineering Checks Audit Table (C1.1-C8.6).
+2. Customer Mode & Seller / Installer Mode:
+   - Customer Mode: swap verified panels, inverters, battery chemistry (LFP / Tall Tubular),
+     and BOS brand tier (Economy / Standard / Premium) with live safety re-verification.
+   - Seller / Installer Mode: customize shop branding and PKR unit prices for live quotations
+     while keeping all electrical & safety ratings engineering-locked.
+3. Hard / Soft Safety Warning Strip, Primary Blocker Gate, Required Notes, and Auto-Fix Banner.
+4. One-Page Verified Quote (strictly gated on `status == "ok"`) with itemized CAPEX table,
+   indicative payback range, and one-click PDF (.pdf) quote download.
+5. Inverter Settings Card (Voltronic Prog map for Voltronic models, generic baseline card otherwise).
+6. Full Engineering Checks Audit Table (C1.1-C8.6).
 """
 
 from __future__ import annotations
@@ -19,6 +24,19 @@ from typing import Any
 import streamlit as st
 
 from solarsizer_engine import run_design_pipeline
+from quote_pdf import (
+    BOS_TIER_LABELS,
+    build_quote_pdf,
+    compute_adjusted_capex,
+    make_quote_filename,
+)
+
+# Optional verified Pakistan equipment catalog (panels & inverters)
+try:
+    from equipment_catalog import VERIFIED_INVERTERS, VERIFIED_PANELS
+except Exception:
+    VERIFIED_PANELS = {}
+    VERIFIED_INVERTERS = {}
 
 # Optional wiring to the tool-calling chat backend (plug-and-play when agent.py is present)
 try:
@@ -230,6 +248,11 @@ PRICES_PKR = {
     "net_meter": (140000, 180000),
 }
 
+PRICES_PKR_TUBULAR = {
+    **PRICES_PKR,
+    "battery_unit": (52000, 62000),
+}
+
 GENERIC_PARAM_LABELS = {
     "work_mode": "Work / Output Priority",
     "charger_priority": "Charger Priority",
@@ -244,12 +267,37 @@ GENERIC_PARAM_LABELS = {
     "equalization": "Battery Equalization",
 }
 
+PRESET_NAMES = [
+    "Quetta Winter Overvoltage Auto-Fix (Demo Moment)",
+    "Quetta Home — 5 kW Voltronic / Veyron (Prog Map Demo)",
+    "Lahore Home — 10 kW 3-Phase Hybrid with LFP",
+    "Quetta Shop — 5 kW 3-Phase On-Grid",
+    "Islamabad 1-Phase Export Blocker (NEPRA Cap)",
+]
+
+
+def _get_panel_options() -> dict[str, dict[str, Any] | None]:
+    opts: dict[str, dict[str, Any] | None] = {"Preset Default (580W Baseline)": None}
+    for spec in VERIFIED_PANELS.values():
+        opts[spec["model"]] = spec
+    return opts
+
+
+def _get_inverter_options() -> dict[str, dict[str, Any] | None]:
+    opts: dict[str, dict[str, Any] | None] = {"Preset / Auto-Select": None}
+    for spec in VERIFIED_INVERTERS.values():
+        opts[spec["model"]] = spec
+    for spec in INVERTER_CATALOG:
+        if spec["model"] not in opts:
+            opts[spec["model"]] = spec
+    return opts
+
 
 def _format_payback_short(fin: dict[str, Any]) -> str:
     pb_flat = fin.get("PB_flat", fin.get("PB_simple"))
     pb_esc = fin.get("PB_escalated")
     if pb_flat is not None and pb_esc is not None:
-        return f"{pb_flat:.1f} – {pb_esc:.1f} yrs"
+        return f"{pb_esc:.1f} – {pb_flat:.1f} yrs"
     if pb_flat is not None:
         return f"{pb_flat:.1f} yrs"
     return "N/A (>25 yrs)"
@@ -260,24 +308,36 @@ def _format_payback_line(fin: dict[str, Any]) -> str:
     pb_esc = fin.get("PB_escalated")
     if pb_flat is not None and pb_esc is not None:
         return (
-            f"Indicative payback: {pb_flat:.2f} – {pb_esc:.2f} years "
-            "(flat tariff – 5%/yr tariff rise; indicative, prices not final)"
+            f"Indicative payback: {pb_esc:.2f} – {pb_flat:.2f} years "
+            "(5%/yr tariff rise – flat tariff; indicative, prices not final)"
         )
     if pb_flat is not None:
         return f"Indicative payback: {pb_flat:.2f} years (indicative, prices not final)"
     return "Indicative payback: >25 years / N/A (indicative, prices not final)"
 
 
-def run_preset(preset_name: str) -> dict[str, Any]:
+def run_preset(
+    preset_name: str,
+    module_override: dict[str, Any] | None = None,
+    inverter_override: dict[str, Any] | None = None,
+    battery_override: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Run one of the 5 verified demo scenarios directly through solarsizer_engine."""
+    mod = module_override or PANEL_580W
+    prices_for_bat = (
+        PRICES_PKR_TUBULAR
+        if (battery_override and battery_override.get("chemistry") == "lead_acid")
+        else PRICES_PKR
+    )
+
     if preset_name == "Quetta Home — 5 kW Voltronic / Veyron (Prog Map Demo)":
         return run_design_pipeline(
             city=CITIES["Quetta"],
-            module=PANEL_580W,
-            inverter_catalog=[INVERTER_CATALOG[5]],
-            battery_spec=BATTERY_LFP_51V,
+            module=mod,
+            inverter_catalog=[inverter_override] if inverter_override else [INVERTER_CATALOG[5]],
+            battery_spec=battery_override or BATTERY_LFP_51V,
             ampacity_table=AMPACITY_TABLE,
-            prices=PRICES_PKR,
+            prices=prices_for_bat,
             t_imp=55.0,
             t_exp=8.13,
             lengths_m=DEFAULT_LENGTHS_M,
@@ -293,11 +353,11 @@ def run_preset(preset_name: str) -> dict[str, Any]:
     if preset_name == "Quetta Winter Overvoltage Auto-Fix (Demo Moment)":
         return run_design_pipeline(
             city=CITIES["Quetta"],
-            module=PANEL_580W,
-            inverter_catalog=[INVERTER_CATALOG[1]],
-            battery_spec=BATTERY_LFP_51V,
+            module=mod,
+            inverter_catalog=[inverter_override] if inverter_override else [INVERTER_CATALOG[1]],
+            battery_spec=battery_override or BATTERY_LFP_51V,
             ampacity_table=AMPACITY_TABLE,
-            prices=PRICES_PKR,
+            prices=prices_for_bat,
             t_imp=55.0,
             t_exp=8.13,
             lengths_m=DEFAULT_LENGTHS_M,
@@ -313,8 +373,8 @@ def run_preset(preset_name: str) -> dict[str, Any]:
     if preset_name == "Quetta Shop — 5 kW 3-Phase On-Grid":
         return run_design_pipeline(
             city=CITIES["Quetta"],
-            module=PANEL_580W,
-            inverter_catalog=INVERTER_CATALOG,
+            module=mod,
+            inverter_catalog=[inverter_override] if inverter_override else INVERTER_CATALOG,
             battery_spec=None,
             ampacity_table=AMPACITY_TABLE,
             prices=PRICES_PKR,
@@ -335,11 +395,11 @@ def run_preset(preset_name: str) -> dict[str, Any]:
     if preset_name == "Islamabad 1-Phase Export Blocker (NEPRA Cap)":
         return run_design_pipeline(
             city=CITIES["Islamabad"],
-            module=PANEL_580W,
-            inverter_catalog=INVERTER_CATALOG,
-            battery_spec=BATTERY_LFP_51V,
+            module=mod,
+            inverter_catalog=[inverter_override] if inverter_override else INVERTER_CATALOG,
+            battery_spec=battery_override or BATTERY_LFP_51V,
             ampacity_table=AMPACITY_TABLE,
-            prices=PRICES_PKR,
+            prices=prices_for_bat,
             t_imp=55.0,
             t_exp=8.13,
             lengths_m=DEFAULT_LENGTHS_M,
@@ -354,11 +414,11 @@ def run_preset(preset_name: str) -> dict[str, Any]:
     # Default: Lahore Home 10 kW 3-Phase Hybrid LFP
     return run_design_pipeline(
         city=CITIES["Lahore"],
-        module=PANEL_580W,
-        inverter_catalog=INVERTER_CATALOG,
-        battery_spec=BATTERY_LFP_51V,
+        module=mod,
+        inverter_catalog=[inverter_override] if inverter_override else INVERTER_CATALOG,
+        battery_spec=battery_override or BATTERY_LFP_51V,
         ampacity_table=AMPACITY_TABLE,
-        prices=PRICES_PKR,
+        prices=prices_for_bat,
         t_imp=55.0,
         t_exp=8.13,
         lengths_m=DEFAULT_LENGTHS_M,
@@ -375,7 +435,11 @@ def run_preset(preset_name: str) -> dict[str, Any]:
     )
 
 
-def build_quote_markdown(result: dict[str, Any]) -> str:
+def build_quote_markdown(
+    result: dict[str, Any],
+    bos_tier: str = "Standard",
+    seller_config: dict[str, Any] | None = None,
+) -> str:
     """Build a downloadable Markdown summary of a verified solar quote."""
     d = result["design"]
     pv = d["pv"]
@@ -387,17 +451,27 @@ def build_quote_markdown(result: dict[str, Any]) -> str:
     settings = d["settings"]
     req_notes = result.get("required_notes", [])
 
+    capex_info = compute_adjusted_capex(fin, bos_tier=bos_tier, seller_config=seller_config)
+    is_seller = capex_info["is_seller"]
+    shop_name = (seller_config or {}).get("shop_name", "").strip() if is_seller else ""
+
     panel_w = int(round(pv.get("panel_p_mp", 580.0)))
-    pb_line = _format_payback_line(fin)
-    lines = [
-        "# SolarSizer-AI — Verified Rooftop Solar Quote",
-        "",
-    ]
+    title = (
+        f"# {shop_name} — Verified Rooftop Solar Quote (SolarSizer-AI)"
+        if shop_name else "# SolarSizer-AI — Verified Rooftop Solar Quote"
+    )
+    lines = [title, ""]
     if req_notes:
         lines.append("## Required Before Purchase")
         for note in req_notes:
             lines.append(f"- {note}")
         lines.append("")
+
+    capex_summary = (
+        f"- **Custom Shop Quote Total:** PKR {capex_info['total_custom']:,.0f}"
+        if is_seller
+        else f"- **Estimated CAPEX (as of {fin['price_as_of']}):** PKR {capex_info['total_low']:,.0f} - PKR {capex_info['total_high']:,.0f}"
+    )
 
     lines.extend([
         "## System Summary",
@@ -406,21 +480,32 @@ def build_quote_markdown(result: dict[str, Any]) -> str:
         f"- **Inverter:** {inv['selected_model']} ({inv['p_rated_kw']} kW, {inv.get('phase', 'N/A')})",
         f"- **Battery Bank:** {bat['E_batt_real']:.2f} kWh ({bat['N_units']} units, {bat['chemistry']})" if bat else "- **Battery Bank:** None (On-Grid System)",
         f"- **Expected Year-1 Generation:** {pv['E_yr_1']:,.0f} kWh/yr | **Roof Area:** {pv['A_need']:.1f} m2",
-        f"- **Estimated CAPEX (as of {fin['price_as_of']}):** PKR {fin['C_cap_low']:,.0f} - PKR {fin['C_cap_high']:,.0f}",
+        capex_summary,
         f"- **Estimated Year-1 Savings:** PKR {fin['S_1']:,.0f}",
-        f"- **{pb_line}**",
+        f"- **{capex_info['payback_line']}**",
         "",
-        "## Itemized Budgetary CAPEX (PKR)",
-        "| Item | Qty | Low (PKR) | High (PKR) |",
-        "| --- | --- | ---: | ---: |",
     ])
-    for item in fin.get("capex_breakdown", {}).values():
-        if item["qty"] == 0 and item["low"] == 0 and item["high"] == 0:
-            continue
+
+    if is_seller:
+        lines.extend([
+            "## Itemized Shop Quotation (PKR)",
+            "| Item | Qty | Unit Rate (PKR) | Line Total (PKR) |",
+            "| --- | --- | ---: | ---: |",
+        ])
+        for r in capex_info["rows"]:
+            lines.append(f"| {r['label']} | {r['qty_str']} | {r['custom_unit']:,.0f} | {r['custom_total']:,.0f} |")
+        lines.append(f"| **Total Quoted Price** | — | — | **{capex_info['total_custom']:,.0f}** |")
+    else:
+        lines.extend([
+            "## Itemized Budgetary CAPEX (PKR)",
+            "| Item | Qty | Low (PKR) | High (PKR) |",
+            "| --- | --- | ---: | ---: |",
+        ])
+        for r in capex_info["rows"]:
+            lines.append(f"| {r['label']} | {r['qty_str']} | {r['low']:,.0f} | {r['high']:,.0f} |")
         lines.append(
-            f"| {item['label']} | {item['qty']} {item['unit']} | {item['low']:,.0f} | {item['high']:,.0f} |"
+            f"| **Total Budgetary CAPEX** | — | **{capex_info['total_low']:,.0f}** | **{capex_info['total_high']:,.0f}** |"
         )
-    lines.append(f"| **Total Budgetary CAPEX** | — | **{fin['C_cap_low']:,.0f}** | **{fin['C_cap_high']:,.0f}** |")
 
     lines.extend([
         "",
@@ -434,6 +519,8 @@ def build_quote_markdown(result: dict[str, Any]) -> str:
         lines.append(
             f"- **Battery DC:** {bc['mm2']} mm2 XLPE (VD: {bc['vd_pct']}%) | Protection: {bb['rating_a']}A {bb['type']} ({bb['breaking_ka']} kA)"
         )
+    if not is_seller:
+        lines.append(f"- **BOS Brand Tier:** {BOS_TIER_LABELS.get(bos_tier, bos_tier)}")
 
     card = settings.get("settings_card") or {}
     lines.extend(["", "## Inverter Commissioning Settings (Baseline)"])
@@ -520,7 +607,6 @@ def render_safety_strip(result: dict[str, Any]) -> None:
         suffix = f"  \n*Before → After:* {' | '.join(details_parts)}" if details_parts else ""
         st.info(f"🔧 **Auto-Fix Applied ({fix['check_id']}):** {fix['action']}{suffix}")
 
-    # Show detailed hard fails if not already structured under primary_blocker / other_issues
     if not (status == "needs_input" and primary_blocker_id):
         for hf in hard_fails:
             st.error(f"**[{hf['id']}] {hf['name']}:** {hf['message']}  \n*Recommended Fix:* {hf.get('fix') or 'Adjust inputs.'}")
@@ -532,8 +618,12 @@ def render_safety_strip(result: dict[str, Any]) -> None:
         st.warning(f"⚠️ **[{sw['id']}] {sw['name']}:** {sw['message']}  \n*Advisory:* {sw.get('fix') or 'Verify on site.'}")
 
 
-def render_one_page_quote(result: dict[str, Any]) -> None:
-    """Render the One-Page Customer Quote (strictly gated on status == 'ok')."""
+def render_one_page_quote(
+    result: dict[str, Any],
+    bos_tier: str = "Standard",
+    seller_config: dict[str, Any] | None = None,
+) -> None:
+    """Render the One-Page Verified Quote (strictly gated on status == 'ok')."""
     if result.get("status") != "ok":
         st.info("Quote is hidden until all hard safety and regulatory checks pass (`status == 'ok'`).")
         return
@@ -546,19 +636,24 @@ def render_one_page_quote(result: dict[str, Any]) -> None:
     bos = d["bos"]
     fin = d["financials"]
 
-    panel_w = int(round(pv.get("panel_p_mp", 580.0)))
-    pb_val = _format_payback_short(fin)
-    pb_line = _format_payback_line(fin)
+    capex_info = compute_adjusted_capex(fin, bos_tier=bos_tier, seller_config=seller_config)
+    is_seller = capex_info["is_seller"]
+    shop_name = (seller_config or {}).get("shop_name", "").strip() if is_seller else ""
 
-    hdr_col, dl_col = st.columns([3.0, 1.2])
+    panel_w = int(round(pv.get("panel_p_mp", 580.0)))
+
+    hdr_col, pdf_col = st.columns([3.0, 1.3])
     with hdr_col:
-        st.subheader("📄 One-Page Verified Solar Quote")
-    with dl_col:
+        heading = f"📄 {shop_name} — Verified Quote" if shop_name else "📄 One-Page Verified Solar Quote"
+        st.subheader(heading)
+    with pdf_col:
+        pdf_bytes = build_quote_pdf(result, bos_tier=bos_tier, seller_config=seller_config)
         st.download_button(
-            label="⬇️ Download Quote (.md)",
-            data=build_quote_markdown(result),
-            file_name="solarsizer_verified_quote.md",
-            mime="text/markdown",
+            label="📄 Download Quote (.pdf)",
+            data=pdf_bytes,
+            file_name=make_quote_filename(shop_name, "pdf"),
+            mime="application/pdf",
+            type="primary",
             width="stretch",
         )
 
@@ -569,36 +664,56 @@ def render_one_page_quote(result: dict[str, Any]) -> None:
         c3.metric("Battery", f"{bat['E_batt_real']:.2f} kWh", f"{bat['N_units']} units ({bat['chemistry']})")
     else:
         c3.metric("Battery", "None", "On-Grid")
-    c4.metric("Payback", pb_val, f"Yr-1: PKR {fin['S_1']:,.0f}")
+    c4.metric("Payback", capex_info["payback_short"], f"Yr-1: PKR {fin['S_1']:,.0f}")
+
+    if is_seller:
+        capex_line = f"**Custom Shop Quote Total:** `PKR {capex_info['total_custom']:,.0f}`"
+    else:
+        capex_line = (
+            f"**Estimated Budgetary CAPEX (as of {fin['price_as_of']} | BOS Tier: {bos_tier}):** "
+            f"`PKR {capex_info['total_low']:,.0f} – PKR {capex_info['total_high']:,.0f}`"
+        )
 
     st.markdown(
-        f"**Estimated Budgetary CAPEX (as of {fin['price_as_of']}):** "
-        f"`PKR {fin['C_cap_low']:,.0f} – PKR {fin['C_cap_high']:,.0f}`  \n"
-        f"**{pb_line}**  \n"
+        f"{capex_line}  \n"
+        f"**{capex_info['payback_line']}**  \n"
         f"**String Configuration:** `{strings['N_strings']} string(s) × {strings['N_s']} panels` "
         f"(Cold $V_{{oc}}$: `{strings['V_oc_max_str']} V` | Hot $V_{{mp}}$: `{strings['V_mp_hot_str']} V` | DC/AC: `{strings['R_dc_ac']}`)  \n"
         f"**Expected Year-1 Generation:** `{pv['E_yr_1']:,.0f} kWh/yr` | **Estimated Roof Area:** `{pv['A_need']:.1f} m²`"
     )
 
-    breakdown = fin.get("capex_breakdown")
-    if breakdown:
-        with st.expander("💰 Itemized Budgetary CAPEX Breakdown (PKR)", expanded=True):
+    if capex_info["rows"]:
+        exp_title = "💰 Itemized Shop Quotation (PKR)" if is_seller else "💰 Itemized Budgetary CAPEX Breakdown (PKR)"
+        with st.expander(exp_title, expanded=True):
             capex_rows = []
-            for item in breakdown.values():
-                if item["qty"] == 0 and item["low"] == 0 and item["high"] == 0:
-                    continue
+            if is_seller:
+                for r in capex_info["rows"]:
+                    capex_rows.append({
+                        "Component": r["label"],
+                        "Qty": r["qty_str"],
+                        "Unit Rate (PKR)": f"{r['custom_unit']:,.0f}",
+                        "Line Total (PKR)": f"{r['custom_total']:,.0f}",
+                    })
                 capex_rows.append({
-                    "Component": item["label"],
-                    "Qty": f"{item['qty']} {item['unit']}",
-                    "Low (PKR)": f"{item['low']:,.0f}",
-                    "High (PKR)": f"{item['high']:,.0f}",
+                    "Component": "Total Quoted Price",
+                    "Qty": "—",
+                    "Unit Rate (PKR)": "—",
+                    "Line Total (PKR)": f"{capex_info['total_custom']:,.0f}",
                 })
-            capex_rows.append({
-                "Component": "Total Budgetary CAPEX",
-                "Qty": "—",
-                "Low (PKR)": f"{fin['C_cap_low']:,.0f}",
-                "High (PKR)": f"{fin['C_cap_high']:,.0f}",
-            })
+            else:
+                for r in capex_info["rows"]:
+                    capex_rows.append({
+                        "Component": r["label"],
+                        "Qty": r["qty_str"],
+                        "Low (PKR)": f"{r['low']:,.0f}",
+                        "High (PKR)": f"{r['high']:,.0f}",
+                    })
+                capex_rows.append({
+                    "Component": "Total Budgetary CAPEX",
+                    "Qty": "—",
+                    "Low (PKR)": f"{capex_info['total_low']:,.0f}",
+                    "High (PKR)": f"{capex_info['total_high']:,.0f}",
+                })
             st.table(capex_rows)
 
     with st.expander("🔌 Cables & Protection (BOS Summary)", expanded=False):
@@ -613,6 +728,10 @@ def render_one_page_quote(result: dict[str, Any]) -> None:
             bb = bos["protection"]["bat_breaker"]
             rows.append({"Circuit": "Battery DC", "Cable": f"{bc['mm2']} mm² XLPE", "Voltage Drop": f"{bc['vd_pct']}%", "Protection": f"{bb['rating_a']}A {bb['type']} ({bb['breaking_ka']} kA)"})
         st.table(rows)
+        if is_seller:
+            st.caption("Safety Lock: Cable gauges, breaker ratings, and SPD ratings are engineering-locked.")
+        else:
+            st.caption(f"BOS Brand Tier: {BOS_TIER_LABELS.get(bos_tier, bos_tier)}")
 
 
 def render_inverter_settings_card(result: dict[str, Any]) -> None:
@@ -693,8 +812,22 @@ def main() -> None:
         ]
     if "latest_result" not in st.session_state:
         st.session_state.latest_result = None
+    if "active_preset" not in st.session_state:
+        st.session_state.active_preset = PRESET_NAMES[0]
 
-    # --- Sidebar: Demo Presets & Backend Status ---
+    panel_options = _get_panel_options()
+    inverter_options = _get_inverter_options()
+
+    # Detect active battery chemistry so Seller Mode defaults match LFP vs Tall Tubular
+    active_bat_chem = "LFP"
+    if (
+        st.session_state.latest_result
+        and st.session_state.latest_result.get("design")
+        and st.session_state.latest_result["design"].get("battery")
+    ):
+        active_bat_chem = str(st.session_state.latest_result["design"]["battery"].get("chemistry", "LFP")).upper()
+
+    # --- Sidebar: Mode Toggle, Demo Presets, Equipment Customizer & Seller Prices ---
     with st.sidebar:
         st.title("☀️ SolarSizer-AI")
         st.caption("Deterministic Solar Engineering + Bilingual Assistant")
@@ -704,48 +837,132 @@ def main() -> None:
             st.info("🧪 Engine Direct Mode (waiting for `agent.py` wiring)")
 
         st.divider()
+        app_mode = st.radio(
+            "Workspace Mode",
+            ["👤 Customer Mode", "🏪 Seller / Installer Mode"],
+            index=0,
+        )
+        is_seller_mode = app_mode.startswith("🏪")
+
+        st.divider()
         st.subheader("Quick Demo Presets")
         preset = st.selectbox(
             "Choose a verified scenario:",
-            [
-                "Quetta Winter Overvoltage Auto-Fix (Demo Moment)",
-                "Quetta Home — 5 kW Voltronic / Veyron (Prog Map Demo)",
-                "Lahore Home — 10 kW 3-Phase Hybrid with LFP",
-                "Quetta Shop — 5 kW 3-Phase On-Grid",
-                "Islamabad 1-Phase Export Blocker (NEPRA Cap)",
-            ],
+            PRESET_NAMES,
+            index=PRESET_NAMES.index(st.session_state.active_preset)
+            if st.session_state.active_preset in PRESET_NAMES else 0,
         )
-        if st.button("▶ Run Selected Scenario", width="stretch", type="primary"):
-            res = run_preset(preset)
+
+        # Equipment & BOS Customizer (available in both modes; expanded by default only when user opens it)
+        bos_tier = "Standard"
+        with st.expander("🔧 Customize Equipment & BOS Tier", expanded=False):
+            st.caption("Swap verified hardware and re-run all 8 engineering & safety stages live.")
+            panel_label = st.selectbox("Solar Panel", list(panel_options.keys()))
+            inv_label = st.selectbox("Inverter", list(inverter_options.keys()))
+            bat_choice = st.selectbox(
+                "Battery Type",
+                [
+                    "Preset Default",
+                    "LFP 51.2V 100Ah (Phoenix RLR-5.1-X1)",
+                    "Tall Tubular 12V 200Ah (Osaka TA-2000 @ 50% DoD)",
+                ],
+            )
+            if not is_seller_mode:
+                bos_tier = st.select_slider(
+                    "BOS Quality Tier (Breakers, SPDs, Cables)",
+                    options=["Economy", "Standard", "Premium"],
+                    value="Standard",
+                )
+                st.caption(BOS_TIER_LABELS[bos_tier])
+
+            sel_panel = panel_options[panel_label]
+            sel_inverter = inverter_options[inv_label]
+            sel_battery = None
+            if bat_choice.startswith("LFP"):
+                sel_battery = BATTERY_LFP_51V
+            elif bat_choice.startswith("Tall Tubular"):
+                sel_battery = BATTERY_TUBULAR_12V
+
+        # Seller / Installer Mode Custom Pricing & Shop Branding
+        seller_config: dict[str, Any] | None = None
+        if is_seller_mode:
+            is_tubular = active_bat_chem == "LEAD_ACID"
+            bat_default = 57000 if is_tubular else 265000
+            bat_label = "Battery (PKR / 12V Tubular unit)" if is_tubular else "Battery (PKR / 51.2V LFP unit)"
+            with st.expander("🏪 Shop Branding & Custom Prices (PKR)", expanded=True):
+                shop_name = st.text_input("Shop / Company Name", value="", placeholder="e.g., Quetta Solar Solutions")
+                shop_contact = st.text_input("Phone / City (optional)", value="", placeholder="e.g., 0300-XXXXXXX | Quetta")
+                st.caption("Customize unit rates (PKR) — CAPEX & PDF quote update instantly:")
+                st.caption("PDF prints English / Roman letters only (Urdu script is left out).")
+                p_panel = st.number_input("Panel (PKR / panel)", min_value=5000, max_value=100000, value=19750, step=250)
+                p_inv = st.number_input("Inverter (PKR / unit)", min_value=50000, max_value=2000000, value=310000, step=5000)
+                p_bat = st.number_input(bat_label, min_value=15000, max_value=1000000, value=bat_default, step=2500, key=f"seller_bat_{active_bat_chem}")
+                p_struct = st.number_input("Structure (PKR / kWp)", min_value=3000, max_value=50000, value=14000, step=500)
+                p_bos = st.number_input("BOS, Cables & Protection (PKR)", min_value=10000, max_value=500000, value=80000, step=2500)
+                p_labour = st.number_input("Installation & Commissioning (PKR)", min_value=10000, max_value=300000, value=55000, step=2500)
+                p_netm = st.number_input("Net Meter / DISCO Fee (PKR)", min_value=0, max_value=500000, value=160000, step=5000)
+                seller_config = {
+                    "enabled": True,
+                    "shop_name": shop_name,
+                    "shop_contact": shop_contact,
+                    "prices": {
+                        "panel_unit": p_panel,
+                        "inverter": p_inv,
+                        "battery_unit": p_bat,
+                        "structure_per_kwp": p_struct,
+                        "bos_lump": p_bos,
+                        "labour": p_labour,
+                        "net_meter": p_netm,
+                    },
+                }
+
+        run_label = "▶ Run Selected Scenario" if not is_seller_mode else "▶ Run Selected Scenario (Seller)"
+        if st.button(run_label, width="stretch", type="primary"):
+            st.session_state.active_preset = preset
+            st.session_state.run_signature = (preset, panel_label, inv_label, bat_choice)
+            res = run_preset(
+                preset,
+                module_override=sel_panel,
+                inverter_override=sel_inverter,
+                battery_override=sel_battery,
+            )
             st.session_state.latest_result = res
             st.session_state.messages.append({"role": "user", "content": f"Run preset: {preset}"})
             status_msg = (
                 f"Design complete for **{preset}** (`status: {res['status']}`). "
-                "See the Safety Strip, One-Page Quote, and Inverter Settings Card below."
+                "See the Safety Strip, One-Page Quote (with PDF download), and Inverter Settings Card below."
             )
             st.session_state.messages.append({"role": "assistant", "content": status_msg})
+            st.rerun()  # re-render so Seller battery rate and report match the new result
 
         if st.button("🗑️ Clear Chat", width="stretch"):
             st.session_state.messages = st.session_state.messages[:1]
             st.session_state.latest_result = None
             st.rerun()
 
-    # --- Header with Demo Mode Badge ---
-    if BACKEND_AVAILABLE:
-        st.markdown("## ☀️ SolarSizer-AI")
-    else:
-        st.markdown(
-            "## ☀️ SolarSizer-AI &nbsp; "
-            "<span style='font-size:0.85rem; color:#6c757d; font-weight:normal;'>Demo mode</span>",
-            unsafe_allow_html=True,
-        )
+    # --- Header with Mode Badge ---
+    mode_tag = "Seller Mode" if is_seller_mode else ("Live AI" if BACKEND_AVAILABLE else "Demo mode")
+    st.markdown(
+        f"## ☀️ SolarSizer-AI &nbsp; "
+        f"<span style='font-size:0.85rem; color:#6c757d; font-weight:normal;'>{mode_tag}</span>",
+        unsafe_allow_html=True,
+    )
 
     # --- Stacked Layout (Phone-Friendly: Chat above, Report below) ---
     st.subheader("💬 Bilingual Solar Assistant (English / Roman Urdu)")
-    for msg in st.session_state.messages:
+    _all_msgs = st.session_state.messages
+    _recent_n = 6
+    if len(_all_msgs) > _recent_n:
+        with st.expander(f"Earlier messages ({len(_all_msgs) - _recent_n})", expanded=False):
+            for msg in _all_msgs[:-_recent_n]:
+                with st.chat_message(msg["role"]):
+                    st.markdown(msg["content"])
+    for msg in _all_msgs[-_recent_n:]:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
+    # st.chat_input at top level is pinned to the bottom of the screen on desktop and mobile,
+    # so all on-screen wording refers to "the chat box at the bottom of the screen".
     user_prompt = st.chat_input("e.g., Quetta mein ghar hai, 750 units bill, 4 ghante backup chahiye...")
     if user_prompt:
         st.session_state.messages.append({"role": "user", "content": user_prompt})
@@ -759,20 +976,27 @@ def main() -> None:
             if pipeline_result is not None:
                 st.session_state.latest_result = pipeline_result
         else:
-            # Standalone fallback until agent.py is connected
             lower = user_prompt.lower()
             if "quetta" in lower and ("shop" in lower or "dukan" in lower or "on-grid" in lower):
-                res = run_preset("Quetta Shop — 5 kW 3-Phase On-Grid")
+                chosen = "Quetta Shop — 5 kW 3-Phase On-Grid"
             elif "quetta" in lower:
-                res = run_preset("Quetta Winter Overvoltage Auto-Fix (Demo Moment)")
+                chosen = "Quetta Winter Overvoltage Auto-Fix (Demo Moment)"
             elif "islamabad" in lower or "5 kw" in lower or "single" in lower:
-                res = run_preset("Islamabad 1-Phase Export Blocker (NEPRA Cap)")
+                chosen = "Islamabad 1-Phase Export Blocker (NEPRA Cap)"
             else:
-                res = run_preset("Lahore Home — 10 kW 3-Phase Hybrid with LFP")
+                chosen = "Lahore Home — 10 kW 3-Phase Hybrid with LFP"
+            st.session_state.active_preset = chosen
+            st.session_state.run_signature = (chosen, panel_label, inv_label, bat_choice)
+            res = run_preset(
+                chosen,
+                module_override=sel_panel,
+                inverter_override=sel_inverter,
+                battery_override=sel_battery,
+            )
             st.session_state.latest_result = res
             reply_text = (
                 f"Engine run complete (`status: {res['status']}`). "
-                "Neeche safety checks, quote aur inverter settings check karein. "
+                "Chat ke neeche report mein safety checks, PDF quote aur inverter settings dekhein. "
                 "*(Note: Running in direct engine mode until `agent.py` is connected.)*"
             )
 
@@ -781,12 +1005,23 @@ def main() -> None:
 
     st.divider()
     if st.session_state.latest_result is not None:
+        _sig = st.session_state.get("run_signature")
+        if _sig is not None and _sig != (preset, panel_label, inv_label, bat_choice):
+            st.warning("Sidebar selections changed since the last run. Press Run to update this quote.")
         render_safety_strip(st.session_state.latest_result)
-        render_one_page_quote(st.session_state.latest_result)
+        render_one_page_quote(
+            st.session_state.latest_result,
+            bos_tier=bos_tier,
+            seller_config=seller_config,
+        )
         render_inverter_settings_card(st.session_state.latest_result)
         render_checks_audit(st.session_state.latest_result)
     else:
-        st.info("👈 Open the sidebar to select a **Quick Demo Preset** or type a prompt below in English / Roman Urdu to generate a verified solar design.")
+        st.info(
+            "Open the sidebar (the » / ☰ icon at the top-left) to pick a **Quick Demo Preset** "
+            "or switch between **Customer / Seller Mode**, or type in the chat box at the bottom of the "
+            "screen in English / Roman Urdu to generate a verified solar design."
+        )
 
 
 if __name__ == "__main__":

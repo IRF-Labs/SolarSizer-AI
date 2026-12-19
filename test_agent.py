@@ -1,0 +1,93 @@
+"""Offline tests for agent.py intake (LLM extractor stubbed; no network, no API key).
+Run: python -m unittest test_agent.py
+"""
+import unittest
+from unittest import mock
+
+import agent
+
+NULLS = {k: None for k in (
+    "city", "connection_phase", "system_mode", "bill_kwh_month", "bill_kwh_year", "export_wanted",
+    "backup_needed", "sanctioned_load_kw", "h_bk", "a_roof_m2", "export_approved", "approved_kw",
+    "grid_status", "profile", "battery_preference")}
+NULLS["appliances"] = []
+
+
+def chat(turns, llm=None):
+    """Play user turns through handle_chat_turn; LLM returns all-null (worst case) unless given."""
+    msgs = [{"role": "assistant", "content": "Assalam-o-Alaikum! Main SolarSizer-AI hoon."}]
+    out = []
+    with mock.patch.object(agent, "_extract_requirements", side_effect=lambda m: dict(llm or NULLS)):
+        for t in turns:
+            msgs.append({"role": "user", "content": t})
+            reply, res = agent.handle_chat_turn(t, msgs)
+            msgs.append({"role": "assistant", "content": reply})
+            out.append((reply, res))
+    return out
+
+
+class TestAgentIntake(unittest.TestCase):
+    def test_offgrid_never_asks_grid_questions_roman_urdu(self):
+        out = chat(["Quetta mein ghar hai, off-grid system chahiye", "1 phase, 600 units, 4 ghante backup, LFP"])
+        first, _ = out[0]
+        for word in ("export", "sanctioned", "net billing", "grid band"):
+            self.assertNotIn(word, first.lower())
+        reply, res = out[-1]
+        self.assertIsNotNone(res)
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["design"]["settings"]["charger_source_priority"], "OSO")
+        self.assertIn("Aap ka solar design", reply)
+
+    def test_shorthand_zero_exp_and_yes_do_not_loop(self):
+        out = chat(["Lahore, 3 phase, hybrid, 800 units", "Zero exp", "Yes", "4 hours", "LFP"])
+        replies = [r for r, _ in out]
+        for a, b in zip(replies, replies[1:]):
+            self.assertNotEqual(a, b, "agent repeated the same question verbatim")
+        self.assertEqual(out[-1][1]["status"], "ok")
+
+    def test_yes_answers_single_boolean_question(self):
+        msgs = [{"role": "assistant", "content": agent._PROMPTS_EN["backup_needed"]},
+                {"role": "user", "content": "Yes"}]
+        self.assertTrue(agent._rule_extract(msgs, {"Lahore": {}})["backup_needed"])
+        msgs = [{"role": "assistant", "content": agent._PROMPTS_RU["export_wanted"]},
+                {"role": "user", "content": "nahi"}]
+        self.assertFalse(agent._rule_extract(msgs, {"Lahore": {}})["export_wanted"])
+
+    def test_missing_fields_are_batched_in_one_message(self):
+        reply, res = chat(["I want solar"])[0]
+        self.assertIsNone(res)
+        for key in ("city", "system_mode", "connection_phase", "usage"):
+            self.assertIn(agent._PROMPTS_EN[key], reply)
+
+    def test_ongrid_skips_backup_and_battery(self):
+        reply, res = chat(["Quetta shop, 3 phase, on-grid, 700 units, net metering, sanctioned load 10 kW"])[0]
+        self.assertIsNotNone(res, reply)
+        self.assertEqual(res["status"], "ok")
+        self.assertIsNone(res["design"]["battery"])
+
+    def test_roman_urdu_blocker_summary(self):
+        reply, res = chat(["Islamabad mein ghar hai, 1 phase, hybrid, 1500 units, net metering chahiye, "
+                           "sanctioned load 10 kW, 4 ghante backup, LFP"])[0]
+        self.assertIsNotNone(res)
+        self.assertIn(res["status"], ("needs_input", "hard_fail"))
+        self.assertTrue(reply.startswith("Design rok diya gaya") or reply.startswith("Engineering checks ne"))
+        self.assertIn("Engineering tafseel", reply)
+        self.assertNotIn("Primary blocker", reply)
+        self.assertNotIn("Recommended action", reply)
+
+    def test_tubular_uses_tubular_prices(self):
+        _, res = chat(["Quetta, 1 phase, off-grid, 300 units, 4 hours backup, tubular"])[-1]
+        self.assertEqual(res["status"], "ok")
+        unit = res["design"]["financials"]["capex_breakdown"]["battery"]
+        self.assertLessEqual(unit.get("unit_high", unit.get("high", 0)) / max(unit.get("qty", 1), 1), 62000 * 1.01)
+
+    def test_works_without_llm_key(self):
+        msgs = [{"role": "user", "content": "Quetta, 1 phase, off-grid, 600 units, 4 hours, LFP"}]
+        with mock.patch.object(agent, "_get_api_key", return_value=None):
+            reply, res = agent.handle_chat_turn(msgs[0]["content"], msgs)
+        self.assertIsNotNone(res, reply)
+        self.assertEqual(res["status"], "ok")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

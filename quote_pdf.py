@@ -1,0 +1,587 @@
+"""
+SolarSizer-AI — Verified Solar Quotation PDF Generator (quote_pdf.py)
+=====================================================================
+Generates a clean, mobile- and print-ready A4 PDF engineering quotation
+from a verified `solarsizer_engine.run_design_pipeline()` result dictionary.
+
+Supports:
+- Customer Mode (budgetary Low-High PKR range + BOS brand tier)
+- Seller / Installer Mode (custom shop branding + custom PKR unit prices)
+
+Zero changes to solarsizer_engine.py — purely a presentation layer.
+"""
+
+from __future__ import annotations
+
+import io
+import re
+from typing import Any
+
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.platypus import (
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
+
+# Color Palette (Clean Engineering Navy + Solar Amber)
+NAVY = colors.HexColor("#1B365D")
+AMBER = colors.HexColor("#D97706")
+AMBER_BG = colors.HexColor("#FEF3C7")
+AMBER_BORDER = colors.HexColor("#F59E0B")
+SLATE_BG = colors.HexColor("#F1F5F9")
+LIGHT_GRAY = colors.HexColor("#E2E8F0")
+TEXT_DARK = colors.HexColor("#0F172A")
+TEXT_MUTED = colors.HexColor("#475569")
+WHITE = colors.white
+
+GENERIC_PARAM_LABELS = {
+    "work_mode": "Work / Output Priority",
+    "charger_priority": "Charger Priority",
+    "bulk_chg_v": "Bulk / Absorption Voltage (V)",
+    "float_chg_v": "Float Voltage (V)",
+    "low_dc_cutoff_v": "Low DC Cut-Off Voltage (V)",
+    "back_to_grid_v": "Back-to-Grid Voltage (V)",
+    "back_to_batt_v": "Back-to-Battery Voltage (V)",
+    "max_chg_curr_a": "Max Total Charge Current (A)",
+    "max_ac_chg_curr_a": "Max AC Charge Current (A)",
+    "export_power_limit_w": "Grid Export Power Limit (W)",
+    "equalization": "Battery Equalization",
+}
+
+BOS_TIER_LABELS = {
+    "Economy": "Economy (TOMZN / CNC — verified electrical ratings locked)",
+    "Standard": "Standard (Market Midpoint — verified electrical ratings locked)",
+    "Premium": "Premium (CHINT / Schneider — verified electrical ratings locked)",
+}
+
+
+def _safe_text(text: Any) -> str:
+    """Normalize text for ReportLab Paragraph XML and Helvetica encoding."""
+    s = str(text if text is not None else "")
+    replacements = {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "—": "-",
+        "–": "-",
+        "×": "x",
+        "²": "2",
+        "≤": "<=",
+        "≥": ">=",
+        "→": "->",
+        "\u00a0": " ",
+    }
+    for k, v in replacements.items():
+        s = s.replace(k, v)
+    # Helvetica has no Urdu/Arabic glyphs (they print as boxes): keep Latin-1 text only.
+    s = s.encode("latin-1", "ignore").decode("latin-1").strip()
+    return s
+
+
+def make_quote_filename(shop_name: str = "", ext: str = "pdf") -> str:
+    """Return a clean, filesystem-safe quotation filename."""
+    clean = re.sub(r"[^a-zA-Z0-9]+", "_", shop_name.strip()).strip("_").lower()
+    if clean:
+        return f"{clean[:40]}_solar_quote.{ext}"
+    return f"solarsizer_verified_quote.{ext}"
+
+
+def _calc_escalated_payback(capex: float, s1: float, escalation: float = 0.05, max_years: int = 25) -> float | None:
+    """Approximate cumulative payback: whole year-1 saving escalated 5%/yr (the engine's own
+    PB_escalated also applies degradation and fixed O&M, so values can differ by ~0.05 yr)."""
+    if capex <= 0 or s1 <= 0:
+        return None
+    cum = 0.0
+    for yr in range(1, max_years + 1):
+        s_n = s1 * ((1.0 + escalation) ** (yr - 1))
+        prev_cum = cum
+        cum += s_n
+        if cum >= capex:
+            frac = (capex - prev_cum) / s_n if s_n > 0 else 0.0
+            return round((yr - 1) + max(0.0, min(1.0, frac)), 2)
+    return None
+
+
+def compute_adjusted_capex(
+    fin: dict[str, Any],
+    bos_tier: str = "Standard",
+    seller_config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """
+    Compute display CAPEX rows and totals without mutating the frozen engine dict.
+    """
+    breakdown = fin.get("capex_breakdown", {})
+    s1 = float(fin.get("S_1") or 0.0)
+    is_seller = bool(seller_config and seller_config.get("enabled"))
+    custom_prices = (seller_config or {}).get("prices", {})
+
+    seller_key_map = {
+        "panels": "panel_unit",
+        "inverter": "inverter",
+        "battery": "battery_unit",
+        "structure": "structure_per_kwp",
+        "bos": "bos_lump",
+        "labour": "labour",
+        "net_meter": "net_meter",
+    }
+
+    rows: list[dict[str, Any]] = []
+    total_low = 0.0
+    total_high = 0.0
+    total_custom = 0.0
+
+    for key, item in breakdown.items():
+        qty = float(item.get("qty", 0))
+        low = float(item.get("low", 0))
+        high = float(item.get("high", 0))
+        if qty == 0 and low == 0 and high == 0:
+            continue
+
+        # Apply BOS brand tier adjustment in Customer Mode (keeps electrical ratings locked)
+        if key == "bos" and not is_seller:
+            mid = (low + high) / 2.0
+            if bos_tier == "Economy":
+                high = round(mid)
+            elif bos_tier == "Premium":
+                low = round(mid)
+
+        unit = item.get("unit", "")
+        qty_str = f"{int(qty) if qty.is_integer() else round(qty, 2)} {unit}".strip()
+
+        if is_seller:
+            sk = seller_key_map.get(key)
+            if sk and sk in custom_prices and custom_prices[sk] is not None:
+                unit_rate = float(custom_prices[sk])
+                line_total = round(qty * unit_rate)
+            else:
+                line_total = round((low + high) / 2.0)
+                unit_rate = round(line_total / qty) if qty > 0 else line_total
+            total_custom += line_total
+            rows.append({
+                "label": item["label"],
+                "qty_str": qty_str,
+                "custom_unit": unit_rate,
+                "custom_total": line_total,
+                "low": low,
+                "high": high,
+            })
+        else:
+            total_low += low
+            total_high += high
+            rows.append({
+                "label": item["label"],
+                "qty_str": qty_str,
+                "custom_unit": None,
+                "custom_total": None,
+                "low": low,
+                "high": high,
+            })
+
+    if is_seller:
+        pb_flat = round(total_custom / s1, 2) if (s1 > 0 and (total_custom / s1) <= 25.0) else None
+        pb_esc = _calc_escalated_payback(total_custom, s1, escalation=0.05)
+        if pb_flat is not None and pb_esc is not None:
+            pb_short = f"{pb_esc:.1f} - {pb_flat:.1f} yrs"
+            pb_line = (
+                f"Indicative payback: {pb_esc:.2f} - {pb_flat:.2f} years "
+                "(5%/yr tariff rise - flat tariff; custom shop quote)"
+            )
+        elif pb_flat is not None:
+            pb_short = f"{pb_flat:.1f} yrs"
+            pb_line = f"Indicative payback: {pb_flat:.2f} years (custom shop quote)"
+        else:
+            pb_short = "N/A (>25 yrs)"
+            pb_line = "Indicative payback: >25 years / N/A (custom shop quote)"
+        return {
+            "is_seller": True,
+            "rows": rows,
+            "total_low": total_custom,
+            "total_high": total_custom,
+            "total_custom": total_custom,
+            "payback_short": pb_short,
+            "payback_line": pb_line,
+        }
+
+    # Customer Mode payback: preserve exact engine PB when Standard tier, else compute cleanly
+    eng_low = float(fin.get("C_cap_low") or 0.0)
+    eng_high = float(fin.get("C_cap_high") or 0.0)
+    if bos_tier == "Standard" or (abs(total_low - eng_low) < 1 and abs(total_high - eng_high) < 1):
+        pb_flat = fin.get("PB_flat", fin.get("PB_simple"))
+        pb_esc = fin.get("PB_escalated")
+    else:
+        mid_cap = (total_low + total_high) / 2.0
+        pb_flat = round(mid_cap / s1, 2) if (s1 > 0 and (mid_cap / s1) <= 25.0) else None
+        pb_esc = _calc_escalated_payback(mid_cap, s1, escalation=0.05)
+
+    if pb_flat is not None and pb_esc is not None:
+        pb_short = f"{pb_esc:.1f} - {pb_flat:.1f} yrs"
+        pb_line = (
+            f"Indicative payback: {pb_esc:.2f} - {pb_flat:.2f} years "
+            "(5%/yr tariff rise - flat tariff; indicative, prices not final)"
+        )
+    elif pb_flat is not None:
+        pb_short = f"{pb_flat:.1f} yrs"
+        pb_line = f"Indicative payback: {pb_flat:.2f} years (indicative, prices not final)"
+    else:
+        pb_short = "N/A (>25 yrs)"
+        pb_line = "Indicative payback: >25 years / N/A (indicative, prices not final)"
+
+    return {
+        "is_seller": False,
+        "rows": rows,
+        "total_low": total_low,
+        "total_high": total_high,
+        "total_custom": None,
+        "payback_short": pb_short,
+        "payback_line": pb_line,
+    }
+
+
+def build_quote_pdf(
+    result: dict[str, Any],
+    bos_tier: str = "Standard",
+    seller_config: dict[str, Any] | None = None,
+) -> bytes:
+    """Build a crisp A4 engineering quotation PDF and return raw PDF bytes."""
+    d = result["design"]
+    pv = d["pv"]
+    inv = d["inverter"]
+    strings = d["strings"]
+    bat = d["battery"]
+    bos = d["bos"]
+    fin = d["financials"]
+    settings = d["settings"]
+    req_notes = result.get("required_notes", [])
+
+    capex_info = compute_adjusted_capex(fin, bos_tier=bos_tier, seller_config=seller_config)
+    is_seller = capex_info["is_seller"]
+    shop_name = (seller_config or {}).get("shop_name", "").strip() if is_seller else ""
+    shop_contact = (seller_config or {}).get("shop_contact", "").strip() if is_seller else ""
+
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=14 * mm,
+        rightMargin=14 * mm,
+        topMargin=12 * mm,
+        bottomMargin=12 * mm,
+        title="SolarSizer-AI Verified Solar Quote",
+    )
+
+    styles = getSampleStyleSheet()
+    s_title = ParagraphStyle(
+        "QuoteTitle", parent=styles["Normal"], fontName="Helvetica-Bold",
+        fontSize=14.5, leading=17.5, textColor=WHITE,
+    )
+    s_subtitle = ParagraphStyle(
+        "QuoteSubtitle", parent=styles["Normal"], fontName="Helvetica",
+        fontSize=8.3, leading=11, textColor=colors.HexColor("#E2E8F0"),
+    )
+    s_sec = ParagraphStyle(
+        "SecHeading", parent=styles["Normal"], fontName="Helvetica-Bold",
+        fontSize=9.8, leading=13, textColor=NAVY, spaceBefore=6, spaceAfter=3,
+    )
+    s_body = ParagraphStyle(
+        "Body", parent=styles["Normal"], fontName="Helvetica",
+        fontSize=8.4, leading=11.5, textColor=TEXT_DARK,
+    )
+    s_small = ParagraphStyle(
+        "Small", parent=styles["Normal"], fontName="Helvetica",
+        fontSize=7.5, leading=10, textColor=TEXT_MUTED,
+    )
+    s_warn = ParagraphStyle(
+        "Warn", parent=styles["Normal"], fontName="Helvetica-Bold",
+        fontSize=8.1, leading=11, textColor=colors.HexColor("#92400E"),
+    )
+    s_kpi_lbl = ParagraphStyle(
+        "KpiLbl", parent=styles["Normal"], fontName="Helvetica-Bold",
+        fontSize=7.2, leading=9, textColor=TEXT_MUTED,
+    )
+    s_kpi_val = ParagraphStyle(
+        "KpiVal", parent=styles["Normal"], fontName="Helvetica-Bold",
+        fontSize=10.8, leading=13.5, textColor=NAVY,
+    )
+    s_kpi_sub = ParagraphStyle(
+        "KpiSub", parent=styles["Normal"], fontName="Helvetica",
+        fontSize=7.2, leading=9.5, textColor=TEXT_DARK,
+    )
+
+    story: list[Any] = []
+    usable_w = A4[0] - 28 * mm  # ~182 mm
+
+    # 1. Header Banner
+    main_title = (
+        f"{_safe_text(shop_name)} - Verified Rooftop Solar Quote"
+        if shop_name else "SolarSizer-AI - Verified Rooftop Solar Quote"
+    )
+    sub_parts = [f"Price Basis: {_safe_text(fin.get('price_as_of', '2026-12-17'))}"]
+    if is_seller:
+        sub_parts.append("Installer / Seller Custom Quote (Powered by SolarSizer-AI)")
+        if shop_contact:
+            sub_parts.append(_safe_text(shop_contact))
+    else:
+        sub_parts.append(f"BOS Tier: {_safe_text(bos_tier)}")
+    sub_parts.append("All Hard Safety Checks Passed")
+
+    hdr_table = Table(
+        [
+            [Paragraph(main_title, s_title)],
+            [Paragraph(" | ".join(sub_parts), s_subtitle)],
+        ],
+        colWidths=[usable_w],
+    )
+    hdr_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), NAVY),
+        ("LINEBELOW", (0, 1), (-1, 1), 2.5, AMBER),
+        ("LEFTPADDING", (0, 0), (-1, -1), 10),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+        ("TOPPADDING", (0, 0), (0, 0), 8),
+        ("BOTTOMPADDING", (0, 0), (0, 0), 2),
+        ("TOPPADDING", (0, 1), (0, 1), 0),
+        ("BOTTOMPADDING", (0, 1), (0, 1), 7),
+    ]))
+    story.append(hdr_table)
+    story.append(Spacer(1, 5))
+
+    # 2. Required Before Purchase Callout (if any)
+    if req_notes:
+        note_lines = "<br/>".join(f"- {_safe_text(n)}" for n in req_notes)
+        warn_tbl = Table(
+            [[Paragraph(f"REQUIRED BEFORE PURCHASE:<br/>{note_lines}", s_warn)]],
+            colWidths=[usable_w],
+        )
+        warn_tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), AMBER_BG),
+            ("BOX", (0, 0), (-1, -1), 0.8, AMBER_BORDER),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ]))
+        story.append(warn_tbl)
+        story.append(Spacer(1, 5))
+
+    # 3. 4-Column KPI Summary Strip
+    panel_w = int(round(pv.get("panel_p_mp", 580.0)))
+    bat_val = f"{bat['E_batt_real']:.2f} kWh" if bat else "None"
+    bat_sub = f"{bat['N_units']} units ({bat['chemistry']})" if bat else "On-Grid System"
+
+    kpi_cells = [
+        [
+            Paragraph("PV ARRAY", s_kpi_lbl),
+            Paragraph("INVERTER", s_kpi_lbl),
+            Paragraph("BATTERY BANK", s_kpi_lbl),
+            Paragraph("INDICATIVE PAYBACK", s_kpi_lbl),
+        ],
+        [
+            Paragraph(f"{strings['P_pv_real_final']:.2f} kWp", s_kpi_val),
+            Paragraph(f"{inv['p_rated_kw']} kW", s_kpi_val),
+            Paragraph(_safe_text(bat_val), s_kpi_val),
+            Paragraph(_safe_text(capex_info["payback_short"]), s_kpi_val),
+        ],
+        [
+            Paragraph(_safe_text(f"{strings['N_mod_final']} x {panel_w}W"), s_kpi_sub),
+            Paragraph(_safe_text(inv["selected_model"]), s_kpi_sub),
+            Paragraph(_safe_text(bat_sub), s_kpi_sub),
+            Paragraph(_safe_text(f"Yr-1 Savings: PKR {fin['S_1']:,.0f}"), s_kpi_sub),
+        ],
+    ]
+    kpi_tbl = Table(kpi_cells, colWidths=[usable_w * 0.21, usable_w * 0.32, usable_w * 0.21, usable_w * 0.26])
+    kpi_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), SLATE_BG),
+        ("BOX", (0, 0), (-1, -1), 0.6, LIGHT_GRAY),
+        ("LINEBEFORE", (1, 0), (-1, -1), 0.5, LIGHT_GRAY),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, 0), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, 0), 1),
+        ("TOPPADDING", (0, 1), (-1, 1), 1),
+        ("BOTTOMPADDING", (0, 1), (-1, 1), 1),
+        ("TOPPADDING", (0, 2), (-1, 2), 1),
+        ("BOTTOMPADDING", (0, 2), (-1, 2), 5),
+    ]))
+    story.append(kpi_tbl)
+    story.append(Spacer(1, 4))
+
+    # Clean 3-line Technical Highlights (no orphan wraps)
+    tech_html = (
+        f"<b>Module:</b> {_safe_text(pv.get('panel_model', f'{panel_w}W Module'))} &nbsp;|&nbsp; "
+        f"<b>Year-1 Generation:</b> {pv['E_yr_1']:,.0f} kWh/yr &nbsp;|&nbsp; "
+        f"<b>Roof Area:</b> {pv['A_need']:.1f} m2<br/>"
+        f"<b>Strings:</b> {strings['N_strings']} x {strings['N_s']} panels "
+        f"(Cold Voc: {strings['V_oc_max_str']} V | Hot Vmp: {strings['V_mp_hot_str']} V | DC/AC Ratio: {strings['R_dc_ac']})<br/>"
+        f"<b>{_safe_text(capex_info['payback_line'])}</b>"
+    )
+    story.append(Paragraph(tech_html, s_body))
+
+    # 4. Itemized CAPEX Table
+    story.append(Paragraph("Itemized Budgetary CAPEX (PKR)" if not is_seller else "Itemized Shop Quotation (PKR)", s_sec))
+    if is_seller:
+        cap_data = [["Component", "Qty", "Unit Rate (PKR)", "Line Total (PKR)"]]
+        for r in capex_info["rows"]:
+            cap_data.append([
+                Paragraph(_safe_text(r["label"]), s_body),
+                _safe_text(r["qty_str"]),
+                f"{r['custom_unit']:,.0f}",
+                f"{r['custom_total']:,.0f}",
+            ])
+        cap_data.append([
+            Paragraph("<b>Total Quoted Price</b>", s_body),
+            "",
+            "",
+            Paragraph(f"<b>PKR {capex_info['total_custom']:,.0f}</b>", s_body),
+        ])
+        cap_widths = [usable_w * 0.46, usable_w * 0.16, usable_w * 0.18, usable_w * 0.20]
+    else:
+        cap_data = [["Component", "Qty", "Low (PKR)", "High (PKR)"]]
+        for r in capex_info["rows"]:
+            cap_data.append([
+                Paragraph(_safe_text(r["label"]), s_body),
+                _safe_text(r["qty_str"]),
+                f"{r['low']:,.0f}",
+                f"{r['high']:,.0f}",
+            ])
+        cap_data.append([
+            Paragraph("<b>Total Budgetary CAPEX</b>", s_body),
+            "",
+            Paragraph(f"<b>{capex_info['total_low']:,.0f}</b>", s_body),
+            Paragraph(f"<b>{capex_info['total_high']:,.0f}</b>", s_body),
+        ])
+        cap_widths = [usable_w * 0.48, usable_w * 0.16, usable_w * 0.18, usable_w * 0.18]
+
+    cap_tbl = Table(cap_data, colWidths=cap_widths)
+    cap_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), NAVY),
+        ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8.2),
+        ("ALIGN", (2, 0), (-1, -1), "RIGHT"),
+        ("ALIGN", (1, 0), (1, -1), "CENTER"),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -2), [WHITE, SLATE_BG]),
+        ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#DBEAFE")),
+        ("GRID", (0, 0), (-1, -1), 0.4, LIGHT_GRAY),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
+    ]))
+    story.append(cap_tbl)
+
+    # 5. Cables & Protection (BOS)
+    story.append(Paragraph("Cables & Protection (BOS - Verified Electrical Ratings)", s_sec))
+    pv_c = bos["cables"]["pv"]
+    ac_c = bos["cables"]["ac"]
+    bos_data = [
+        ["Circuit", "Cable Spec", "VD %", "Protection Device"],
+        [
+            "PV DC String",
+            f"{pv_c['mm2']} mm2 H1Z2Z2-K",
+            f"{pv_c['vd_pct']}%",
+            _safe_text(f"{bos['protection']['pv_spd']['type']} ({bos['protection']['pv_spd']['ucpv_v']} V)"),
+        ],
+        [
+            "AC Output",
+            f"{ac_c['mm2']} mm2 Cu",
+            f"{ac_c['vd_pct']}%",
+            _safe_text(f"{bos['protection']['ac_breaker']['poles']}P {bos['protection']['ac_breaker']['rating_a']}A MCB + 30mA Type A RCD"),
+        ],
+    ]
+    if bos["cables"]["battery"]:
+        bc = bos["cables"]["battery"]
+        bb = bos["protection"]["bat_breaker"]
+        bos_data.append([
+            "Battery DC",
+            f"{bc['mm2']} mm2 XLPE",
+            f"{bc['vd_pct']}%",
+            _safe_text(f"{bb['rating_a']}A {bb['type']} ({bb['breaking_ka']} kA)"),
+        ])
+    bos_tbl = Table(bos_data, colWidths=[usable_w * 0.18, usable_w * 0.24, usable_w * 0.10, usable_w * 0.48])
+    bos_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), NAVY),
+        ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8.0),
+        ("ALIGN", (2, 0), (2, -1), "CENTER"),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, SLATE_BG]),
+        ("GRID", (0, 0), (-1, -1), 0.4, LIGHT_GRAY),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    story.append(bos_tbl)
+    story.append(Spacer(1, 2))
+    if is_seller:
+        story.append(Paragraph(
+            "<i>Safety Lock: All cable gauges, breaker ratings, and SPD ratings above are engineering-locked "
+            "and verified against IEC/PEC limits (seller mode customizes pricing only).</i>",
+            s_small,
+        ))
+    else:
+        tier_desc = BOS_TIER_LABELS.get(bos_tier, BOS_TIER_LABELS["Standard"])
+        story.append(Paragraph(f"<i>BOS Brand Tier: {_safe_text(tier_desc)}</i>", s_small))
+
+    # 6. Inverter Commissioning Settings
+    story.append(Paragraph("Inverter Commissioning Settings (Engineering Baseline)", s_sec))
+    card = settings.get("settings_card") or {}
+    if card.get("brand_map"):
+        prog_map = card.get("program_map") or settings.get("voltronic_program_map", {})
+        set_data = [["Program / Parameter", "Recommended Setting"]]
+        for k, v in prog_map.items():
+            set_data.append([_safe_text(k), _safe_text(v)])
+    else:
+        if card.get("note"):
+            story.append(Paragraph(f"<i>{_safe_text(card['note'])}</i>", s_small))
+            story.append(Spacer(1, 2))
+        rec_vals = card.get("recommended_values", {})
+        set_data = [["Parameter", "Recommended Value"]]
+        for k, v in rec_vals.items():
+            label = GENERIC_PARAM_LABELS.get(k, k.replace("_", " ").title())
+            set_data.append([_safe_text(label), _safe_text(v)])
+
+    if len(set_data) > 1:
+        pairs = set_data[1:]
+        compact_rows = [[set_data[0][0], set_data[0][1], set_data[0][0], set_data[0][1]]]
+        half = (len(pairs) + 1) // 2
+        for i in range(half):
+            left = pairs[i]
+            right = pairs[i + half] if (i + half) < len(pairs) else ["", ""]
+            compact_rows.append([left[0], left[1], right[0], right[1]])
+
+        set_tbl = Table(
+            compact_rows,
+            colWidths=[usable_w * 0.33, usable_w * 0.17, usable_w * 0.33, usable_w * 0.17],
+        )
+        set_tbl.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), NAVY),
+            ("TEXTCOLOR", (0, 0), (-1, 0), WHITE),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 7.6),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [WHITE, SLATE_BG]),
+            ("GRID", (0, 0), (-1, -1), 0.4, LIGHT_GRAY),
+            ("LEFTPADDING", (0, 0), (-1, -1), 4),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+        ]))
+        story.append(set_tbl)
+
+    # 7. Footer Disclaimer
+    story.append(Spacer(1, 6))
+    story.append(Paragraph(
+        "<i>Note: Budgetary engineering estimate (indicative; market prices subject to confirmation). "
+        "Final site installation, earthing resistance, and inverter commissioning parameters must be "
+        "verified on site by a qualified electrical engineer / PEC-licensed installer.</i>",
+        s_small,
+    ))
+
+    doc.build(story)
+    return buf.getvalue()
