@@ -934,7 +934,8 @@ class TestSolarSizerEngine(unittest.TestCase):
         )
         c_cap_mid = 0.5 * (fin_ze["C_cap_low"] + fin_ze["C_cap_high"])
         gross_base = fin_ze["S_1"] + 0.01 * c_cap_mid
-        t_imp_exact_25 = 55.0 * ((c_cap_mid / 25.0) + 0.01 * c_cap_mid) / gross_base
+        # (1 + 1e-6): S_1 is rounded to whole PKR in the result, so aim a hair inside the boundary (float-safe).
+        t_imp_exact_25 = 55.0 * ((c_cap_mid / 25.0) + 0.01 * c_cap_mid) / gross_base * (1.0 + 1e-6)
         fin_25, checks_25 = calc_cost_and_payback(
             strings, inv, bat, {}, PRICES_PKR,
             t_imp=t_imp_exact_25, t_exp=0.0, profile="home", export_mode="zero_export",
@@ -942,6 +943,44 @@ class TestSolarSizerEngine(unittest.TestCase):
         )
         self.assertEqual(fin_25["PB_flat"], 25.0)
         self.assertTrue(_get_check(checks_25, "C7.3")["passed"])
+
+    def test_savings_one_self_consumption_model(self):
+        """Zero export never saves more than net billing (same house); off-grid savings are capped by what the system can serve."""
+        strings = {"N_mod_final": 10, "P_pv_real_final": 5.8}
+        inv = INVERTER_CATALOG[2]
+        lfp = {"N_units": 2, "chemistry": "LFP", "E_batt_real": 10.0, "dod": 0.8, "eta_dis": 0.97}
+
+        def run(mode, bat, e_day=24.0):
+            fin, _ = calc_cost_and_payback(
+                strings, inv, bat, {}, PRICES_PKR, t_imp=55.0, t_exp=8.13, profile="home",
+                export_mode=mode, e_yr_1=9500.0, e_day=e_day,
+            )
+            return fin
+
+        # Same house: zero export <= net billing, with and without a battery (concrete values).
+        self.assertEqual(run("net_billing", lfp)["S_1"], 374784.0)
+        self.assertEqual(run("zero_export", lfp)["S_1"], 353213.0)
+        self.assertEqual(run("net_billing", None)["S_1"], 243341.0)
+        self.assertEqual(run("zero_export", None)["S_1"], 197000.0)
+        for bat in (lfp, None):
+            self.assertLessEqual(run("zero_export", bat)["S_1"], run("net_billing", bat)["S_1"])
+
+        # Off-grid: a smaller battery serves less energy, so it saves less; a big battery serves the whole load.
+        small = {"N_units": 1, "chemistry": "LFP", "E_batt_real": 2.5, "dod": 0.8, "eta_dis": 0.97}
+        big = {"N_units": 4, "chemistry": "LFP", "E_batt_real": 40.0, "dod": 0.8, "eta_dis": 0.97}
+        s_small, s_mid, s_big = (run("off_grid", b) for b in (small, lfp, big))
+        self.assertLess(s_small["S_1"], s_mid["S_1"])
+        self.assertLess(s_mid["S_1"], s_big["S_1"])
+        self.assertAlmostEqual(s_small["self_consumption_share"], 0.4768, places=3)
+        self.assertAlmostEqual(s_big["self_consumption_share"], 1.0, places=6)
+        self.assertEqual(s_mid["S_1"], 328176.0)
+        # When the yearly load is smaller than what the share would claim, the reported share is the real one.
+        tiny = run("zero_export", lfp, e_day=10.0)
+        self.assertAlmostEqual(tiny["self_consumption_share"], 3650.0 / 9500.0, places=6)
+        # Off-grid with no known daily load: no cap, and the reported share is 1.0 (no grid, nothing exported).
+        self.assertEqual(run("off_grid", None, e_day=0.0)["self_consumption_share"], 1.0)
+        # Savings can never exceed the energy the house actually uses (2 kWh/day -> tiny savings).
+        self.assertEqual(run("off_grid", lfp, e_day=2.0)["S_1"], 27613.0)
 
     def test_r2_d_islamabad_primary_blocker_and_other_issues(self):
         """Islamabad 1-phase export blocker reports primary_blocker='C4.7' and lists C4.8/C5.1/C5.2 in other_issues."""
@@ -1266,6 +1305,40 @@ class TestSolarSizerEngine(unittest.TestCase):
         self.assertAlmostEqual(res["design"]["load"]["E_bk"], 5.25, places=2)
         self.assertTrue(_get_check(res["checks"], "C5.1")["passed"])
         self.assertGreaterEqual(res["design"]["battery"]["E_batt_real"], 5.25)
+
+    def test_battery_result_carries_dod_and_discharge_efficiency(self):
+        """The real pipeline's battery result carries dod/eta_dis, so the off-grid savings cap uses the actual spec."""
+        def offgrid(spec):
+            return run_design_pipeline(
+                city=CITIES["Quetta"], module=PANEL_580W, inverter_catalog=INVERTER_CATALOG,
+                battery_spec=spec, ampacity_table=AMPACITY_TABLE, prices=PRICES_PKR,
+                t_imp=55.0, t_exp=0.0, lengths_m=DEFAULT_LENGTHS_M,
+                bill_kwh_year=20.0 * 365.0, system_mode="off_grid", grid_status="no_grid",
+                backup_needed=True, export_wanted=False, connection_phase="single_phase", h_bk=4.0,
+            )
+        res = offgrid(BATTERY_LFP_51V)
+        bat = res["design"]["battery"]
+        self.assertEqual(bat["dod"], BATTERY_LFP_51V["dod"])
+        self.assertEqual(bat["eta_dis"], BATTERY_LFP_51V["eta_dis"])
+        self.assertEqual(res["design"]["financials"]["self_consumption_share"], 1.0)
+        custom = dict(BATTERY_LFP_51V, dod=0.90, eta_dis=0.95)
+        bat_c = offgrid(custom)["design"]["battery"]
+        self.assertEqual((bat_c["dod"], bat_c["eta_dis"]), (0.90, 0.95))
+
+    def test_c3_7_advice_matches_the_side_of_the_ratio(self):
+        """A small array on a big inverter is told to add panels / pick a smaller inverter, never to remove a panel."""
+        res = run_design_pipeline(
+            city=CITIES["Quetta"], module=PANEL_580W, inverter_catalog=INVERTER_CATALOG,
+            battery_spec=BATTERY_LFP_51V, ampacity_table=AMPACITY_TABLE, prices=PRICES_PKR,
+            t_imp=55.0, t_exp=0.0, lengths_m=DEFAULT_LENGTHS_M,
+            bill_kwh_year=8.0 * 365.0, system_mode="hybrid", grid_status="frequent_outages",
+            backup_needed=True, export_wanted=False, connection_phase="three_phase", h_bk=4.0,
+        )
+        c37 = _get_check(res["checks"], "C3.7")
+        self.assertLess(c37["value"], 0.9)
+        self.assertFalse(c37["passed"])
+        self.assertIn("add panels", c37["fix"])
+        self.assertNotIn("Reduce array", c37["fix"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
