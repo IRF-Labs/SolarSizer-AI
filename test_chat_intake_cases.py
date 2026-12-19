@@ -522,5 +522,33 @@ class TestTapOptionsAndChoicesLeftToUs(unittest.TestCase):
         self.assertEqual(len(_re.findall(rb"/Type\s*/Page\b(?!s)", data)), 1)
 
 
+
+class TestReplyLanguageSwitch(unittest.TestCase):
+    """The chat's language switch: Auto follows the customer's words; English / Roman Urdu fix the reply language."""
+
+    def run_lang(self, text, language):
+        msgs = [{"role": "assistant", "content": "hi"}, {"role": "user", "content": text}]
+        with mock.patch.object(agent, "_extract_requirements", side_effect=lambda m: dict(NULLS)):
+            return agent.chat_turn_with_options(text, msgs, language=language)
+
+    def test_auto_follows_the_customer(self):
+        self.assertTrue(self.run_lang("Quetta mein ghar hai", "auto")[0].startswith("Design ke liye"))
+        self.assertTrue(self.run_lang("I have a house in Quetta", "auto")[0].startswith("To run the design"))
+
+    def test_fixed_language_wins(self):
+        self.assertTrue(self.run_lang("Quetta mein ghar hai", "en")[0].startswith("To run the design"))
+        self.assertTrue(self.run_lang("I have a house in Quetta", "ru")[0].startswith("Design ke liye"))
+
+    def test_design_reply_in_the_chosen_language(self):
+        text = "Lahore, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP"
+        self.assertIn("Aap ka solar design", self.run_lang(text, "ru")[0])
+        self.assertIn("Your solar design", self.run_lang(text, "en")[0])
+
+    def test_default_is_auto(self):
+        msgs = [{"role": "assistant", "content": "hi"}, {"role": "user", "content": "Quetta mein ghar hai"}]
+        with mock.patch.object(agent, "_extract_requirements", side_effect=lambda m: dict(NULLS)):
+            self.assertTrue(agent.chat_turn_with_options("Quetta mein ghar hai", msgs)[0].startswith("Design ke liye"))
+
+
 if __name__ == "__main__":
     unittest.main()

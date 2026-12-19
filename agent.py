@@ -1341,9 +1341,10 @@ def handle_chat_turn(user_prompt: str, messages: list[dict[str, Any]]) -> tuple[
     return reply, result
 
 
-def chat_turn_with_options(user_prompt: str, messages: list[dict[str, Any]]
+def chat_turn_with_options(user_prompt: str, messages: list[dict[str, Any]], language: str = "auto"
                            ) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]]]:
-    """One chat turn: (reply_text, pipeline_result_or_none, tap options for the open questions)."""
+    """One chat turn: (reply_text, pipeline_result_or_none, tap options for the open questions).
+    language: "auto" follows the customer's own words; "en" / "ru" (Roman Urdu) fix the reply language."""
     try:
         # Import lazily: app.py imports this module before its fixture dictionaries exist.
         import app as app_module
@@ -1355,7 +1356,9 @@ def chat_turn_with_options(user_prompt: str, messages: list[dict[str, Any]]
             if last_user is None or str(last_user.get("content", "")) != user_prompt:
                 messages = messages + [{"role": "user", "content": user_prompt}]
 
-        roman_urdu = _detect_roman_urdu(messages)
+        roman_urdu = {"en": False, "ru": True}.get(language)
+        if roman_urdu is None:
+            roman_urdu = _detect_roman_urdu(messages)
         rules = _rule_extract(messages, app_module.CITIES)
         smart = bool(_get_api_key())  # basic mode (rule parser only) without the online extractor
         try:
