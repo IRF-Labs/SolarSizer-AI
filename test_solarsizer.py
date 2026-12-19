@@ -1169,5 +1169,103 @@ class TestSolarSizerEngine(unittest.TestCase):
         self.assertIn("C4.4", res["other_issues"])
         self.assertNotIn("C4.7", res["other_issues"])
 
+    def test_r4_1_offgrid_exempt_from_c47_and_sanctioned_load(self):
+        """Off-grid >5 kW single-phase must NOT trigger C4.7 DISCO limit or require sanctioned_load_kw."""
+        res = run_design_pipeline(
+            city=CITIES["Quetta"], module=PANEL_580W, inverter_catalog=INVERTER_CATALOG,
+            battery_spec=BATTERY_LFP_51V, ampacity_table=AMPACITY_TABLE, prices=PRICES_PKR,
+            lengths_m=DEFAULT_LENGTHS_M, t_imp=55.0, t_exp=11.30,
+            bill_kwh_month=600.0, system_mode="off_grid", connection_phase="single_phase",
+            h_bk=3.0, export_wanted=True,  # contradictory default must be overridden
+        )
+        self.assertEqual(res["status"], "ok")
+        c47 = _get_check(res["checks"], "C4.7")
+        self.assertTrue(c47["passed"])
+        self.assertEqual(c47["severity"], "info")
+        self.assertEqual(res["design"]["financials"]["capex_breakdown"]["net_meter"]["qty"], 0)
+
+    def test_r4_2_offgrid_stage8_uses_oso_and_no_grid_transfer(self):
+        """Off-grid Stage 8 settings must use OSO charger priority, 0 A AC charge, and N/A back-to-grid."""
+        res = run_design_pipeline(
+            city=CITIES["Quetta"], module=PANEL_580W, inverter_catalog=INVERTER_CATALOG,
+            battery_spec=BATTERY_LFP_51V, ampacity_table=AMPACITY_TABLE, prices=PRICES_PKR,
+            lengths_m=DEFAULT_LENGTHS_M, t_imp=55.0, t_exp=11.30,
+            bill_kwh_month=600.0, system_mode="off_grid", connection_phase="single_phase",
+            h_bk=3.0,
+        )
+        self.assertEqual(res["status"], "ok")
+        st = res["design"]["settings"]
+        self.assertEqual(st["charger_source_priority"], "OSO")
+        self.assertEqual(st["max_ac_chg_curr_a"], 0.0)
+        self.assertEqual(st["back_to_grid_v"], 0.0)
+        self.assertEqual(st["export_power_limit_w"], 0)
+        self.assertIn("N/A", st["voltronic_program_map"]["Prog 12 (Back to Grid Voltage)"])
+        self.assertTrue(_get_check(res["checks"], "C8.1")["passed"])
+        self.assertEqual(_get_check(res["checks"], "C8.5")["severity"], "info")
+
+    def test_r4_3_offgrid_annual_yield_uses_y_annual_not_y_winter(self):
+        """Off-grid sizes P_pv on Y_winter but computes 365-day E_yr_1 using Y_annual."""
+        res = run_design_pipeline(
+            city=CITIES["Quetta"], module=PANEL_580W, inverter_catalog=INVERTER_CATALOG,
+            battery_spec=BATTERY_LFP_51V, ampacity_table=AMPACITY_TABLE, prices=PRICES_PKR,
+            lengths_m=DEFAULT_LENGTHS_M, t_imp=55.0, t_exp=11.30,
+            bill_kwh_month=600.0, system_mode="off_grid", connection_phase="single_phase",
+            h_bk=3.0,
+        )
+        self.assertEqual(res["status"], "ok")
+        pv = res["design"]["pv"]
+        self.assertEqual(pv["Y_city_used"], CITIES["Quetta"]["Y_winter"])
+        expected_e_yr_1 = round(365.0 * pv["P_pv_real"] * CITIES["Quetta"]["Y_annual"] * pv["k_soil"], 1)
+        self.assertAlmostEqual(pv["E_yr_1"], expected_e_yr_1, delta=0.2)
+
+    def test_r4_4_inverter_selection_respects_battery_voltage(self):
+        """Small 48V LFP system must pick a 48V inverter instead of crashing on a 24V catalog unit."""
+        res = run_design_pipeline(
+            city=CITIES["Quetta"], module=PANEL_580W, inverter_catalog=INVERTER_CATALOG,
+            battery_spec=BATTERY_LFP_51V, ampacity_table=AMPACITY_TABLE, prices=PRICES_PKR,
+            lengths_m=DEFAULT_LENGTHS_M, t_imp=55.0, t_exp=11.30,
+            bill_kwh_month=300.0, system_mode="off_grid", connection_phase="single_phase",
+            h_bk=4.0,
+        )
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["design"]["inverter"]["v_sys"], 48.0)
+
+    def test_r4_5_ongrid_overrides_contradictory_backup_flag(self):
+        """system_mode='on_grid' must stay on-grid with no battery even if default backup_needed=True."""
+        res = run_design_pipeline(
+            city=CITIES["Lahore"], module=PANEL_580W, inverter_catalog=INVERTER_CATALOG,
+            battery_spec=None, ampacity_table=AMPACITY_TABLE, prices=PRICES_PKR,
+            lengths_m=DEFAULT_LENGTHS_M, t_imp=55.0, t_exp=11.30,
+            bill_kwh_month=500.0, system_mode="on_grid", connection_phase="three_phase",
+            sanctioned_load_kw=10.0, export_wanted=True, backup_needed=True, h_bk=0.0,
+        )
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["design"]["inverter"]["topology"], "on_grid")
+        self.assertIsNone(res["design"]["battery"])
+
+    def test_r5_1_offgrid_bill_only_backup_is_whole_load(self):
+        """Bill-only off_grid sizes backup on the whole peak (1.0); hybrid keeps the 0.4 backup fraction."""
+        off, _ = calc_load(None, 600.0, None, h_bk=3.0, system_mode="off_grid")
+        hyb, _ = calc_load(None, 600.0, None, h_bk=3.0, system_mode="hybrid")
+        ong, _ = calc_load(None, 600.0, None, h_bk=3.0, system_mode="on_grid")
+        self.assertAlmostEqual(off["P_peak"], 2500.0, places=1)
+        self.assertAlmostEqual(off["P_bk"], off["P_peak"], places=2)
+        self.assertAlmostEqual(off["E_bk"], 5.25, places=2)
+        self.assertAlmostEqual(hyb["P_bk"], 0.4 * hyb["P_peak"], places=2)
+        self.assertAlmostEqual(hyb["E_bk"], 2.1, places=2)
+        self.assertEqual(ong["P_bk"], 0.0)
+        # Full pipeline: off-grid Quetta 600 u/mo, 3 h LFP still completes and the bank covers E_bk
+        res = run_design_pipeline(
+            city=CITIES["Quetta"], module=PANEL_580W, inverter_catalog=INVERTER_CATALOG,
+            battery_spec=BATTERY_LFP_51V, ampacity_table=AMPACITY_TABLE, prices=PRICES_PKR,
+            lengths_m=DEFAULT_LENGTHS_M, t_imp=55.0, t_exp=11.30,
+            bill_kwh_month=600.0, system_mode="off_grid", connection_phase="single_phase",
+            h_bk=3.0,
+        )
+        self.assertEqual(res["status"], "ok")
+        self.assertAlmostEqual(res["design"]["load"]["E_bk"], 5.25, places=2)
+        self.assertTrue(_get_check(res["checks"], "C5.1")["passed"])
+        self.assertGreaterEqual(res["design"]["battery"]["E_batt_real"], 5.25)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

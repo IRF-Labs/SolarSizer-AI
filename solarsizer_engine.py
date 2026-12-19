@@ -371,7 +371,7 @@ def calc_load(
         if system_mode == "on_grid":
             p_bk, e_bk, p_surge_bk = 0.0, 0.0, 0.0
         else:
-            p_bk = p_peak * 0.4
+            p_bk = p_peak * (1.0 if system_mode == "off_grid" else 0.4)  # off-grid: no grid, whole load on battery
             e_bk = p_bk * max(0.0, h_bk) * 0.7 / 1000.0
             p_surge_bk = p_bk * 1.5
         checks.append(make_check(
@@ -464,8 +464,9 @@ def size_pv_array(
     n_mod = math.ceil((1000.0 * p_pv) / module["p_mp"]) if p_pv > 0 else 0
     p_pv_real = (n_mod * module["p_mp"]) / 1000.0
 
-    # F2.4 & F2.5
-    e_yr_1 = 365.0 * p_pv_real * y_city * k_soil
+    # F2.4 & F2.5 (annual yield always uses Y_annual; P_pv in off_grid is sized on Y_winter)
+    y_annual_val = float(city["Y_annual"])
+    e_yr_1 = 365.0 * p_pv_real * y_annual_val * k_soil
     a_need = k_tilt * n_mod * module["area_m2"]
 
     # C2.1: Roof area check
@@ -526,6 +527,7 @@ def size_pv_array(
         "E_yr_1": round(e_yr_1, 1),
         "A_need": round(a_need, 2),
         "Y_city_used": y_city,
+        "Y_annual_used": y_annual_val,
         "k_soil": k_soil,
         "k_tilt": k_tilt,
         "panel_p_mp": float(module["p_mp"]),
@@ -551,6 +553,8 @@ def select_inverter(
     whole_house_backup: bool = True,
     k_inv: float = 1.25,
     pf: float = 0.8,
+    system_mode: str | None = None,
+    battery_v_nom: float | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Stage 3: Select the best matching inverter from catalog and run C4.1-C4.8."""
     if not inverter_catalog:
@@ -559,8 +563,11 @@ def select_inverter(
         raise ValueError("connection_phase must be 'single_phase' or 'three_phase'.")
 
     checks: list[dict[str, Any]] = []
-    if grid_status == "off_grid":
+    is_off_grid = (system_mode == "off_grid") or (grid_status == "off_grid")
+    if is_off_grid:
         req_topo = "off_grid"
+    elif system_mode == "on_grid":
+        req_topo = "on_grid"
     elif backup_needed:
         req_topo = "hybrid"
     else:
@@ -582,8 +589,22 @@ def select_inverter(
 
     candidates.sort(key=lambda x: x["p_rated_kw"])
 
+    def _v_sys_compatible(inv: dict[str, Any]) -> bool:
+        if req_topo == "on_grid" or battery_v_nom is None or not _is_finite_num(battery_v_nom) or battery_v_nom <= 0:
+            return True
+        v_sys = inv.get("v_sys")
+        if not _is_finite_num(v_sys) or v_sys <= 0:
+            return False
+        v_s, v_b = float(v_sys), float(battery_v_nom)
+        if (abs(v_s - 48.0) < 0.5 and abs(v_b - 51.2) < 0.5) or (abs(v_s - 24.0) < 0.5 and abs(v_b - 25.6) < 0.5) or (abs(v_s - 12.0) < 0.5 and abs(v_b - 12.8) < 0.5):
+            return True
+        ratio = v_s / v_b
+        return ratio >= 0.9 and abs(ratio - round(ratio)) <= 0.1
+
     phase_candidates = [c for c in candidates if c.get("phase") == connection_phase]
-    search_pool = phase_candidates if phase_candidates else candidates
+    volt_phase_candidates = [c for c in phase_candidates if _v_sys_compatible(c)]
+    volt_all_candidates = [c for c in candidates if _v_sys_compatible(c)]
+    search_pool = volt_phase_candidates or phase_candidates or volt_all_candidates or candidates
 
     selected = None
     # Pass 1: meets all electrical sizing targets including DC/AC <= 1.3
@@ -669,7 +690,7 @@ def select_inverter(
     ))
 
     # C4.4: Export capacity vs sanctioned load
-    if export_wanted and sanctioned_load_kw is not None:
+    if export_wanted and not is_off_grid and sanctioned_load_kw is not None:
         c4_4_ok = selected["p_rated_kw"] <= sanctioned_load_kw
         checks.append(make_check(
             "C4.4", "Inverter export rating vs sanctioned load", "hard", c4_4_ok,
@@ -712,25 +733,33 @@ def select_inverter(
             "Ensure battery bank nominal voltage matches inverter DC bus."
         ))
 
-    # C4.7: Single-phase DISCO statutory limit (<= 5 kW, strict hard rule)
-    c4_7_ok = not (connection_phase == "single_phase" and selected["p_rated_kw"] > disco_1ph_limit_kw)
-    checks.append(make_check(
-        "C4.7", "Single-phase DISCO statutory capacity limit", "hard", c4_7_ok,
-        selected["p_rated_kw"], disco_1ph_limit_kw, "kW",
-        f"Inverter {selected['p_rated_kw']} kW complies with {connection_phase} DISCO limit."
-        if c4_7_ok else f"Inverter {selected['p_rated_kw']} kW exceeds {disco_1ph_limit_kw} kW single-phase DISCO limit.",
-        "Option A: Cap system at 5 kW single-phase; Option B: Zero-export <= 5 kW; Option C: Upgrade meter to 3-phase 400 V."
-    ))
+    # C4.7: Single-phase DISCO statutory limit (<= 5 kW, strict hard rule for grid-connected systems; N/A for off-grid)
+    if is_off_grid:
+        checks.append(make_check(
+            "C4.7", "Single-phase DISCO statutory capacity limit", "info", True,
+            selected["p_rated_kw"], "N/A (off-grid)", "kW",
+            f"Off-grid standalone system ({selected['p_rated_kw']} kW): DISCO single-phase statutory limit not applicable.",
+        ))
+    else:
+        c4_7_ok = not (connection_phase == "single_phase" and selected["p_rated_kw"] > disco_1ph_limit_kw)
+        checks.append(make_check(
+            "C4.7", "Single-phase DISCO statutory capacity limit", "hard", c4_7_ok,
+            selected["p_rated_kw"], disco_1ph_limit_kw, "kW",
+            f"Inverter {selected['p_rated_kw']} kW complies with {connection_phase} DISCO limit."
+            if c4_7_ok else f"Inverter {selected['p_rated_kw']} kW exceeds {disco_1ph_limit_kw} kW single-phase DISCO limit.",
+            "Option A: Cap system at 5 kW single-phase; Option B: Zero-export <= 5 kW; Option C: Upgrade meter to 3-phase 400 V."
+        ))
 
     # C4.8: Inverter phase must match site connection_phase (HARD)
     inv_phase = selected.get("phase")
     c4_8_ok = inv_phase == connection_phase
+    phase_label = "site distribution" if is_off_grid else "utility connection"
     checks.append(make_check(
-        "C4.8", "Inverter phase matches utility connection", "hard", c4_8_ok,
+        "C4.8", f"Inverter phase matches {phase_label}", "hard", c4_8_ok,
         inv_phase, connection_phase, "",
-        f"Inverter phase ({inv_phase}) matches site connection ({connection_phase})."
-        if c4_8_ok else f"Selected inverter phase ({inv_phase}) does not match site connection ({connection_phase}).",
-        f"Select a {connection_phase} inverter or upgrade site service connection."
+        f"Inverter phase ({inv_phase}) matches {phase_label} ({connection_phase})."
+        if c4_8_ok else f"Selected inverter phase ({inv_phase}) does not match {phase_label} ({connection_phase}).",
+        f"Select a {connection_phase} inverter or upgrade site electrical distribution."
     ))
 
     result = dict(selected)
@@ -1495,7 +1524,7 @@ def calc_cost_and_payback(
     p_str_lo, p_str_hi, ok_str = _pair("structure_per_kwp")
     p_bos_lo, p_bos_hi, ok_bos = _pair("bos_lump")
     p_lab_lo, p_lab_hi, ok_lab = _pair("labour")
-    p_met_lo, p_met_hi, ok_met = _pair("net_meter") if export_mode != "zero_export" else (0.0, 0.0, True)
+    p_met_lo, p_met_hi, ok_met = _pair("net_meter") if export_mode not in ("zero_export", "off_grid") else (0.0, 0.0, True)
 
     c_cap_low = (n_mod * p_mod_lo) + p_inv_lo + (n_batt * p_bat_lo) + (p_kwp * p_str_lo) + p_bos_lo + p_lab_lo + p_met_lo
     c_cap_high = (n_mod * p_mod_hi) + p_inv_hi + (n_batt * p_bat_hi) + (p_kwp * p_str_hi) + p_bos_hi + p_lab_hi + p_met_hi
@@ -1509,7 +1538,7 @@ def calc_cost_and_payback(
         and ok_str and p_str_lo > 0
         and ok_bos and p_bos_lo > 0
         and ok_lab and p_lab_lo > 0
-        and (export_mode == "zero_export" or (ok_met and p_met_lo > 0))
+        and (export_mode in ("zero_export", "off_grid") or (ok_met and p_met_lo > 0))
     )
     checks.append(make_check(
         "C7.1", "Equipment unit price completeness", "hard", c7_1_ok,
@@ -1524,12 +1553,12 @@ def calc_cost_and_payback(
     checks.append(make_check(
         "C7.2", "Import and export tariff bounds", "hard", c7_2_ok,
         f"imp={t_imp}, exp={t_exp}", "0<=exp<=imp", "PKR/kWh",
-        f"Tariffs validated: import PKR {t_imp}/kWh, export PKR {t_exp}/kWh ({export_mode}).",
+        (f"Off-grid avoided energy rate: PKR {t_imp}/kWh (no utility export)." if export_mode == "off_grid" else f"Tariffs validated: import PKR {t_imp}/kWh, export PKR {t_exp}/kWh ({export_mode})."),
         "Ensure import tariff > 0 and export buyback rate does not exceed import tariff."
     ))
 
     # F7.2: Self-consumption share
-    if export_mode == "zero_export":
+    if export_mode in ("zero_export", "off_grid"):
         s_share = 1.0
         k_abs = 0.95 if battery is not None else 0.75
     elif profile == "commercial":
@@ -1547,7 +1576,7 @@ def calc_cost_and_payback(
     # F7.3 - F7.5: Annual savings & 25-year cashflow
     c_om = max(12000.0, om_rate * c_cap_mid)
     e_yr_base = e_yr_1 if e_yr_1 > 0 else (365.0 * p_kwp * 4.5 * 0.95)
-    cap_zero_export = (365.0 * e_day * k_abs) if (export_mode == "zero_export" and e_day > 0) else float("inf")
+    cap_zero_export = (365.0 * e_day * k_abs) if (export_mode in ("zero_export", "off_grid") and e_day > 0) else float("inf")
 
     s_1 = 0.0
     cum_savings = 0.0
@@ -1626,7 +1655,7 @@ def calc_cost_and_payback(
         "structure": {"label": "Mounting Structure", "qty": round(p_kwp, 2), "unit": "kWp", "low": round(p_kwp * p_str_lo, 0), "high": round(p_kwp * p_str_hi, 0)},
         "bos": {"label": "BOS, Cables, Breakers & Earthing", "qty": 1, "unit": "lump", "low": round(p_bos_lo, 0), "high": round(p_bos_hi, 0)},
         "labour": {"label": "Installation & Commissioning", "qty": 1, "unit": "lump", "low": round(p_lab_lo, 0), "high": round(p_lab_hi, 0)},
-        "net_meter": {"label": "Green Meter / Net-Billing Dossier", "qty": 1 if export_mode != "zero_export" else 0, "unit": "lump", "low": round(p_met_lo, 0), "high": round(p_met_hi, 0)},
+        "net_meter": {"label": "Green Meter / Net-Billing Dossier", "qty": 1 if export_mode not in ("zero_export", "off_grid") else 0, "unit": "lump", "low": round(p_met_lo, 0), "high": round(p_met_hi, 0)},
     }
 
     irr_approx = round((s_1 / c_cap_mid) * 100.0, 1) if c_cap_mid > 0 and s_1 > 0 else 0.0
@@ -1663,6 +1692,7 @@ def build_inverter_settings(
     bms_comms: bool = False,
     h_grid: float = 6.0,
     e_bk_kwh: float = 0.0,
+    system_mode: str = "hybrid",
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Stage 8: Generate Voltronic/Axpert settings matrix and run C8.1-C8.6."""
     if export_approved and approved_kw <= 0:
@@ -1717,7 +1747,11 @@ def build_inverter_settings(
     v_bank_nom = float(battery.get("V_bank_nom", inverter.get("v_sys", 48.0)))
     scale = (v_bank_nom / 12.8) if chem == "LFP" else (v_bank_nom / 12.0)
 
-    if use_case == "minimize_bill" and chem == "LFP":
+    is_off_grid = (system_mode == "off_grid")
+    if is_off_grid:
+        out_prio = "SBU"
+        chg_prio = "OSO"
+    elif use_case == "minimize_bill" and chem == "LFP":
         out_prio = "SBU"
         chg_prio = "CSO"
     elif use_case == "maximize_backup":
@@ -1766,7 +1800,10 @@ def build_inverter_settings(
     i_ch_inv_max = float(inverter.get("max_chg_curr_a", max_chg_a))
     i_ch_batt_max = float(battery.get("I_ch_batt_max", max_chg_a))
     chg_ceiling = min(i_ch_batt_max, i_ch_inv_max)
-    max_ac_chg_a = round(min(max_chg_a, float(inverter.get("max_ac_chg_curr_a", max_chg_a))), 2)
+    max_ac_chg_a = 0.0 if is_off_grid else round(min(max_chg_a, float(inverter.get("max_ac_chg_curr_a", max_chg_a))), 2)
+    if is_off_grid:
+        back_grid_v = 0.0
+        back_batt_v = 0.0
 
     is_voltronic = (
         inverter.get("settings_profile") == "voltronic_prog"
@@ -1777,16 +1814,24 @@ def build_inverter_settings(
 
     # Spec v0.2 Section 8.4 Engineering Checks (C8.1 - C8.6)
     # C8.1: Low-voltage disconnect strictly exceeds manufacturer absolute minimum
-    c8_1_ok = (cutoff_v > abs_min_v) and (cutoff_v < back_grid_v < back_batt_v)
+    c8_1_ok = (cutoff_v > abs_min_v) if is_off_grid else ((cutoff_v > abs_min_v) and (cutoff_v < back_grid_v < back_batt_v))
+    if is_off_grid:
+        c8_1_msg = (
+            f"Prog 29 cutoff={cutoff_v} V (> {abs_min_v} V abs min); off-grid mode (Prog 12/13 N/A)."
+            if is_voltronic else
+            f"Low-DC cutoff={cutoff_v} V (> {abs_min_v} V abs min); off-grid standalone mode (no grid transfer)."
+        )
+    else:
+        c8_1_msg = (
+            f"Prog 29 cutoff={cutoff_v} V (> {abs_min_v} V abs min), Prog 12={back_grid_v} V, Prog 13={back_batt_v} V."
+            if is_voltronic else
+            f"Low-DC cutoff={cutoff_v} V (> {abs_min_v} V abs min), back-to-grid={back_grid_v} V, back-to-battery={back_batt_v} V."
+        )
     checks.append(make_check(
         "C8.1",
         "Low-DC cutoff margin (Prog 29)" if is_voltronic else "Low-DC cutoff margin",
         "hard", c8_1_ok, cutoff_v, f">{abs_min_v}", "V",
-        (
-            f"Prog 29 cutoff={cutoff_v} V (> {abs_min_v} V abs min), Prog 12={back_grid_v} V, Prog 13={back_batt_v} V."
-            if is_voltronic else
-            f"Low-DC cutoff={cutoff_v} V (> {abs_min_v} V abs min), back-to-grid={back_grid_v} V, back-to-battery={back_batt_v} V."
-        ),
+        c8_1_msg,
         "Raise Prog 29 above battery absolute minimum discharge voltage."
         if is_voltronic else "Raise low-DC cutoff above battery absolute minimum discharge voltage."
     ))
@@ -1837,13 +1882,20 @@ def build_inverter_settings(
     ))
 
     # C8.5: Grid export regulatory clamping
-    c8_5_ok = (export_limit_w == 0) if not export_approved else (export_limit_w <= int(approved_kw * 1000))
-    checks.append(make_check(
-        "C8.5", "Grid export regulatory clamping", "hard", c8_5_ok,
-        export_limit_w, int(approved_kw * 1000), "W",
-        f"Grid export clamped to {export_limit_w} W (export_approved={export_approved}).",
-        "Disable export (0 W) until bidirectional DISCO meter is installed and approved."
-    ))
+    if is_off_grid:
+        checks.append(make_check(
+            "C8.5", "Grid export regulatory clamping", "info", True,
+            0, 0, "W",
+            "Off-grid standalone system: no utility grid export path (export = 0 W).",
+        ))
+    else:
+        c8_5_ok = (export_limit_w == 0) if not export_approved else (export_limit_w <= int(approved_kw * 1000))
+        checks.append(make_check(
+            "C8.5", "Grid export regulatory clamping", "hard", c8_5_ok,
+            export_limit_w, int(approved_kw * 1000), "W",
+            f"Grid export clamped to {export_limit_w} W (export_approved={export_approved}).",
+            "Disable export (0 W) until bidirectional DISCO meter is installed and approved."
+        ))
 
     # C8.6: Lithium closed-loop BMS COM protocol alignment
     if chem == "LFP" and bms_comms:
@@ -1877,10 +1929,10 @@ def build_inverter_settings(
         "Prog 05 (Battery Type)": prog_05,
         "Prog 06 (Auto Restart on Over-Temperature)": "ETE (Enabled)",
         "Prog 07 (Auto Restart on Overload)": "EOL (Enabled)",
-        "Prog 11 (Max Utility Charge Current)": f"{max_ac_chg_a} A",
-        "Prog 12 (Back to Grid Voltage)": f"{back_grid_v} V",
-        "Prog 13 (Back to Battery Voltage)": f"{back_batt_v} V",
-        "Prog 16 (Charger Source Priority)": chg_prio,
+        "Prog 11 (Max Utility Charge Current)": "0 A (Off-Grid)" if is_off_grid else f"{max_ac_chg_a} A",
+        "Prog 12 (Back to Grid Voltage)": "N/A (Off-Grid)" if is_off_grid else f"{back_grid_v} V",
+        "Prog 13 (Back to Battery Voltage)": "N/A (Off-Grid)" if is_off_grid else f"{back_batt_v} V",
+        "Prog 16 (Charger Source Priority)": "OSO (Only Solar)" if is_off_grid else chg_prio,
         "Prog 26 (Bulk / Absorption Voltage)": f"{bulk_v} V",
         "Prog 27 (Floating Charge Voltage)": f"{float_v} V",
         "Prog 29 (Low DC Cut-off Voltage)": f"{cutoff_v} V",
@@ -2001,6 +2053,11 @@ def run_design_pipeline(
          "design": dict | None, "checks": list[dict], "fixes_applied": list[dict],
          "missing_inputs": list[str] (when status == "needs_input")}
     """
+    # Normalize physically contradictory mode flags
+    effective_grid_status = "off_grid" if system_mode == "off_grid" else grid_status
+    effective_export_wanted = False if system_mode == "off_grid" else bool(export_wanted)
+    effective_backup_needed = True if system_mode == "off_grid" else (False if system_mode == "on_grid" else bool(backup_needed))
+
     missing_inputs = _collect_missing_inputs(
         city=city,
         module=module,
@@ -2010,14 +2067,14 @@ def run_design_pipeline(
         prices=prices,
         lengths_m=lengths_m,
         system_mode=system_mode,
-        backup_needed=backup_needed,
-        export_wanted=export_wanted,
+        backup_needed=effective_backup_needed,
+        export_wanted=effective_export_wanted,
         sanctioned_load_kw=sanctioned_load_kw,
     )
     required_notes: list[str] = []
     if (
         isinstance(battery_spec, dict)
-        and (system_mode in ("hybrid", "off_grid") or backup_needed)
+        and (system_mode in ("hybrid", "off_grid") or effective_backup_needed)
         and _normalize_chemistry(battery_spec.get("chemistry")) == "LFP"
         and isinstance(city, dict)
         and _is_finite_num(city.get("T_min"))
@@ -2037,7 +2094,7 @@ def run_design_pipeline(
             "fixes_applied": [],
         }
 
-    effective_export_approved = bool(export_approved) if export_wanted else False
+    effective_export_approved = bool(export_approved) if effective_export_wanted else False
     effective_approved_kw = float(approved_kw) if effective_export_approved else 0.0
 
     lengths = dict(lengths_m)  # type: ignore[arg-type]
@@ -2085,7 +2142,7 @@ def run_design_pipeline(
                 }
 
             # Stage 2
-            bat_chem = battery_spec["chemistry"] if battery_spec is not None else None
+            bat_chem = battery_spec["chemistry"] if (battery_spec is not None and effective_backup_needed) else None
             pv_res, c2 = size_pv_array(
                 load=load_res,
                 city=city,
@@ -2096,21 +2153,24 @@ def run_design_pipeline(
                 k_soil=k_soil,
                 a_roof_m2=a_roof_m2,
                 sanctioned_load_kw=sanctioned_load_kw,
-                export_enabled=export_wanted,
+                export_enabled=effective_export_wanted,
             )
             all_checks.extend(c2)
 
             # Stage 3
+            bat_v_nom = float(battery_spec["v_nom"]) if (isinstance(battery_spec, dict) and effective_backup_needed and _is_finite_num(battery_spec.get("v_nom"))) else None
             inv_res, c4 = select_inverter(
                 load=load_res,
                 pv=pv_res,
                 inverter_catalog=inverter_catalog,
-                grid_status=grid_status,
-                backup_needed=backup_needed,
-                export_wanted=export_wanted,
+                grid_status=effective_grid_status,
+                backup_needed=effective_backup_needed,
+                export_wanted=effective_export_wanted,
                 connection_phase=connection_phase,
                 sanctioned_load_kw=sanctioned_load_kw,
                 whole_house_backup=whole_house_backup,
+                system_mode=system_mode,
+                battery_v_nom=bat_v_nom,
             )
             all_checks.extend(c4)
 
@@ -2130,7 +2190,7 @@ def run_design_pipeline(
             # Coupling constraint: update PV outputs and re-evaluate C2.1, C2.2, C2.3, C4.3 on N_mod_final
             pv_res["N_mod"] = str_res["N_mod_final"]
             pv_res["P_pv_real"] = str_res["P_pv_real_final"]
-            pv_res["E_yr_1"] = round(365.0 * pv_res["P_pv_real"] * pv_res["Y_city_used"] * pv_res["k_soil"], 1)
+            pv_res["E_yr_1"] = round(365.0 * pv_res["P_pv_real"] * pv_res.get("Y_annual_used", pv_res["Y_city_used"]) * pv_res["k_soil"], 1)
             pv_res["A_need"] = round(pv_res["k_tilt"] * pv_res["N_mod"] * module["area_m2"], 2)
 
             # Re-evaluate C2.1 (roof area) on N_mod_final
@@ -2144,7 +2204,7 @@ def run_design_pipeline(
                 ))
 
             # Re-evaluate C2.2 using selected inverter AC rating (Spec v0.2)
-            if export_wanted and sanctioned_load_kw is not None:
+            if effective_export_wanted and sanctioned_load_kw is not None:
                 c2_2_ok = inv_res["p_rated_kw"] <= sanctioned_load_kw
                 _replace_check(all_checks, make_check(
                     "C2.2", "Sanctioned load compliance for export", "hard", c2_2_ok,
@@ -2173,7 +2233,7 @@ def run_design_pipeline(
             ))
 
             # Stage 5
-            if system_mode == "on_grid" and not backup_needed:
+            if system_mode == "on_grid" and not effective_backup_needed:
                 bat_res = None
             else:
                 bat_res, c5 = size_battery(
@@ -2202,7 +2262,7 @@ def run_design_pipeline(
             all_checks.extend(c6)
 
             # Stage 7
-            export_mode = "zero_export" if not export_wanted else "net_billing"
+            export_mode = "off_grid" if system_mode == "off_grid" else ("zero_export" if not effective_export_wanted else "net_billing")
             fin_res, c7 = calc_cost_and_payback(
                 strings=str_res,
                 inverter=inv_res,
@@ -2228,6 +2288,7 @@ def run_design_pipeline(
                 bms_comms=bms_comms,
                 h_grid=h_grid,
                 e_bk_kwh=load_res["E_bk"],
+                system_mode=system_mode,
             )
             all_checks.extend(c8)
 
