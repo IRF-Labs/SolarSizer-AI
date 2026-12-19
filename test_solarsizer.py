@@ -944,6 +944,39 @@ class TestSolarSizerEngine(unittest.TestCase):
         self.assertEqual(fin_25["PB_flat"], 25.0)
         self.assertTrue(_get_check(checks_25, "C7.3")["passed"])
 
+    def test_savings_one_self_consumption_model(self):
+        """Zero export never saves more than net billing (same house); off-grid savings are capped by what the system can serve."""
+        strings = {"N_mod_final": 10, "P_pv_real_final": 5.8}
+        inv = INVERTER_CATALOG[2]
+        lfp = {"N_units": 2, "chemistry": "LFP", "E_batt_real": 10.0, "dod": 0.8, "eta_dis": 0.97}
+
+        def run(mode, bat, e_day=24.0):
+            fin, _ = calc_cost_and_payback(
+                strings, inv, bat, {}, PRICES_PKR, t_imp=55.0, t_exp=8.13, profile="home",
+                export_mode=mode, e_yr_1=9500.0, e_day=e_day,
+            )
+            return fin
+
+        # Same house: zero export <= net billing, with and without a battery (concrete values).
+        self.assertEqual(run("net_billing", lfp)["S_1"], 374784.0)
+        self.assertEqual(run("zero_export", lfp)["S_1"], 353213.0)
+        self.assertEqual(run("net_billing", None)["S_1"], 243341.0)
+        self.assertEqual(run("zero_export", None)["S_1"], 197000.0)
+        for bat in (lfp, None):
+            self.assertLessEqual(run("zero_export", bat)["S_1"], run("net_billing", bat)["S_1"])
+
+        # Off-grid: a smaller battery serves less energy, so it saves less; a big battery serves the whole load.
+        small = {"N_units": 1, "chemistry": "LFP", "E_batt_real": 2.5, "dod": 0.8, "eta_dis": 0.97}
+        big = {"N_units": 4, "chemistry": "LFP", "E_batt_real": 40.0, "dod": 0.8, "eta_dis": 0.97}
+        s_small, s_mid, s_big = (run("off_grid", b) for b in (small, lfp, big))
+        self.assertLess(s_small["S_1"], s_mid["S_1"])
+        self.assertLess(s_mid["S_1"], s_big["S_1"])
+        self.assertAlmostEqual(s_small["self_consumption_share"], 0.4768, places=3)
+        self.assertAlmostEqual(s_big["self_consumption_share"], 1.0, places=6)
+        self.assertEqual(s_mid["S_1"], 328176.0)
+        # Savings can never exceed the energy the house actually uses (2 kWh/day -> tiny savings).
+        self.assertEqual(run("off_grid", lfp, e_day=2.0)["S_1"], 27613.0)
+
     def test_r2_d_islamabad_primary_blocker_and_other_issues(self):
         """Islamabad 1-phase export blocker reports primary_blocker='C4.7' and lists C4.8/C5.1/C5.2 in other_issues."""
         res = run_design_pipeline(
