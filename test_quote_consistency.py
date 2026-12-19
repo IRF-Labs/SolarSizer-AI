@@ -204,5 +204,58 @@ class TestQuoteRepricing(unittest.TestCase):
         self.assertAlmostEqual(info["S_1"], fin["S_1"], delta=1.0)
 
 
+
+class TestResultCardInChat(unittest.TestCase):
+    """The result card in the chat states what the quote states: same figures, honest check count, clear block."""
+
+    def test_card_figures_match_the_quote(self):
+        res = A.run_preset("Lahore Home — 10 kW 3-Phase Hybrid with LFP")
+        card = A.result_card_data(res)
+        cap = compute_adjusted_capex(res["design"]["financials"], design=res["design"])
+        self.assertEqual(card["saving"], cap["S_1"])
+        self.assertEqual(card["payback"], cap["payback_short"])
+        self.assertEqual(card["cost"], f"PKR {cap['total_low']:,.0f} – {cap['total_high']:,.0f}")
+        self.assertIn(f"{res['design']['strings']['P_pv_real_final']:.2f} kWp", card["panels"])
+        html = A.result_card_html(card)
+        self.assertIn("SAVES EVERY YEAR", html)
+        self.assertIn(f"PKR {cap['S_1']:,.0f}</div>", html)
+
+    def test_card_states_advisories_honestly(self):
+        res = A.run_preset("Lahore Home — 10 kW 3-Phase Hybrid with LFP")
+        checks = res["checks"]
+        adv = sum(1 for c in checks if c["severity"] == "soft" and not c["passed"])
+        html = A.result_card_html(A.result_card_data(res))
+        self.assertIn(f"{sum(1 for c in checks if c['passed'])} of {len(checks)} passed", html)
+        if adv:
+            self.assertIn("advisor", html)
+            self.assertNotIn(f"{len(checks)} of {len(checks)} passed", html)
+
+    def test_blocked_design_card_says_why_and_has_no_price(self):
+        res = A.run_preset("Islamabad 1-Phase Export Blocker (NEPRA Cap)")
+        card = A.result_card_data(res)
+        html = A.result_card_html(card)
+        self.assertIn("DESIGN STOPPED BEFORE A QUOTE", html)
+        self.assertIn("Needs a change", html)
+        self.assertNotIn("SAVES EVERY YEAR", html)
+        self.assertTrue(card["block_name"])
+
+    def test_seller_card_shows_the_shop_total(self):
+        res = A.run_preset("Lahore Home — 10 kW 3-Phase Hybrid with LFP")
+        cfg = {"enabled": True, "shop_name": "Noor Solar", "shop_contact": "0300 1234567",
+               "prices": {"panel_unit": 45000, "inverter": 400000, "battery_unit": 350000,
+                          "structure_per_kwp": 14000, "bos_lump": 80000, "labour": 55000, "net_meter": 160000}}
+        card = A.result_card_data(res, seller_config=cfg)
+        cap = compute_adjusted_capex(res["design"]["financials"], seller_config=cfg, design=res["design"])
+        self.assertTrue(card["is_seller"])
+        self.assertEqual(card["cost"], f"PKR {cap['total_custom']:,.0f}")
+        self.assertIn("Quote total", A.result_card_html(card))
+
+    def test_share_link_is_text_only_and_names_the_app(self):
+        res = A.run_preset("Lahore Home — 10 kW 3-Phase Hybrid with LFP")
+        url = A.share_summary_url(A.result_card_data(res))
+        self.assertTrue(url.startswith("https://wa.me/?text="))
+        self.assertIn("solarsizer-ai.streamlit.app", url.replace("%3A", ":").replace("%2F", "/"))
+
+
 if __name__ == "__main__":
     unittest.main()
