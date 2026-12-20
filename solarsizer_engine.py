@@ -2138,10 +2138,20 @@ def calc_cost_and_payback(
     p_mod_lo, p_mod_hi, ok_mod = _pair("panel_unit")
     p_inv_lo, p_inv_hi, ok_inv = _pair("inverter")
     own_price = inverter.get("price_pkr") if isinstance(inverter, dict) else None
+    if isinstance(inverter, dict) and inverter.get("quote_price_pkr") is not None:
+        # No model chosen: the inverter line is the price range across every priced compatible model.
+        own_price = inverter.get("quote_price_pkr")
     if (isinstance(own_price, (list, tuple)) and len(own_price) == 2
             and all(_is_finite_num(x) and float(x) > 0 for x in own_price)):
         # A model with its own verified Pakistan price is priced by model, not by the generic inverter line.
         p_inv_lo, p_inv_hi, ok_inv = float(min(own_price)), float(max(own_price)), True
+    # The quote line names what is priced: the specification (compatible range) or the model (its own price).
+    inv_label = "Inverter"
+    if isinstance(inverter, dict) and inverter.get("quote_label"):
+        inv_label = str(inverter["quote_label"])
+    elif (isinstance(inverter, dict) and isinstance(inverter.get("price_pkr"), (list, tuple))
+          and (inverter.get("selected_model") or inverter.get("model"))):
+        inv_label = f"Inverter: {inverter.get('selected_model') or inverter.get('model')}"
     p_bat_lo, p_bat_hi, ok_bat = _pair("battery_unit") if n_batt > 0 else (0.0, 0.0, True)
     p_str_lo, p_str_hi, ok_str = _pair("structure_per_kwp")
     p_bos_lo, p_bos_hi, ok_bos = _pair("bos_lump")
@@ -2297,7 +2307,8 @@ def calc_cost_and_payback(
 
     capex_breakdown = {
         "panels": {"label": "Solar PV Modules", "qty": int(n_mod), "unit": "panels", "low": round(n_mod * p_mod_lo, 0), "high": round(n_mod * p_mod_hi, 0)},
-        "inverter": {"label": "Inverter", "qty": 1, "unit": "unit", "low": round(p_inv_lo, 0), "high": round(p_inv_hi, 0)},
+        "inverter": {"label": inv_label,
+                     "qty": 1, "unit": "unit", "low": round(p_inv_lo, 0), "high": round(p_inv_hi, 0)},
         "battery": {"label": "Battery Bank", "qty": int(n_batt), "unit": "units", "low": round(n_batt * p_bat_lo, 0), "high": round(n_batt * p_bat_hi, 0)},
         "structure": {"label": "Mounting Structure", "qty": round(p_kwp, 3), "unit": "kWp", "low": round(p_kwp * p_str_lo, 0), "high": round(p_kwp * p_str_hi, 0)},
         "bos": {"label": "BOS, Cables, Breakers & Earthing", "qty": 1, "unit": "lump", "low": round(p_bos_lo, 0), "high": round(p_bos_hi, 0)},
@@ -2815,6 +2826,7 @@ def run_design_pipeline(
     escalation: float = 0.05,
     om_rate: float = 0.01,
     discount: float = 0.12,
+    inverter_quote: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     Execute Stages 1-8 with upfront completeness gating and up to 3 deterministic
@@ -2825,6 +2837,12 @@ def run_design_pipeline(
          "design": dict | None, "checks": list[dict], "fixes_applied": list[dict],
          "missing_inputs": list[str] (when status == "needs_input")}
     """
+    if inverter_quote is not None:
+        q_price = inverter_quote.get("price_pkr") if isinstance(inverter_quote, dict) else None
+        if (not isinstance(inverter_quote, dict) or not str(inverter_quote.get("label") or "").strip()
+                or not isinstance(q_price, (list, tuple)) or len(q_price) != 2
+                or not all(_is_finite_num(x) and float(x) > 0 for x in q_price) or float(q_price[0]) > float(q_price[1])):
+            raise ValueError("inverter_quote needs a label and a positive PKR price range [low, high] with low <= high.")
     # Normalize physically contradictory mode flags
     effective_grid_status = "off_grid" if system_mode == "off_grid" else grid_status
     effective_export_wanted = False if system_mode == "off_grid" else bool(export_wanted)
@@ -3165,6 +3183,14 @@ def run_design_pipeline(
             all_checks.extend(c6)
 
             # Stage 7
+            if inverter_quote is not None:
+                # The quote names the specification and prices the compatible range; the selected model stays the
+                # engineering reference for strings, cables and settings.
+                inv_res = {**inv_res, "price_basis": "compatible_range", "quote_label": str(inverter_quote["label"]),
+                           "quote_price_pkr": [float(inverter_quote["price_pkr"][0]),
+                                               float(inverter_quote["price_pkr"][1])],
+                           "quote_min_kw": (float(inverter_quote["min_kw"])
+                                            if _is_finite_num(inverter_quote.get("min_kw")) else None)}
             export_mode = "off_grid" if system_mode == "off_grid" else ("zero_export" if not effective_export_wanted else "net_billing")
             fin_res, c7 = calc_cost_and_payback(
                 strings=str_res,
@@ -3457,7 +3483,8 @@ def compatible_inverters(run_kwargs: dict[str, Any], catalog: list[dict[str, Any
         except (ValueError, KeyError, TypeError) as exc:  # a catalog row the engine cannot use is reported, not hidden
             models.append({"model": cand.get("model"), "status": "error", "reason": str(exc)})
             continue
-        fails = [c["id"] for c in res.get("checks", []) if c.get("severity") == "hard" and not c.get("passed")]
+        failed = [c for c in res.get("checks", []) if c.get("severity") == "hard" and not c.get("passed")]
+        fails = [c["id"] for c in failed]
         models.append({
             "model": cand.get("model"),
             "brand": cand.get("brand"),
@@ -3468,9 +3495,55 @@ def compatible_inverters(run_kwargs: dict[str, Any], catalog: list[dict[str, Any
             "status": res.get("status"),
             "compatible": res.get("status") == "ok",
             "failed_checks": fails,
+            "failed_details": [{k: c.get(k) for k in ("id", "name", "message", "value", "limit")} for c in failed],
         })
     ok_priced = [m for m in models if m.get("compatible") and isinstance(m.get("price_pkr"), (list, tuple))]
     price_range = ([min(float(m["price_pkr"][0]) for m in ok_priced), max(float(m["price_pkr"][1]) for m in ok_priced)]
                    if ok_priced else None)
     return {"spec": spec, "models": models, "compatible_count": sum(1 for m in models if m.get("compatible")),
             "price_range_pkr": price_range}
+
+
+def inverter_spec_label(spec: dict[str, Any], compatible_count: int | None = None) -> str:
+    """Plain specification name of the inverter a design needs, e.g. '3-phase hybrid inverter, at least 6.25 kW'."""
+    phase = {"three_phase": "3-phase", "single_phase": "1-phase"}.get(str(spec.get("phase")), "")
+    topo = {"hybrid": "hybrid", "on_grid": "on-grid", "off_grid": "off-grid"}.get(str(spec.get("topology")), "")
+    head = " ".join(x for x in (phase, topo, "inverter") if x)
+    if _is_finite_num(spec.get("min_ac_kw")):
+        head += f", at least {float(spec['min_ac_kw']):g} kW"
+    elif _is_finite_num(spec.get("pv_array_kwp")):
+        head += f" for a {float(spec['pv_array_kwp']):g} kWp array"
+    if compatible_count is not None:
+        head += f", {int(compatible_count)} compatible model{'s' if int(compatible_count) != 1 else ''}"
+    return head[:1].upper() + head[1:]
+
+
+def inverter_quote_from_view(view: dict[str, Any]) -> dict[str, Any] | None:
+    """The brand-neutral quote line for a compatible-inverter view: the specification and the price range across the
+    priced compatible models. None when no compatible model has a verified price."""
+    rng = view.get("price_range_pkr")
+    if not (isinstance(rng, (list, tuple)) and len(rng) == 2 and all(_is_finite_num(x) and float(x) > 0 for x in rng)):
+        return None
+    spec = view.get("spec") or {}
+    return {"label": inverter_spec_label(spec, view.get("compatible_count")),
+            "price_pkr": [float(rng[0]), float(rng[1])],
+            "min_kw": float(spec["min_ac_kw"]) if _is_finite_num(spec.get("min_ac_kw")) else None}
+
+
+def run_brand_neutral_design(run_kwargs: dict[str, Any], catalog: list[dict[str, Any]],
+                             chosen: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Run a design the brand-neutral way and attach the compatible-inverter view as result['inverter_choice'].
+
+    run_kwargs: the design inputs without a user-chosen inverter (their catalog gives the engineering reference).
+    chosen: the catalog model the user picked; the design then runs with that model only and prices it by its own
+    price. With no model chosen the quote names the specification and prices the range across priced compatible
+    models (when there is one)."""
+    view = compatible_inverters(run_kwargs, catalog)
+    if chosen is not None:
+        res = run_design_pipeline(**{**run_kwargs, "inverter_catalog": [chosen]})
+    else:
+        quote = inverter_quote_from_view(view)
+        res = run_design_pipeline(**run_kwargs, inverter_quote=quote) if quote else run_design_pipeline(**run_kwargs)
+    if isinstance(res, dict):
+        res["inverter_choice"] = {**view, "chosen_model": (chosen or {}).get("model") if chosen else None}
+    return res
