@@ -29,6 +29,7 @@ from ui.components import (
 )
 from ui.state import (
     DEMO_CARDS,
+    demo_card_subtitle,
     apply_preset_to_state,
     get_seller_config,
     init_state,
@@ -43,8 +44,8 @@ def results_banner_title(latest_source: str | None, active_preset: str | None) -
 
     if latest_source == "preset" and active_preset:
         plain = app_module.PRESET_PLAIN_LABELS.get(active_preset, active_preset)
-        return f"Demo design ready: {plain}"
-    return "Your solar design is ready"
+        return f"Demo Ready: {plain}"
+    return "Your Solar Recommendation Is Ready"
 
 
 def render_results(pages: dict[str, Any]) -> None:
@@ -89,10 +90,10 @@ def _render_empty_results(pages: dict[str, Any]) -> None:
         """
         <div class="ss-card" style="text-align:center;padding:32px 24px;">
           <p class="ss-eyebrow">Results</p>
-          <h2 style="margin:6px 0 8px 0;">No solar design yet</h2>
+          <h2 style="margin:6px 0 8px 0;">No Solar Design Yet</h2>
           <p class="ss-sub" style="max-width:560px;margin:0 auto 18px auto;">
             Enter your city and monthly units in the Calculator, describe your home in the AI Assistant,
-            or open one of the ready Pakistani demos below.
+            or open one of the ready demos below.
           </p>
         </div>
         """,
@@ -100,19 +101,51 @@ def _render_empty_results(pages: dict[str, Any]) -> None:
     )
     b1, b2, _ = st.columns([1.0, 1.0, 1.5], gap="small")
     with b1:
-        if st.button("Start my design", key="empty_res_calc", type="primary", width="stretch"):
+        if st.button("Start Solar Assessment", key="empty_res_calc", type="primary", width="stretch"):
             st.switch_page(pages["calculator"])
     with b2:
-        if st.button("Describe it in chat", key="empty_res_chat", width="stretch"):
+        if st.button("Ask the AI Assistant", key="empty_res_chat", width="stretch"):
             st.switch_page(pages["assistant"])
 
-    st.markdown("**Or open a ready demo:**")
+    st.markdown("**Or Open a Ready Demo:**")
     dcols = st.columns(4, gap="small")
     for idx, item in enumerate([d for d in DEMO_CARDS if not d["installer_only"]][:4]):
         with dcols[idx]:
             if st.button(item["title"], key=f"empty_demo_{idx}", width="stretch"):
                 apply_preset_to_state(item["preset"])
                 st.rerun()
+
+
+def _input_chips_html(result: dict[str, Any]) -> str:
+    """Build compact input summary chips dynamically from result['design_basis'] and design."""
+    basis = result.get("design_basis") or {}
+    d = result.get("design") or {}
+    inv = d.get("inverter") or {}
+    bat = d.get("battery")
+    chips: list[str] = []
+    if basis.get("city"):
+        chips.append(str(basis["city"]))
+    bld = basis.get("building_type") or basis.get("building") or ""
+    if bld:
+        chips.append("Home" if "home" in str(bld).lower() or "res" in str(bld).lower() else "Shop")
+    ph = inv.get("phase") or basis.get("phase") or ""
+    if ph:
+        chips.append("3-Phase" if "three" in str(ph) else "1-Phase")
+    e_day = (d.get("load") or {}).get("E_day_exact") or (d.get("load") or {}).get("E_day")
+    if isinstance(e_day, (int, float)) and e_day > 0:
+        chips.append(f"{round(e_day * 30.0):,} units")
+    topo = str(inv.get("topology") or "hybrid")
+    chips.append({"hybrid": "Hybrid", "on_grid": "On-Grid", "off_grid": "Off-Grid"}.get(topo, topo.title()))
+    exp = str(((d.get("financials") or {}).get("model_inputs") or {}).get("export_mode") or "zero_export")
+    if topo != "off_grid":
+        chips.append("Net Billing" if exp == "net_billing" else "Zero Export")
+    h_bk = basis.get("h_bk")
+    if isinstance(h_bk, (int, float)) and h_bk > 0 and topo != "on_grid":
+        chips.append(f"{h_bk:g} h Backup")
+    if bat:
+        chem = "LFP" if str(bat.get("chemistry", "")).upper() == "LFP" else "Tubular"
+        chips.append(chem)
+    return "".join(f'<span class="ss-ichip">{html.escape(c)}</span>' for c in chips)
 
 
 def _render_ok_results(
@@ -124,7 +157,7 @@ def _render_ok_results(
 ) -> None:
     import app as app_module
 
-    # Diff banner when user clicked a "Try a change" button
+    # Diff banner when user clicked a "Try a Change" button
     if st.session_state.get("prev_result") and st.session_state.get("last_what_if"):
         diff = app_module._what_changed_line(
             st.session_state.prev_result,
@@ -143,32 +176,33 @@ def _render_ok_results(
         pdf_bytes = None
         pdf_err = str(exc)
 
-    # Top status banner + desktop actions (hidden on phone via .st-key-res_banner_row CSS)
     title = results_banner_title(
         st.session_state.get("latest_source"),
         st.session_state.get("active_preset"),
     )
-    as_of = format_price_date(card.get("price_as_of"))
-    sub_line = f"{checks_line(card)} \u00b7 prices as of {as_of}"
+    chk_txt = checks_line(card)
     wa_url = app_module.share_summary_url(card)
+    chips_html = _input_chips_html(result)
 
+    # Green Header Card with checks pill, title, input chips, and 1-row actions
     with st.container(key="res_banner_row"):
-        b_left, b_edit, b_share, b_pdf = st.columns([3.2, 0.9, 0.8, 1.0], gap="small", vertical_alignment="center")
+        b_left, b_edit, b_share, b_pdf = st.columns([2.7, 1.05, 0.85, 1.05], gap="small", vertical_alignment="center")
         with b_left:
             st.markdown(
                 f"""
-                <div class="ss-banner" style="margin-bottom:0;">
+                <div class="ss-res-hdr-l">
                   <span class="ss-okc">{svg_icon("check", 20, "#FFFFFF")}</span>
                   <div>
-                    <b>{html.escape(title)}</b>
-                    <div class="ss-bs">{html.escape(sub_line)}</div>
+                    <span class="ss-chk-pill">{svg_icon("check", 13, "#15803D")} {html.escape(chk_txt)}</span>
+                    <div class="ss-res-title">{html.escape(title)}</div>
+                    <div class="ss-ichips">{chips_html}</div>
                   </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
         with b_edit:
-            if st.button("Edit inputs", key="res_edit_btn", width="stretch"):
+            if st.button("Edit Inputs", key="res_edit_btn", width="stretch"):
                 st.switch_page(pages["calculator"])
         with b_share:
             with st.popover("Share", width="stretch"):
@@ -177,7 +211,7 @@ def _render_ok_results(
         with b_pdf:
             if pdf_bytes is not None:
                 st.download_button(
-                    label="PDF quote",
+                    label="PDF Quote",
                     data=pdf_bytes,
                     file_name=make_quote_filename(shop_name, "pdf"),
                     mime="application/pdf",
@@ -192,48 +226,47 @@ def _render_ok_results(
     if result.get("fixes_applied"):
         render_autofix_card(result)
 
-    # 3 KPI cards (desktop: Cost | Saves | Payback; phone: Saves first, Payback + Cost side-by-side)
+    # 4 Coloured KPI Tiles
     render_kpi_strip(card, result, bos_tier, seller_config)
 
-    # Middle 2-column grid: Energy ring on left, 4 equipment tiles + 8-stage safety track + Before you buy on right
-    c_eng, c_eq = st.columns([0.92, 1.38], gap="medium", vertical_alignment="top")
-    with c_eng:
-        render_energy_card(result)
-    with c_eq:
-        render_equipment_tiles(result, card)
-        render_safety_track(card.get("stages") or [])
-        notes = card.get("notes") or []
-        if notes:
-            primary_note = notes[0].removeprefix("Required: ").strip()
-            st.markdown(
-                f"""
-                <div class="ss-note">
-                  {svg_icon("info", 17, "#B45309")}
-                  <span><b>Before you buy:</b> {html.escape(primary_note)}</span>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+    # Highlighted 6 Section Tabs (Overview active by default, green filled pill)
+    with st.container(key="res_v6_tabs"):
+        tab_ov, tab_eq, tab_checks, tab_quote, tab_inv, tab_how = st.tabs(
+            ["Overview", "Equipment", "Safety Checks", "Quote", "Inverter Settings", "How We Calculated"]
+        )
+        with tab_ov:
+            with st.container(key="res_mid_grid"):
+                c_left, c_right = st.columns([1.42, 0.92], gap="medium", vertical_alignment="top")
+                with c_left:
+                    render_equipment_tiles(result, card)
+                    notes = card.get("notes") or []
+                    primary_note = notes[0].removeprefix("Required: ").strip() if notes else ""
+                    n_hard = card.get("n_hard", 0)
+                    hard_pass = card.get("hard_pass", 0)
+                    n_adv = card.get("n_adv", 0)
+                    adv_word = "advisory" if n_adv == 1 else "advisories"
+                    pill_txt = f"{hard_pass} passed \u00b7 {n_adv} {adv_word}" if hard_pass == n_hard else chk_txt
+                    render_safety_track(
+                        card.get("stages") or [],
+                        summary_pill=pill_txt,
+                        note_text=primary_note,
+                    )
+                with c_right:
+                    render_energy_card(result)
+                    _render_try_a_change_row(result)
 
-    # "Try a change" action row
-    _render_try_a_change_row(result)
+        with tab_eq:
+            _render_equipment_and_prices_tab(result)
+        with tab_checks:
+            _render_checks_tab(result)
+        with tab_quote:
+            _render_quote_tab(result, bos_tier, seller_config, pdf_bytes, pdf_err)
+        with tab_inv:
+            _render_inverter_tab(result)
+        with tab_how:
+            _render_how_we_calculated_tab(result)
 
-    # Detail tabs (Quote first, visible)
-    tab_quote, tab_inv, tab_checks, tab_how, tab_eq = st.tabs(
-        ["Quote", "Inverter settings", "All checks", "How we calculated", "Equipment & prices"]
-    )
-    with tab_quote:
-        _render_quote_tab(result, bos_tier, seller_config, pdf_bytes, pdf_err)
-    with tab_inv:
-        _render_inverter_tab(result)
-    with tab_checks:
-        _render_checks_tab(result)
-    with tab_how:
-        _render_how_we_calculated_tab(result)
-    with tab_eq:
-        _render_equipment_and_prices_tab(result)
-
-    # Mobile sticky bottom action bar (hidden on desktop, single row on phone: Edit | Share | PDF quote)
+    # Mobile sticky bottom action bar (hidden on desktop)
     if pdf_bytes is not None:
         with st.container(key="results_mobile_bar"):
             mc1, mc2, mc3 = st.columns([0.9, 0.9, 1.4], gap="small")
@@ -246,7 +279,7 @@ def _render_ok_results(
                     st.caption("Includes key design numbers and safety check count.")
             with mc3:
                 st.download_button(
-                    label="PDF quote",
+                    label="PDF Quote",
                     data=pdf_bytes,
                     file_name=make_quote_filename(shop_name, "pdf"),
                     mime="application/pdf",
@@ -268,53 +301,55 @@ def _render_try_a_change_row(result: dict[str, Any]) -> None:
     cur_h = float((result.get("design_basis") or {}).get("h_bk") or st.session_state.get("calc_backup_h", 4.0))
     cur_export = st.session_state.get("calc_export", "zero_export")
 
-    with st.container(border=True):
-        tc0, tc1, tc2, tc3, tc4 = st.columns([1.0, 1.15, 1.15, 1.0, 1.6], gap="small", vertical_alignment="center")
-        tc0.markdown("**Try a change**")
-        with tc1:
-            if topo != "on_grid":
-                next_h = 6.0 if cur_h < 6.0 else 4.0
-                lbl = f"More backup ({next_h:g} h)" if next_h > cur_h else f"Shorter backup ({next_h:g} h)"
-                if st.button(lbl, key="try_chg_backup", width="stretch"):
-                    st.session_state.calc_backup_h = next_h
-                    st.session_state.calc_backup_assumed = False
-                    run_calculator_design(what_if_label=lbl)
+    st.markdown('<p class="ss-lbl" style="margin:12px 0 6px 0;">Try a Change</p>', unsafe_allow_html=True)
+    if topo != "on_grid":
+        next_h = 6.0 if cur_h < 6.0 else 4.0
+        lbl = f"More Backup ({next_h:g} h)" if next_h > cur_h else f"Shorter Backup ({next_h:g} h)"
+        with st.container(key="trytile_battery_0"):
+            if st.button(f"**{lbl}**  \nRe-run with {next_h:g} hours", key="try_chg_backup", width="stretch"):
+                st.session_state.calc_backup_h = next_h
+                st.session_state.calc_backup_assumed = False
+                run_calculator_design(what_if_label=lbl)
+                st.rerun()
+    else:
+        with st.container(key="trytile_battery_0"):
+            if st.button("**Add Hybrid Backup**  \nRe-run with 4 hours backup", key="try_chg_hybrid", width="stretch"):
+                st.session_state.calc_mode = "hybrid"
+                st.session_state.calc_backup_h = 4.0
+                run_calculator_design(what_if_label="Add Hybrid Backup")
+                st.rerun()
+
+    if topo != "on_grid":
+        if cur_chem == "LFP":
+            with st.container(key="trytile_battery_1"):
+                if st.button("**Tubular Battery**  \nLower cost \u00b7 backup only", key="try_chg_tubular", width="stretch"):
+                    st.session_state.calc_battery = "tubular"
+                    st.session_state.eq_battery = "Preset Default"
+                    run_calculator_design(what_if_label="Tubular Battery")
                     st.rerun()
-            else:
-                if st.button("Add hybrid backup", key="try_chg_hybrid", width="stretch"):
-                    st.session_state.calc_mode = "hybrid"
-                    st.session_state.calc_backup_h = 4.0
-                    run_calculator_design(what_if_label="Hybrid with 4 h backup")
+        else:
+            with st.container(key="trytile_battery_1"):
+                if st.button("**Lithium (LFP)**  \nLong life \u00b7 deep cycles", key="try_chg_lfp", width="stretch"):
+                    st.session_state.calc_battery = "lfp"
+                    st.session_state.eq_battery = "Preset Default"
+                    run_calculator_design(what_if_label="Lithium (LFP)")
                     st.rerun()
-        with tc2:
-            if topo != "on_grid":
-                if cur_chem == "LFP":
-                    if st.button("Tubular battery", key="try_chg_tubular", width="stretch"):
-                        st.session_state.calc_battery = "tubular"
-                        st.session_state.eq_battery = "Preset Default"
-                        run_calculator_design(what_if_label="Tubular battery")
-                        st.rerun()
-                else:
-                    if st.button("Lithium (LFP)", key="try_chg_lfp", width="stretch"):
-                        st.session_state.calc_battery = "lfp"
-                        st.session_state.eq_battery = "Preset Default"
-                        run_calculator_design(what_if_label="Lithium (LFP)")
-                        st.rerun()
-        with tc3:
-            if topo != "off_grid":
-                if cur_export == "zero_export":
-                    if st.button("Net billing", key="try_chg_nb", width="stretch"):
-                        st.session_state.calc_export = "net_billing"
-                        if not st.session_state.get("calc_sanctioned"):
-                            st.session_state.calc_sanctioned = 10.0
-                        run_calculator_design(what_if_label="Net billing")
-                        st.rerun()
-                else:
-                    if st.button("Zero export", key="try_chg_ze", width="stretch"):
-                        st.session_state.calc_export = "zero_export"
-                        run_calculator_design(what_if_label="Zero export")
-                        st.rerun()
-        tc4.caption("We run the engine again and show what changed")
+
+    if topo != "off_grid":
+        if cur_export == "zero_export":
+            with st.container(key="trytile_rupee_2"):
+                if st.button("**Net Billing**  \nSell extra units", key="try_chg_nb", width="stretch"):
+                    st.session_state.calc_export = "net_billing"
+                    if not st.session_state.get("calc_sanctioned"):
+                        st.session_state.calc_sanctioned = 10.0
+                    run_calculator_design(what_if_label="Net Billing")
+                    st.rerun()
+        else:
+            with st.container(key="trytile_shield_2"):
+                if st.button("**Zero Export**  \nUse solar at home", key="try_chg_ze", width="stretch"):
+                    st.session_state.calc_export = "zero_export"
+                    run_calculator_design(what_if_label="Zero Export")
+                    st.rerun()
 
 
 def _render_blocked_results(
@@ -339,7 +374,7 @@ def _render_blocked_results(
             <div class="ss-banner bad" style="margin-bottom:0;">
               <span class="ss-okc">{svg_icon("x", 20, "#FFFFFF")}</span>
               <div>
-                <b>This design needs a change before a quote</b>
+                <b>This Design Needs a Change Before a Quote</b>
                 <div class="ss-bs">{html.escape(checks_line(card))} \u00b7 no PDF until all pass</div>
               </div>
             </div>
@@ -347,7 +382,7 @@ def _render_blocked_results(
             unsafe_allow_html=True,
         )
     with b_edit:
-        if st.button("Edit inputs", key="blk_edit_btn", type="primary", width="stretch"):
+        if st.button("Edit Inputs", key="blk_edit_btn", type="primary", width="stretch"):
             st.switch_page(pages["calculator"])
 
     st.markdown('<div style="height:10px"></div>', unsafe_allow_html=True)
@@ -366,7 +401,7 @@ def _render_blocked_results(
         st.markdown(
             f"""
             <div class="ss-card ss-blk">
-              <p class="ss-lbl ss-lbl-red">Main problem</p>
+              <p class="ss-lbl ss-lbl-red">Main Problem</p>
               <h3>{html.escape(str(pb_title))}</h3>
               <p class="ss-big2">{html.escape(detail_line)}</p>
               <p class="ss-lbl" style="margin-top:12px;">Ways to fix it (from the engine)</p>
@@ -410,10 +445,10 @@ def _render_blocked_results(
         st.markdown(
             f"""
             <div class="ss-card ss-est">
-              <p class="ss-lbl">Estimate only, not a quote</p>
-              <div class="ss-er"><span>Saving before the change</span><b>{html.escape(sav_txt)}</b></div>
-              <div class="ss-er"><span>Cost range</span><b>{html.escape(cost_txt)}</b></div>
-              <p class="ss-lbl" style="margin-top:12px;">Checks that need a change</p>
+              <p class="ss-lbl">Estimate Only, Not a Quote</p>
+              <div class="ss-er"><span>Saving Before the Change</span><b>{html.escape(sav_txt)}</b></div>
+              <div class="ss-er"><span>Cost Range</span><b>{html.escape(cost_txt)}</b></div>
+              <p class="ss-lbl" style="margin-top:12px;">Checks That Need a Change</p>
               <ul class="ss-fails">{fail_lis}</ul>
             </div>
             """,
@@ -423,7 +458,7 @@ def _render_blocked_results(
     render_safety_track(card.get("stages") or [], show_header=False)
 
     # Blocked detail tabs: strictly NO quote table and NO PDF download button
-    tab_checks, tab_eq = st.tabs(["All checks", "Equipment & prices"])
+    tab_checks, tab_eq = st.tabs(["All Checks", "Equipment & Prices"])
     with tab_checks:
         _render_checks_tab(result)
     with tab_eq:
@@ -448,7 +483,7 @@ def _apply_blocker_option(action_key: str) -> None:
         st.session_state.calc_bill_month = min(int(st.session_state.calc_bill_month), 650)
         run_calculator_design(what_if_label="5 kW single-phase cap")
     else:
-        run_calculator_design(what_if_label="Updated inputs")
+        run_calculator_design(what_if_label="Updated Inputs")
 
 
 def _render_quote_tab(
@@ -470,10 +505,34 @@ def _render_quote_tab(
 
     is_seller = capex_info["is_seller"]
     shop_name = (seller_config or {}).get("shop_name", "").strip() if is_seller else ""
+    as_of_hdr = format_price_date(fin.get("price_as_of"))
+    tot_str = (
+        f"PKR {capex_info['total_custom']:,.0f}"
+        if is_seller
+        else f"PKR {capex_info['total_low']:,.0f} \u2013 {capex_info['total_high']:,.0f}"
+    )
     if shop_name:
-        st.subheader(f"{app_module._md_safe(shop_name)} \u2014 Verified Quote")
-    else:
-        st.subheader("Verified Solar Quote")
+        st.subheader(f"{shop_name} — Verified Quote")
+    hdr_lbl = f"{html.escape(shop_name)} \u2014 Verified Quote" if shop_name else "Budget Quote"
+    qh1, qh2 = st.columns([2.4, 1.0], gap="small", vertical_alignment="center")
+    with qh1:
+        st.markdown(
+            f'<div class="ss-qhdr"><span class="ss-lbl" style="margin:0">{hdr_lbl}</span>'
+            f'<div class="ss-qtot">{html.escape(tot_str)}</div>'
+            f'<div class="ss-cap" style="margin:2px 0 0 0;">Prices as of {html.escape(as_of_hdr)} \u00b7 indicative, not final</div></div>',
+            unsafe_allow_html=True,
+        )
+    with qh2:
+        if pdf_bytes is not None:
+            st.download_button(
+                label="Download Quote (PDF)",
+                data=pdf_bytes,
+                file_name=make_quote_filename(shop_name, "pdf"),
+                mime="application/pdf",
+                key="res_quote_pdf_top",
+                type="primary",
+                width="stretch",
+            )
 
     as_of_fmt = format_price_date(fin.get("price_as_of"))
 
@@ -533,7 +592,7 @@ def _render_quote_tab(
         st.info(pdf_err)
     elif pdf_bytes is not None:
         st.download_button(
-            label="Download Quote (.pdf)",
+            label="Download Quote (PDF)",
             data=pdf_bytes,
             file_name=make_quote_filename(shop_name, "pdf"),
             mime="application/pdf",
@@ -698,7 +757,7 @@ def _render_equipment_and_prices_tab(result: dict[str, Any]) -> None:
             st.rerun()
         st.caption(BOS_TIER_LABELS[st.session_state.bos_tier])
 
-    if st.button("Apply equipment and re-run", key="apply_eq_btn", type="primary"):
+    if st.button("Apply Equipment & Re-Run", key="apply_eq_btn", type="primary"):
         if st.session_state.get("latest_source") == "preset":
             apply_preset_to_state(st.session_state.active_preset, use_equipment_overrides=True)
         else:
@@ -721,7 +780,7 @@ def _render_equipment_and_prices_tab(result: dict[str, Any]) -> None:
             st.session_state.seller_shop_name = sname
         with s2:
             scont = st.text_input(
-                "Phone / City (optional)",
+                "Phone / City (Optional)",
                 value=st.session_state.seller_shop_contact,
                 max_chars=80,
                 placeholder="e.g., 0300-XXXXXXX | Quetta",
