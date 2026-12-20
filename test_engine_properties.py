@@ -1274,7 +1274,7 @@ class TestQuote(DesignRuleCase):
         self.assertNotIn("Battery breaker", _check(shop["checks"], "C6.6")["message"])
         self.assertIn("Battery breaker", _check(run_preset(PRESET_NAMES[1])["checks"], "C6.6")["message"])
         isb = run_preset(PRESET_NAMES[4])
-        self.assertIn("1-phase supply (3-phase inverter selected)", design_basis_text(isb))
+        self.assertIn("1-phase supply (the inverter that fits is 3-phase)", design_basis_text(isb))
         self.assertIn("3-phase", design_basis_text(run_preset(PRESET_NAMES[2])))
         self.assertNotIn("supply (", design_basis_text(run_preset(PRESET_NAMES[2])))
 

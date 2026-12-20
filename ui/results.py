@@ -14,6 +14,7 @@ from quote_pdf import (
     make_quote_filename,
 )
 from ui.components import (
+    is_phase_fallback,
     checks_line,
     format_lakh_range,
     format_payback_text,
@@ -463,8 +464,16 @@ def _render_blocked_results(
         detail_line = ""
         if isinstance(kwp, (int, float)) and n_mod:
             detail_line = f"Your load needs {kwp:.2f} kWp of panels ({n_mod} panels)."
-        if pb and pb.get("fix") and not parse_blocker_options(result):
+        if is_phase_fallback(pb):
+            pb_title = "No single-phase inverter in our list fits this load"
+            detail_line = (
+                f"{detail_line} That is more than any single-phase inverter in our list can take, "
+                "so the engine picked a 3-phase inverter, but your meter is single-phase."
+            ).strip()
+        elif pb and pb.get("fix") and not parse_blocker_options(result):
             detail_line = f"{detail_line} {pb['fix']}".strip()
+        opts = parse_blocker_options(result)
+        fix_hdr = '<p class="ss-lbl" style="margin-top:12px;">Ways to fix it (from the engine)</p>' if opts else ""
 
         st.markdown(
             f"""
@@ -472,13 +481,12 @@ def _render_blocked_results(
               <p class="ss-lbl ss-lbl-red">Main Problem</p>
               <h3>{html.escape(str(pb_title))}</h3>
               <p class="ss-big2">{html.escape(detail_line)}</p>
-              <p class="ss-lbl" style="margin-top:12px;">Ways to fix it (from the engine)</p>
+              {fix_hdr}
             </div>
             """,
             unsafe_allow_html=True,
         )
 
-        opts = parse_blocker_options(result)
         if opts:
             ocols = st.columns(len(opts), gap="small")
             for idx, opt in enumerate(opts):
@@ -494,6 +502,9 @@ def _render_blocked_results(
                         unsafe_allow_html=True,
                     )
                     if st.button(opt["btn_label"], key=f"blk_opt_{idx}_{opt['action_key']}", width="stretch"):
+                        if opt["action_key"] == "edit_inputs":
+                            st.session_state.calc_step = 2
+                            st.switch_page(pages["calculator"])
                         _apply_blocker_option(opt["action_key"])
                         st.rerun()
         else:

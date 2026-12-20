@@ -570,6 +570,17 @@ def render_autofix_card(result: dict[str, Any]) -> None:
         )
 
 
+def is_phase_fallback(check: dict[str, Any] | None) -> bool:
+    """True when C4.8 failed because no single-phase inverter fits and the engine fell back to 3-phase."""
+    return bool(
+        check
+        and check.get("id") == "C4.8"
+        and not check.get("passed")
+        and str(check.get("value")) == "three_phase"
+        and str(check.get("limit")) == "single_phase"
+    )
+
+
 def parse_blocker_options(result: dict[str, Any]) -> list[dict[str, str]]:
     """Parse Option A/B/C in the engine's exact order from the primary blocker check."""
     checks = result.get("checks") or []
@@ -612,6 +623,23 @@ def parse_blocker_options(result: dict[str, Any]) -> list[dict[str, str]]:
             "btn_label": btn_label,
             "action_key": action_key,
         })
+    if not options and is_phase_fallback(pb):
+        options = [
+            {
+                "letter": "A",
+                "title": "Switch to a 3-phase connection",
+                "subtitle": "Apply to your DISCO for a 3-phase meter; the engine re-checks everything",
+                "btn_label": "Try 3-Phase",
+                "action_key": "try_3phase",
+            },
+            {
+                "letter": "B",
+                "title": "Use less power on this meter",
+                "subtitle": "Fewer appliances on backup, or lower daily units, so a single-phase inverter fits",
+                "btn_label": "Edit My Usage",
+                "action_key": "edit_inputs",
+            },
+        ]
     return options
 
 
