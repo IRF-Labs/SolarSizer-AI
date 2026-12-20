@@ -110,8 +110,10 @@ def main() -> None:
     at = run_demo("Lahore Home \u2014 10 kW 3-Phase Hybrid with LFP")
     at.session_state["view_role"] = "Installer"
     at.run()
+    [b for b in at.button if b.key == "shop_btn_top"][0].click().run()
     shop_inp = [t for t in at.text_input if "Shop / Company Name" in t.label][0]
     shop_inp.set_value("Noor Solar").run()
+    [b for b in at.button if b.key == "shop_dlg_save"][0].click().run()
     assert not at.exception, [e.value for e in at.exception]
     assert at.session_state.latest_result["status"] == "ok" and len(at.get("download_button")) >= 2
     assert any("Noor Solar" in s.value for s in at.subheader), "Seller shop name missing from the quote heading"
@@ -140,7 +142,7 @@ def main() -> None:
     totals = {}
     for tier in ("Economy", "Premium"):
         at = run_demo("Lahore Home \u2014 10 kW 3-Phase Hybrid with LFP")
-        sl = [s for s in at.select_slider if "BOS Quality Tier" in s.label][0]
+        sl = [s for s in at.button_group if "BOS Quality Tier" in s.label][0]
         sl.set_value(tier).run()
         totals[tier] = " ".join(m.value for m in at.markdown if "Budgetary CAPEX" in m.value)
         assert f"BOS Tier: {tier}" in totals[tier], f"BOS tier {tier} not applied"
