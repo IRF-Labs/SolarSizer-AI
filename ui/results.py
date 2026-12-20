@@ -81,6 +81,9 @@ def render_results(pages: dict[str, Any]) -> None:
         st.toast(note)
         st.success(note)
 
+    if st.session_state.get("view_role") == "Installer":
+        _render_shop_summary_row(result, key="shop_btn_top")
+
     bos_tier = st.session_state.get("bos_tier", "Standard")
     seller_config = get_seller_config(result)
     card = app_module.result_card_data(result, bos_tier=bos_tier, seller_config=seller_config)
@@ -90,6 +93,64 @@ def render_results(pages: dict[str, Any]) -> None:
         _render_ok_results(result, card, bos_tier, seller_config, pages)
     else:
         _render_blocked_results(result, card, bos_tier, seller_config, pages)
+
+
+SHOP_NOTE = (
+    "Your shop name, phone and prices go on the PDF quote. "
+    "PDF prints English and Roman letters only. Cable gauges and breaker ratings stay engineering-locked."
+)
+
+
+def _render_shop_fields(result: dict[str, Any]) -> None:
+    """Shop name, contact and custom unit prices (Installer view)."""
+    import app as app_module
+
+    s1, s2 = st.columns(2, gap="small")
+    with s1:
+        sname = st.text_input(
+            "Shop / Company Name",
+            value=st.session_state.seller_shop_name,
+            max_chars=60,
+            placeholder="e.g., Quetta Solar Solutions",
+            key="w_seller_shop_name",
+        )
+        st.session_state.seller_shop_name = sname
+    with s2:
+        scont = st.text_input(
+            "Phone / City (Optional)",
+            value=st.session_state.seller_shop_contact,
+            max_chars=80,
+            placeholder="e.g., 0300-XXXXXXX | Quetta",
+            key="w_seller_shop_contact",
+        )
+        st.session_state.seller_shop_contact = scont
+
+    active_chem = "LFP"
+    if result.get("design") and result["design"].get("battery"):
+        active_chem = str(result["design"]["battery"].get("chemistry", "LFP")).upper()
+    is_tubular = active_chem in ("LEAD_ACID", "TUBULAR", "AGM", "GEL")
+    app_module.render_seller_price_inputs(st.session_state.seller_prices, is_tubular)
+
+
+@st.dialog("Shop Name & Prices", width="large")
+def _open_shop_dialog(result: dict[str, Any]) -> None:
+    st.caption(SHOP_NOTE)
+    _render_shop_fields(result)
+    if st.button("Save & Update Quote", key="shop_dlg_save", type="primary", width="stretch"):
+        st.rerun()
+
+
+def _render_shop_summary_row(result: dict[str, Any], key: str) -> None:
+    """One line showing the current shop name plus the button that opens the shop window."""
+    shop = str(st.session_state.get("seller_shop_name") or "").strip()
+    line = f"Quote prepared by: {shop}" if shop else "Add your shop name and prices for the PDF quote"
+    with st.container(key=f"shop_row_{key}"):
+        c1, c2 = st.columns([3, 1.2], gap="small", vertical_alignment="center")
+        with c1:
+            st.markdown(f"**Installer View** \u00b7 {html.escape(line)}")
+        with c2:
+            if st.button("Shop Name & Prices", key=key, type="primary", icon=":material/storefront:", width="stretch"):
+                _open_shop_dialog(result)
 
 
 def _render_empty_results(pages: dict[str, Any]) -> None:
@@ -753,12 +814,12 @@ def _render_equipment_and_prices_tab(result: dict[str, Any]) -> None:
         st.session_state.eq_battery = b_val
 
     if not is_installer:
-        tier_val = st.select_slider(
+        tier_val = st.segmented_control(
             "BOS Quality Tier (Breakers, SPDs, Cables)",
             options=["Economy", "Standard", "Premium"],
-            value=st.session_state.get("bos_tier", "Standard"),
+            default=st.session_state.get("bos_tier", "Standard"),
             key="w_bos_tier",
-        )
+        ) or st.session_state.get("bos_tier", "Standard")
         if tier_val != st.session_state.bos_tier:
             st.session_state.bos_tier = tier_val
             st.rerun()
@@ -776,34 +837,4 @@ def _render_equipment_and_prices_tab(result: dict[str, Any]) -> None:
     if is_installer:
         st.markdown("---")
         st.markdown("**Shop Branding & Custom Prices (PKR)**")
-        st.caption(
-            "Your prices apply as you type: the quote total and the PDF update automatically, no button needed. "
-            "PDF prints English and Roman letters only. Cable gauges and breaker ratings stay engineering-locked."
-        )
-        s1, s2 = st.columns(2, gap="small")
-        with s1:
-            sname = st.text_input(
-                "Shop / Company Name",
-                value=st.session_state.seller_shop_name,
-                max_chars=60,
-                placeholder="e.g., Quetta Solar Solutions",
-                key="w_seller_shop_name",
-            )
-            st.session_state.seller_shop_name = sname
-        with s2:
-            scont = st.text_input(
-                "Phone / City (Optional)",
-                value=st.session_state.seller_shop_contact,
-                max_chars=80,
-                placeholder="e.g., 0300-XXXXXXX | Quetta",
-                key="w_seller_shop_contact",
-            )
-            st.session_state.seller_shop_contact = scont
-
-        active_chem = "LFP"
-        if result.get("design") and result["design"].get("battery"):
-            active_chem = str(result["design"]["battery"].get("chemistry", "LFP")).upper()
-        is_tubular = active_chem in ("LEAD_ACID", "TUBULAR", "AGM", "GEL")
-        sp = st.session_state.seller_prices
-
-        app_module.render_seller_price_inputs(sp, is_tubular)
+        _render_shop_summary_row(result, key="shop_btn_tab")
