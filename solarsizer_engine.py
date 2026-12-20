@@ -2388,7 +2388,8 @@ def build_inverter_settings(
             export_limit_w, approved_limit_w, "W",
             f"Export power limit set to {export_limit_w} W (export_approved={export_approved}).",
         ))
-        model_name = inverter.get("selected_model") or inverter.get("model", "this inverter")
+        model_name = ("the chosen inverter" if inverter.get("quote_label")
+                      else inverter.get("selected_model") or inverter.get("model", "this inverter"))
         return {
             "output_source_priority": "GRID_TIE",
             "charger_source_priority": "N/A",
@@ -2689,7 +2690,9 @@ def build_inverter_settings(
         card_notes.append("Battery reserve for load-shedding is approximate without BMS comms (Prog 12 works on voltage, "
                           "and LFP voltage is flat over most of its charge).")
 
-    model_name = inverter.get("selected_model") or inverter.get("model", "this inverter")
+    # No model chosen yet (brand-neutral quote): the settings text names no brand.
+    model_name = ("the chosen inverter" if inverter.get("quote_label")
+                  else inverter.get("selected_model") or inverter.get("model", "this inverter"))
     if settings_profile == "voltronic_prog":
         settings_card: dict[str, Any] = {
             "brand_map": True,

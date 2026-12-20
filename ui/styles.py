@@ -3905,7 +3905,8 @@ INVERTER_CHOICE_CSS = """
 }
 .bn-price { font-size: 1.22rem; font-weight: 800; color: var(--ss-ink); margin-top: 12px; white-space: nowrap; }
 .bn-price-na { font-size: 1rem; color: var(--ss-mut); font-weight: 700; }
-.bn-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 4px; }
+.bn-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+@media (min-width: 641px) { .bn-badges { min-height: 28px; } }
 .bn-badge {
     display: inline-flex; align-items: center; gap: 4px; background: var(--ss-ambl); color: var(--ss-amb-text);
     border: 1px solid var(--ss-amb-border); border-radius: 999px; padding: 3px 10px; font-size: 0.76rem;
@@ -3918,6 +3919,7 @@ INVERTER_CHOICE_CSS = """
 .st-key-bn_quote_row .stButton button { min-height: 44px !important; }
 [class*="st-key-bn_links_"] { justify-content: center; gap: 4px 14px !important; }
 [class*="st-key-bn_links_"] a, [class*="st-key-bn_links_"] button { font-weight: 700 !important; }
+[class*="st-key-bn_links_"] a p, [class*="st-key-bn_links_"] button p { color: var(--ss-green) !important; }
 .bn-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; color: var(--ss-ink2); }
 .bn-table th {
     text-align: left; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ss-mut);
@@ -3933,6 +3935,10 @@ INVERTER_CHOICE_CSS = """
     .bn-chip { font-size: 0.82rem; padding: 5px 12px; }
     .bn-count { white-space: normal; }
     .st-key-bn_bar { gap: 6px 12px !important; }
+    .bn-table thead { display: none; }
+    .bn-table tr { display: block; padding: 10px 0; border-top: 1px solid var(--ss-line); }
+    .bn-table td { display: block; border: 0; padding: 2px 0; }
+    .bn-table td:first-child { font-weight: 700; color: var(--ss-ink); }
 }
 </style>
 """

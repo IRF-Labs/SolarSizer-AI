@@ -286,8 +286,11 @@ class TestUiHelpersAndPages(unittest.TestCase):
         self.assertEqual(res["status"], "ok")
         self.assertAlmostEqual(res["design"]["financials"]["S_1"], 301576.0, delta=1.0)
         md_all = " ".join(m.value for m in at.markdown)
-        # Several 3-phase hybrids are listed now, so the card names the model instead of "Only 3-phase hybrid ...".
-        self.assertIn("GoodWe GW8K-ET-L-G10", md_all)
+        # No model chosen: the Overview tile names the specification and the compatible-model count, never one brand.
+        n_ok = res["inverter_choice"]["compatible_count"]
+        self.assertGreaterEqual(n_ok, 2)
+        self.assertIn(f"<b>{n_ok} compatible models</b>", md_all)
+        self.assertIn("At Least", md_all)
         self.assertNotIn("Only 3-phase hybrid in our list", md_all)
 
 

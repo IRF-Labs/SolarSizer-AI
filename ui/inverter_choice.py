@@ -31,6 +31,20 @@ def brand_of(model: dict[str, Any]) -> str:
     return str(model.get("brand") or "").strip() or GENERIC_BRAND
 
 
+def model_label(model: dict[str, Any]) -> str:
+    """Model name without a repeated brand prefix (the card shows the brand above it)."""
+    name = str(model.get("model") or "")
+    brand = str(model.get("brand") or "").strip()
+    if brand and name.lower().startswith(brand.lower() + " "):
+        return name[len(brand) + 1:]
+    return name
+
+
+def full_name(model: dict[str, Any]) -> str:
+    """Brand and model, written once each."""
+    return f"{brand_of(model)} {model_label(model)}"
+
+
 def first_url(url: Any) -> str | None:
     """Datasheet link of a model (the first one when the catalog lists several)."""
     if isinstance(url, (list, tuple)):
@@ -96,7 +110,7 @@ def badges(models: list[dict[str, Any]]) -> dict[str, list[str]]:
 def sort_models(models: list[dict[str, Any]], by: str) -> list[dict[str, Any]]:
     """Price: lowest mid price first, unpriced last. Efficiency: highest first. Rating: smallest kW first."""
     def name(m: dict[str, Any]) -> str:
-        return f"{brand_of(m)} {m.get('model')}"
+        return full_name(m)
 
     if by == "Efficiency":
         return sorted(models, key=lambda m: (-float(m.get("eta_inv") or 0.0), name(m)))
@@ -212,7 +226,7 @@ def _render_card(m: dict[str, Any], tags: list[str], chosen: str | None, can_cho
             <div class="bn-card-top">
               <div class="bn-card-id">
                 <div class="bn-brand">{html.escape(brand_of(m))}</div>
-                <div class="bn-model">{html.escape(name)}</div>
+                <div class="bn-model">{html.escape(model_label(m))}</div>
               </div>
               {state_html}
             </div>
@@ -311,7 +325,7 @@ def render_inverter_choice(result: dict[str, Any]) -> None:
     if bad:
         with st.expander(f"Not Compatible With This Design ({len(bad)})"):
             rows = "".join(
-                f"<tr><td>{html.escape(brand_of(m) + ' ' + str(m.get('model') or ''))}</td>"
+                f"<tr><td>{html.escape(full_name(m))}</td>"
                 f"<td class='bn-num'>{(f'{float(m['p_rated_kw']):g} kW') if _num(m.get('p_rated_kw')) else ''}</td>"
                 f"<td>{html.escape(plain_model_failure(m.get('failed_details'), m.get('status')))}</td></tr>"
                 for m in sorted(bad, key=lambda x: (float(x.get("p_rated_kw") or 0.0), str(x.get("model"))))

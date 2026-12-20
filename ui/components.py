@@ -98,8 +98,11 @@ def plain_model_failure(details: list[dict[str, Any]] | None, status: str | None
     if status == "error":
         return "Datasheet values incomplete for this check"
     out: list[str] = []
+    ids = {str(c.get("id") or "") for c in details or []}
     for check in details or []:
         cid = str(check.get("id") or "")
+        if cid == "C4.4" and "C2.2" in ids:
+            continue  # the same sanctioned-load limit, said once
         if cid == "C4.6":
             text = ("Battery bus voltage does not match" if "battery" in str(check.get("name") or "").lower()
                     else "No grid-protection certificate for export")
@@ -433,6 +436,8 @@ def render_equipment_tiles(result: dict[str, Any], card: dict[str, Any]) -> None
         q_min = inv.get("quote_min_kw")
         if isinstance(q_min, (int, float)):
             inv_v = f"At Least {float(q_min):g} kW"
+        inv_sub = f"{phase_short} {topo_title}" + (
+            f" \u00b7 {int(v_bus)} V" if isinstance(v_bus, (int, float)) and v_bus > 0 else "")
         n_ok = int(choice.get("compatible_count") or 0)
         inv_fact_k = "Choose From"
         inv_fact_v = f"{n_ok} compatible model{'s' if n_ok != 1 else ''}"
