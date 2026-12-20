@@ -274,6 +274,36 @@ class TestUiHelpersAndPages(unittest.TestCase):
         self.assertIn("Only 3-phase hybrid in our list", md_all)
 
 
+    def test_appliance_list_drives_design_and_rows_are_editable(self) -> None:
+        from streamlit.testing.v1 import AppTest
+        from ui.state import appliances_for_engine, uses_appliance_list
+
+        self.assertTrue(uses_appliance_list("List My Appliances"))
+        self.assertTrue(uses_appliance_list("List my appliances"))
+        self.assertFalse(uses_appliance_list("From My Bill"))
+        self.assertEqual(appliances_for_engine([{"name": "TV", "_uid": "x", "wattage": 100}]), [{"name": "TV", "wattage": 100}])
+
+        app_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")
+        at = AppTest.from_file(app_path, default_timeout=60).run()
+        [b for b in at.button if b.label == "Start Solar Assessment"][0].click().run()
+        at.session_state["calc_step"] = 2
+        at.run()
+        [g for g in at.button_group if g.key == "w_calc_input_mode"][0].set_value("List My Appliances").run()
+        assert not at.exception, [e.value for e in at.exception]
+        apps = at.session_state.calc_appliances
+        fridge = [a for a in apps if a["name"] == "Fridge"][0]
+        [n for n in at.number_input if n.key == f"app_w_{fridge['_uid']}"][0].set_value(300).run()
+        [n for n in at.number_input if n.key == f"app_h_{fridge['_uid']}"][0].set_value(10.0).run()
+        apps = at.session_state.calc_appliances
+        fridge = [a for a in apps if a["name"] == "Fridge"][0]
+        self.assertEqual((fridge["wattage"], fridge["hours_day"]), (300, 10.0))
+        expected_kwh = sum(a["wattage"] * a["qty"] * a["hours_day"] for a in apps) / 1000.0
+        [b for b in at.button if b.label == "Calculate My Solar System"][0].click().run()
+        assert not at.exception, [e.value for e in at.exception]
+        res = at.session_state.latest_result
+        self.assertIsNotNone(res)
+        self.assertAlmostEqual(res["design"]["load"]["E_day"], expected_kwh, delta=0.05)
+
     def test_home_example_and_city_range_computed_from_engine(self) -> None:
         from ui.state import get_city_temp_range, get_home_example_cached
 

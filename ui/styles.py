@@ -294,6 +294,27 @@ def build_theme_css(dark: bool = False) -> str:
 [data-testid="stNumberInputStepUp"] {{
     display: none !important;
 }}
+/* Appliance list: labels only on phones (desktop has a header row); quantity buttons stay on one line */
+.ss-ph-only {{ display: none; }}
+@media (min-width: 641px) {{
+    .st-key-app_list [data-testid="stWidgetLabel"] {{ display: none !important; }}
+}}
+@media (max-width: 640px) {{
+    .ss-ph-only {{ display: inline; }}
+    .st-key-app_list [data-testid="stColumn"] [data-testid="stHorizontalBlock"] {{
+        flex-wrap: nowrap !important;
+    }}
+    .st-key-app_list [data-testid="stColumn"] [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{
+        min-width: 0 !important;
+        width: auto !important;
+        flex: 1 1 0 !important;
+    }}
+    .st-key-app_list > [data-testid="stHorizontalBlock"] {{
+        border-bottom: 1px solid var(--ss-line, #E2E8F0);
+        padding-bottom: 10px;
+        margin-bottom: 6px;
+    }}
+}}
 /* Slider value label stays on one line */
 [data-testid="stSliderThumbValue"] {{
     white-space: nowrap !important;
