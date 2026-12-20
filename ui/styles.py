@@ -365,6 +365,19 @@ def build_theme_css(dark: bool = False) -> str:
         border-color: #15803D !important;
     }}
 }}
+/* Appliance "On Backup" switch: large tap area (also when a phone shows the desktop layout) */
+.st-key-app_list [data-testid="stCheckbox"] label {{
+    min-height: 44px !important;
+    min-width: 56px !important;
+    padding: 10px 12px 10px 0 !important;
+    cursor: pointer !important;
+    display: flex !important;
+    align-items: center !important;
+}}
+.st-key-app_list [data-testid="stCheckbox"] label > div:first-of-type {{
+    transform: scale(1.25);
+    transform-origin: left center;
+}}
 /* Slider value label stays on one line */
 [data-testid="stSliderThumbValue"] {{
     white-space: nowrap !important;
