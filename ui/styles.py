@@ -285,6 +285,22 @@ def build_theme_css(dark: bool = False) -> str:
     padding-left: 1.75rem !important;
     padding-right: 1.75rem !important;
 }}
+/* Keep the last lines of a page clear of the fixed chat composer */
+.stApp:has([data-testid="stBottom"] [data-testid="stChatInput"]) .block-container {{
+    padding-bottom: 8rem !important;
+}}
+/* Number fields are plain typing boxes (no step buttons) */
+[data-testid="stNumberInputStepDown"],
+[data-testid="stNumberInputStepUp"] {{
+    display: none !important;
+}}
+/* Slider value label stays on one line */
+[data-testid="stSliderThumbValue"] {{
+    white-space: nowrap !important;
+    word-break: keep-all !important;
+    overflow-wrap: normal !important;
+    width: max-content !important;
+}}
 @media (max-width: 768px) {{
     .block-container {{
         padding-top: 3.45rem !important;

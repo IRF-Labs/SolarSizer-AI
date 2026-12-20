@@ -485,7 +485,7 @@ def _render_appliance_builder() -> None:
         with r6:
             st.markdown(f"**{kwh_row:.2f}**")
         with r7:
-            if st.button("Remove", key=f"app_del_{i}", help="Remove appliance"):
+            if st.button("", key=f"app_del_{i}", icon=":material/delete:", help="Remove appliance"):
                 to_delete = i
 
     if to_delete is not None and len(apps) > 1:
@@ -493,8 +493,8 @@ def _render_appliance_builder() -> None:
         st.rerun()
 
     with st.expander("Add Appliance", expanded=False):
-        ac1, ac2, ac3, ac4 = st.columns([2.0, 1.0, 1.0, 1.0], gap="small")
-        new_name = ac1.text_input("Name", value="Iron", key="new_app_name")
+        new_name = st.text_input("Name", value="Iron", key="new_app_name")
+        ac2, ac3, ac4 = st.columns(3, gap="small")
         new_w = ac2.number_input("Watts", min_value=5, max_value=10000, value=1000, step=25, key="new_app_w")
         new_q = ac3.number_input("Qty", min_value=1, max_value=50, value=1, step=1, key="new_app_q")
         new_h = ac4.number_input("Hours per Day", min_value=0.5, max_value=24.0, value=1.0, step=0.5, key="new_app_h")
