@@ -895,15 +895,20 @@ def select_inverter(
             c["p_rated_kw"] <= float(sanctioned_load_kw)
             and not (connection_phase == "single_phase" and c["p_rated_kw"] > disco_1ph_limit_kw))
 
-    def _fits(inv, ratio_ok):
+    def _fits(inv, max_dc_ac):
         p_ac_w = inv["p_rated_kw"] * 1000.0
         return (p_ac_w >= k_inv * p_peak_served and inv.get("p_surge_w", p_ac_w * 2.0) >= p_surge_served
-                and inv["p_pv_max"] >= p_pv_w and (not ratio_ok or p_ac_w >= p_pv_w / 1.3))
+                and inv["p_pv_max"] >= p_pv_w and (max_dc_ac is None or p_ac_w >= p_pv_w / max_dc_ac))
 
     selected = None
-    # Net billing: models within the sanctioned load (and 1-phase cap) first (Pass 1 then Pass 2), larger ones after.
+    # Net billing: models within the sanctioned load (and 1-phase cap) first, larger ones after. In each group: DC/AC
+    # <= 1.3 first, then <= 1.5, then any ratio the datasheet allows (a soft C3.7 warning), so a much smaller unit is
+    # never preferred over one that takes the array at a normal ratio.
     for tier in ([c for c in search_pool if _within(c)], [c for c in search_pool if not _within(c)]):
-        selected = next((c for c in tier if _fits(c, True)), None) or next((c for c in tier if _fits(c, False)), None)
+        for max_ratio in (1.3, 1.5, None):
+            selected = next((c for c in tier if _fits(c, max_ratio)), None)
+            if selected is not None:
+                break
         if selected is not None:
             break
 

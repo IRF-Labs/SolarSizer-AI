@@ -247,6 +247,21 @@ class TestSeededSweep(unittest.TestCase):
 
 class TestMonotonic(unittest.TestCase):
 
+    def test_on_grid_inverter_rating_grows_with_load_at_fixed_sanction(self):
+        # A larger bill never picks a smaller inverter that only takes the array at a very high DC/AC ratio.
+        prev_kw = 0.0
+        for m in range(1000, 3501, 250):
+            k = _kwargs("Quetta", "on_grid", "three_phase", "LFP", bill_kwh_month=float(m))
+            k["export_wanted"], k["sanctioned_load_kw"] = True, 20.0
+            res = run_design_pipeline(**k)
+            if res["status"] != "ok":
+                continue
+            inv = res["design"]["inverter"]
+            dc_ac = res["design"]["strings"]["P_pv_real_final"] / float(inv["p_rated_kw"])
+            self.assertGreaterEqual(float(inv["p_rated_kw"]), prev_kw, (m, inv.get("model")))
+            self.assertLessEqual(dc_ac, 1.5 + 1e-9, (m, inv.get("model"), dc_ac))
+            prev_kw = float(inv["p_rated_kw"])
+
     def test_more_load_never_smaller_array_or_battery(self):
         checked = 0
         for city, mode, phase, chem in itertools.product(("Quetta", "Lahore", "Karachi"), MODES, PHASES, ("LFP", "TUB")):
