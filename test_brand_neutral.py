@@ -156,3 +156,22 @@ class TestCompatibleSectionInApp(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestInstallerPricesDecidePayback(unittest.TestCase):
+
+    def test_shop_inverter_price_changes_the_payback(self):
+        import app as app_module
+        from quote_pdf import compute_adjusted_capex
+
+        res = app_module.run_preset("Lahore Home — 10 kW 3-Phase Hybrid with LFP")
+        d = res["design"]
+        base = {"enabled": True, "shop_name": "Test Shop", "shop_contact": "", "prices": {
+            "panel_unit": 19750, "battery_unit": 265000, "structure_per_kwp": 14000,
+            "bos_lump": 80000, "labour": 55000, "net_meter": 160000}}
+        cheap = compute_adjusted_capex(d["financials"], seller_config={**base, "prices": {**base["prices"], "inverter": 200000}},
+                                       design=d)
+        dear = compute_adjusted_capex(d["financials"], seller_config={**base, "prices": {**base["prices"], "inverter": 600000}},
+                                      design=d)
+        self.assertLess(cheap["total_custom"], dear["total_custom"])
+        self.assertNotEqual(cheap["payback_line"], dear["payback_line"])

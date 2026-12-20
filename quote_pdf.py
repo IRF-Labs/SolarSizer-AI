@@ -174,8 +174,12 @@ def _repriced_financials(design: dict[str, Any] | None, fin: dict[str, Any],
     from solarsizer_engine import calc_cost_and_payback
     prices = {"as_of_date": fin.get("price_as_of")}
     prices.update({k: (float(lo), float(hi)) for k, (lo, hi) in unit_prices.items()})
+    inverter = design["inverter"]
+    if "inverter" in unit_prices and isinstance(inverter, dict):
+        # The prices given here (a shop's own prices or the shown tier) decide the inverter line, not the catalog's.
+        inverter = {k: v for k, v in inverter.items() if k not in ("price_pkr", "quote_price_pkr")}
     try:
-        new_fin, new_checks = calc_cost_and_payback(design["strings"], design["inverter"], design.get("battery"),
+        new_fin, new_checks = calc_cost_and_payback(design["strings"], inverter, design.get("battery"),
                                                     design.get("bos") or {}, prices, **inputs)
     except (ValueError, KeyError, TypeError):
         return None, "re-run the design"
