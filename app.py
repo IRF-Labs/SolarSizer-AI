@@ -2522,6 +2522,14 @@ def main() -> None:
         [pages["home"], pages["calculator"], pages["results"], pages["assistant"]],
         position="top",
     )
+    with st.container(key="phone_nav"):
+        for col, (key, label) in zip(
+            st.columns(4, gap="small"),
+            (("home", "Home"), ("calculator", "Calculator"), ("results", "Results"), ("assistant", "Assistant")),
+        ):
+            state = "on" if pages[key].url_path == nav.url_path else "off"
+            with col, st.container(key=f"pnav_{key}_{state}"):
+                st.page_link(pages[key], label=label)
     nav.run()
 
 

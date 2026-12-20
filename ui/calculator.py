@@ -211,6 +211,7 @@ def _render_step_electricity() -> None:
         mode_tab = st.segmented_control(
             "How Do You Want to Enter Your Usage?",
             options=["From My Bill", "List My Appliances"],
+            format_func=lambda o: "From My Bill (Quickest)" if o == "From My Bill" else o,
             default=st.session_state.calc_input_mode,
             key="w_calc_input_mode",
             label_visibility="collapsed",
@@ -220,6 +221,7 @@ def _render_step_electricity() -> None:
             st.rerun()
 
         if st.session_state.calc_input_mode == "From My Bill":
+            st.caption("No bill yet? Choose List My Appliances and enter what you use.")
             u_col, f1_col, f2_col = st.columns([1.25, 0.95, 1.0], gap="small", vertical_alignment="bottom")
             with u_col:
                 units_val = st.number_input(

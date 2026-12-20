@@ -315,6 +315,56 @@ def build_theme_css(dark: bool = False) -> str:
         margin-bottom: 6px;
     }}
 }}
+/* Phone page tabs (the top navigation folds into the side panel on small screens) */
+@media (min-width: 769px) {{
+    .st-key-phone_nav,
+    *:has(> .st-key-phone_nav) {{ display: none !important; }}
+}}
+@media (max-width: 768px) {{
+    .st-key-phone_nav {{
+        position: sticky;
+        top: 3.75rem;
+        z-index: 50;
+        background: var(--ss-bg, #F7F8FA);
+        padding: 6px 0 6px 0;
+        margin-top: 10px;
+        margin-bottom: 4px;
+    }}
+    .st-key-phone_nav [data-testid="stHorizontalBlock"] {{
+        flex-wrap: nowrap !important;
+        gap: 4px !important;
+    }}
+    .st-key-phone_nav [data-testid="stColumn"] {{
+        min-width: 0 !important;
+        width: auto !important;
+        flex: 1 1 0 !important;
+    }}
+    .st-key-phone_nav [data-testid="stElementContainer"],
+    .st-key-phone_nav [data-testid="stVerticalBlock"],
+    .st-key-phone_nav [data-testid="stPageLink"],
+    .st-key-phone_nav [data-testid="stPageLink"] > div {{
+        width: 100% !important;
+    }}
+    .st-key-phone_nav [data-testid="stPageLink"] a {{
+        width: 100% !important;
+        justify-content: center !important;
+        min-height: 44px !important;
+        border-radius: 10px !important;
+        border: 1px solid var(--ss-line, #E2E8F0) !important;
+        background: var(--ss-card, #FFFFFF) !important;
+        padding: 0 4px !important;
+    }}
+    .st-key-phone_nav [data-testid="stPageLink"] a p,
+    .st-key-phone_nav [data-testid="stPageLink"] a span {{
+        font-weight: 700 !important;
+        font-size: 0.82rem !important;
+        white-space: nowrap !important;
+    }}
+    .st-key-phone_nav [class*="st-key-pnav_"][class*="_on"] [data-testid="stPageLink"] a {{
+        background: #DCFCE7 !important;
+        border-color: #15803D !important;
+    }}
+}}
 /* Slider value label stays on one line */
 [data-testid="stSliderThumbValue"] {{
     white-space: nowrap !important;
