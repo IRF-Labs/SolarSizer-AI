@@ -25,6 +25,7 @@ from app import (
     PANEL_580W,
     PRICES_PKR,
 )
+from catalog_fixture import LEGACY_INVERTER_CATALOG
 from solarsizer_engine import (
     build_inverter_settings,
     calc_cost_and_payback,
@@ -256,7 +257,11 @@ class TestMonotonic(unittest.TestCase):
                     prev = None
                     continue
                 d = res["design"]
-                cur = (m, d["pv"]["E_target"], d["strings"]["N_mod_final"],
+                # Panel count the energy target needs (N_mod_target), not the strung count: a uniform string layout
+                # may round a smaller load up further (Lahore 1-phase hybrid LFP: 950 units need 9 panels, strung
+                # 5S x 2 = 10 on a 5 kW unit; 1000 units need 9, strung 9S x 1 = 9 on a 6 kW unit). How far the strung
+                # count may sit from the target is covered by the string-rounding test in TestPVSizing.
+                cur = (m, d["pv"]["E_target"], d["pv"]["N_mod_target"],
                        d["battery"]["E_batt_real"] if d["battery"] else 0.0)
                 if prev is not None:
                     checked += 1
@@ -351,10 +356,12 @@ class TestMonotonic(unittest.TestCase):
             for bat in (d["battery"], tub):
                 self.assertGreaterEqual(self._fin(d, bat, mode, profile)["self_consumption_share"], none,
                                         (profile, mode, bat["chemistry"]))
-        # Concrete anchor (energy balance): G = 14319.4 / 365 = 39.231 kWh/day, daytime load 0.4 x 35 = 14 kWh
-        # -> 14 / 39.231 = 0.3569; one LFP cycle 10.24 x 0.8 x 0.97 x 0.96 = 7.628 kWh -> 21.628 / 39.231 = 0.5513.
-        self.assertEqual(self._fin(d, None, "net_billing")["self_consumption_share"], 0.3569)
-        self.assertEqual(self._fin(d, d["battery"], "net_billing")["self_consumption_share"], 0.5513)
+        # Concrete anchor (energy balance, GoodWe GW8K-ET-L-G10, 15 x 580 W = 8.70 kWp, eta_inv 0.971):
+        # G = 13424.4 / 365 = 36.779 kWh/day, daytime load 0.4 x 35 = 14 kWh -> 14 / 36.779 = 0.3807;
+        # one LFP cycle 10.24 x 0.8 x 0.97 x 0.971 = 7.716 kWh -> 21.716 / 36.779 = 0.5904.
+        self.assertEqual(d["inverter"]["selected_model"], "GoodWe GW8K-ET-L-G10")
+        self.assertEqual(self._fin(d, None, "net_billing")["self_consumption_share"], 0.3807)
+        self.assertEqual(self._fin(d, d["battery"], "net_billing")["self_consumption_share"], 0.5904)
 
 
 # =============================================================================
@@ -551,9 +558,9 @@ PVGIS_TILT_LAT = {"Quetta": (31, 30.18), "Lahore": (34, 31.55), "Islamabad": (35
                   "Hyderabad": (29, 25.38), "Faisalabad": (33, 31.42)}
 
 
-def _run1(city, mode, chem, bill, phase="single_phase", profile="home", h_bk=8.0, export=False, **kw):
+def _run1(city, mode, chem, bill, phase="single_phase", profile="home", h_bk=8.0, export=False, catalog=None, **kw):
     topo = {"on_grid": ("on_grid",), "hybrid": ("hybrid",), "off_grid": ("hybrid", "off_grid")}[mode]
-    cat = [i for i in INVERTER_CATALOG if i["phase"] == phase and i["topology"] in topo]
+    cat = [i for i in (catalog or INVERTER_CATALOG) if i["phase"] == phase and i["topology"] in topo]
     bat = None if mode == "on_grid" else (BATTERY_LFP_51V if chem == "LFP" else BATTERY_TUBULAR_12V)
     args = dict(city=CITIES[city], module=PANEL_580W, inverter_catalog=cat, battery_spec=bat,
                 ampacity_table=AMPACITY_TABLE, prices=PRICES_TUBULAR if chem == "TUB" else PRICES_PKR,
@@ -744,7 +751,8 @@ class TestPVSizing(DesignRuleCase):
             self.assertEqual(ok, list(range(100, max(ok) + 1, 50)), city)
 
     def test_array_beyond_largest_single_phase_inverter_names_the_options(self):
-        r = _run1("Quetta", "off_grid", "LFP", 700)
+        # Legacy catalog: its largest single-phase unit (6 kW, 7.80 kWp PV input) is smaller than this array.
+        r = _run1("Quetta", "off_grid", "LFP", 700, catalog=LEGACY_INVERTER_CATALOG)
         self.assertEqual(r["status"], "hard_fail")
         fixes = [c["fix"] for c in r["checks"] if c["id"] in ("C4.3", "C3.6") and not c["passed"]]
         self.assertTrue(fixes)
@@ -789,18 +797,28 @@ class TestCityData(DesignRuleCase):
 
     def test_quetta_tmax_42_keeps_same_string_window(self):
         q40, q42 = dict(CITIES["Quetta"], T_amb_max=40.0), CITIES["Quetta"]
+        # 150 V MPPT minimum: 4 x 580 W reach 150.6 V hot Vmp at 40 C but fall just below 150 V at 42 C, so the hotter
+        # (PVGIS) maximum needs one more panel per string on these models; every other window is unchanged.
+        min_plus_one = {"Knox G4 10K/15kpV (Xerox G4 10kW)", "Knox G4 Pro 8K/12kpV (Xerox G4 Pro)",
+                        "Knox G4 Pro 13K/20kpV (Xerox G4 Pro)", "Knox G4 Pro 15K/23kpV (Xerox G4 Pro)",
+                        "GoodWe GW8K-ET-L-G10", "GoodWe GW10K-ET-L-G10", "GoodWe GW12K-ET-L-G10", "GoodWe GW15K-ET-L-G10"}
         for inv in INVERTER_CATALOG:
             s40, _ = size_strings({"N_mod": 10}, PANEL_580W, inv, q40)
             s42, _ = size_strings({"N_mod": 10}, PANEL_580W, inv, q42)
-            self.assertEqual((s40["N_s_min"], s40["N_s_max"]), (s42["N_s_min"], s42["N_s_max"]), inv["model"])
+            bump = 1 if inv["model"] in min_plus_one else 0
+            self.assertEqual((s40["N_s_min"] + bump, s40["N_s_max"]), (s42["N_s_min"], s42["N_s_max"]), inv["model"])
+            if bump:
+                self.assertLess(4 * s42["V_mp_hot_str"] / s42["N_s"], inv["v_mppt_min"], inv["model"])
 
 
 class TestStrings(DesignRuleCase):
     """Stage 4 string layout."""
 
     def test_string_fallback_never_above_the_cold_voc_limit(self):
+        # Legacy catalog: its only 3-phase hybrid has an 800 V input, which is what forces the fallback.
         res = run_design_pipeline(**_kwargs("Quetta", "hybrid", "three_phase", "LFP", bill_kwh_month=2500.0,
-                                            export_wanted=True, sanctioned_load_kw=20.0))
+                                            export_wanted=True, sanctioned_load_kw=20.0,
+                                            inverter_catalog=LEGACY_INVERTER_CATALOG))
         s = res["design"]["strings"]
         self.assertEqual((s["N_s"], s["N_strings"]), (13, 2))  # was 15S x 2 = 856 V on an 800 V input
         self.assertTrue(_check(res["checks"], "C3.1")["passed"])
@@ -1120,7 +1138,9 @@ class TestFinancials(DesignRuleCase):
 
     def test_presets_year1_savings_with_energy_balance_model(self):
         from app import PRESET_NAMES, run_preset
-        exp = {PRESET_NAMES[1]: 339758.0, PRESET_NAMES[2]: 470248.0, PRESET_NAMES[3]: 547807.0}
+        # Lahore: GoodWe GW8K-ET-L-G10, 15 x 580 W in one string (the 14.3 panels the target needs); was 16 (8S x 2)
+        # on the old 10 kW unit, hence the lower saving.
+        exp = {PRESET_NAMES[1]: 339758.0, PRESET_NAMES[2]: 464003.0, PRESET_NAMES[3]: 547807.0}
         for name, s1 in exp.items():
             self.assertEqual(run_preset(name)["design"]["financials"]["S_1"], s1, name)
 
@@ -1196,10 +1216,10 @@ class TestFinancials(DesignRuleCase):
         d = run_preset(PRESET_NAMES[2])["design"]
         fin = d["financials"]
         same = compute_adjusted_capex(fin, design=d)
-        self.assertEqual((same["S_1"], same["payback_short"]), (470248.0, "3.2 - 3.4 yrs"))
+        self.assertEqual((same["S_1"], same["payback_short"]), (464003.0, "3.3 - 3.5 yrs"))
         dear = compute_adjusted_capex(fin, seller_config={"enabled": True, "prices": {"panel_unit": 30000}}, design=d)
-        # Dearer panels raise CAPEX and O&M: S_1 drops (468,608) and payback lengthens, from a Stage 7 re-run.
-        self.assertEqual((dear["S_1"], dear["payback_short"]), (468608.0, "3.5 - 3.7 yrs"))
+        # Dearer panels raise CAPEX and O&M: S_1 drops (462,466) and payback lengthens, from a Stage 7 re-run.
+        self.assertEqual((dear["S_1"], dear["payback_short"]), (462466.0, "3.6 - 3.9 yrs"))
 
     def test_tariff_note(self):
         f = self._fin(9500.0, "net_billing", None, t_imp=60.0)[0]
@@ -1273,8 +1293,14 @@ class TestQuote(DesignRuleCase):
         shop = run_preset(PRESET_NAMES[3])
         self.assertNotIn("Battery breaker", _check(shop["checks"], "C6.6")["message"])
         self.assertIn("Battery breaker", _check(run_preset(PRESET_NAMES[1])["checks"], "C6.6")["message"])
-        isb = run_preset(PRESET_NAMES[4])
-        self.assertIn("1-phase supply (the inverter that fits is 3-phase)", design_basis_text(isb))
+        isb = run_preset(PRESET_NAMES[4])  # a 1-phase unit is selected now: no supply note
+        self.assertEqual(isb["design"]["inverter"]["phase"], "single_phase")
+        self.assertNotIn("supply (", design_basis_text(isb))
+        import app
+        from unittest import mock
+        with mock.patch.object(app, "INVERTER_CATALOG", LEGACY_INVERTER_CATALOG):  # no 1-phase unit fits: 3-phase
+            isb_legacy = run_preset(PRESET_NAMES[4])
+        self.assertIn("1-phase supply (the inverter that fits is 3-phase)", design_basis_text(isb_legacy))
         self.assertIn("3-phase", design_basis_text(run_preset(PRESET_NAMES[2])))
         self.assertNotIn("supply (", design_basis_text(run_preset(PRESET_NAMES[2])))
 

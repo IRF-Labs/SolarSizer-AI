@@ -4,11 +4,13 @@ from __future__ import annotations
 import glob
 import os
 import unittest
+from unittest import mock
 
 os.environ.pop("GROQ_API_KEY", None)
 
 import agent
 import app as app_module
+from catalog_fixture import LEGACY_INVERTER_CATALOG
 from solarsizer_engine import run_design_pipeline
 from ui.chat_ui import short_chat_design_line
 from ui.components import (
@@ -65,7 +67,9 @@ class TestFormChatParity(unittest.TestCase):
         ))
         chat_res = _chat_run("Lahore home, 3-phase, 600 units, hybrid, zero export, 4 hours backup, LFP")
         self._assert_identical(form_res, chat_res, "Lahore hybrid 600/4h/LFP")
-        self.assertAlmostEqual(form_res["design"]["financials"]["S_1"], 301740.0, delta=1.0)
+        # GoodWe GW8K-ET-L-G10 (was the generic 10 kW 3-phase hybrid): same 7 x 580 W array and 10.24 kWh battery.
+        self.assertEqual(form_res["design"]["inverter"]["selected_model"], "GoodWe GW8K-ET-L-G10")
+        self.assertAlmostEqual(form_res["design"]["financials"]["S_1"], 303074.0, delta=1.0)
         self.assertAlmostEqual(form_res["design"]["strings"]["P_pv_real_final"], 4.06, places=2)
         self.assertAlmostEqual(form_res["design"]["battery"]["E_batt_real"], 10.24, places=2)
 
@@ -161,7 +165,7 @@ class TestUiHelpersAndPages(unittest.TestCase):
             battery_pref="lfp",
         ))
         em_l = compute_energy_metrics(lahore)
-        self.assertEqual(em_l["coverage_pct"], 78)
+        self.assertEqual(em_l["coverage_pct"], 79)  # GoodWe GW8K-ET-L-G10 (eta 0.971): was 78 on the generic 10 kW
 
         quetta = app_module.run_preset("Quetta Winter Overvoltage Auto-Fix (Demo Moment)")
         em_q = compute_energy_metrics(quetta)
@@ -186,7 +190,12 @@ class TestUiHelpersAndPages(unittest.TestCase):
 
         hard_fails = [c for c in isb["checks"] if c["severity"] == "hard" and not c["passed"]]
         texts = {c["id"]: plain_failure_text(c) for c in hard_fails}
-        self.assertEqual(texts["C4.8"], "3-phase inverter on a 1-phase supply")
+        # A 1-phase 10 kW unit is selected now, so the preset no longer has a phase mismatch (C4.8 passes).
+        self.assertNotIn("C4.8", texts)
+        forward = {"id": "C4.8", "severity": "hard", "passed": False, "value": "three_phase",
+                   "limit": "single_phase", "message": "Selected inverter phase (three_phase) does not match "
+                   "utility connection (single_phase)."}
+        self.assertEqual(plain_failure_text(forward), "3-phase inverter on a 1-phase supply")
         reverse = {"id": "C4.8", "severity": "hard", "passed": False, "value": "single_phase",
                    "limit": "three_phase", "message": "Selected inverter phase (single_phase) does not match "
                    "utility connection (three_phase)."}
@@ -269,9 +278,11 @@ class TestUiHelpersAndPages(unittest.TestCase):
         res = at.session_state.latest_result
         self.assertIsNotNone(res)
         self.assertEqual(res["status"], "ok")
-        self.assertAlmostEqual(res["design"]["financials"]["S_1"], 301740.0, delta=1.0)
+        self.assertAlmostEqual(res["design"]["financials"]["S_1"], 303074.0, delta=1.0)
         md_all = " ".join(m.value for m in at.markdown)
-        self.assertIn("Only 3-phase hybrid in our list", md_all)
+        # Several 3-phase hybrids are listed now, so the card names the model instead of "Only 3-phase hybrid ...".
+        self.assertIn("GoodWe GW8K-ET-L-G10", md_all)
+        self.assertNotIn("Only 3-phase hybrid in our list", md_all)
 
 
     def test_appliance_list_drives_design_and_rows_are_editable(self) -> None:
@@ -316,12 +327,15 @@ class TestUiHelpersAndPages(unittest.TestCase):
             {"name": "Pump", "wattage": 750, "qty": 1, "hours_day": 1.0, "is_backup": False, "surge_factor": 3.0},
             {"name": "TV", "wattage": 150, "qty": 2, "hours_day": 5.0, "is_backup": True, "surge_factor": 1.0},
         ]
-        kw = build_run_kwargs(
-            city_name="Quetta", mode="hybrid", phase="single_phase", bill_month=None, appliances=apps,
-            export_wanted=False, sanctioned_load_kw=None, h_bk=4.0, battery_pref="lfp", profile="residential",
-            a_roof_m2=None, export_approved=False, approved_kw=None,
-            module_override=None, inverter_override=None, battery_override=None,
-        )
+        # Legacy catalog: no 1-phase unit takes this array (largest PV input 7.80 kWp), so it falls back to 3-phase.
+        # (The real catalog designs it on a 1-phase GoodWe GW6000-ES-C10.)
+        with mock.patch.object(app_module, "INVERTER_CATALOG", LEGACY_INVERTER_CATALOG):
+            kw = build_run_kwargs(
+                city_name="Quetta", mode="hybrid", phase="single_phase", bill_month=None, appliances=apps,
+                export_wanted=False, sanctioned_load_kw=None, h_bk=4.0, battery_pref="lfp", profile="residential",
+                a_roof_m2=None, export_approved=False, approved_kw=None,
+                module_override=None, inverter_override=None, battery_override=None,
+            )
         res = app_module.run_design_pipeline(**kw)
         c48 = [c for c in res["checks"] if c["id"] == "C4.8"][0]
         self.assertTrue(is_phase_fallback(c48))
@@ -345,7 +359,7 @@ class TestUiHelpersAndPages(unittest.TestCase):
 
         ex = get_home_example_cached()
         self.assertEqual(ex["result"]["status"], "ok")
-        self.assertAlmostEqual(ex["result"]["design"]["financials"]["S_1"], 301740.0, delta=1.0)
+        self.assertAlmostEqual(ex["result"]["design"]["financials"]["S_1"], 303074.0, delta=1.0)
         self.assertEqual(ex["card"]["n_hard"], 31)
         self.assertEqual(ex["card"]["n_adv"], 3)
         n_cities, t_lo, t_hi = get_city_temp_range()
@@ -364,7 +378,7 @@ class TestUiHelpersAndPages(unittest.TestCase):
                          "Open Calculator", "Start Chatting", "See Results", "Open Demos"):
             self.assertIn(expected, labels, f"Missing Home button: {expected}")
         md_all = " ".join(m.value for m in at.markdown)
-        self.assertIn("PKR 301,740", md_all)
+        self.assertIn("PKR 303,074", md_all)
         self.assertIn("31 passed", md_all)
         self.assertIn("3 advisories", md_all)
 

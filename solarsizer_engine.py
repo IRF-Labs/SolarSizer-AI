@@ -890,33 +890,22 @@ def select_inverter(
     volt_phase_candidates = [c for c in phase_candidates if _v_sys_compatible(c)]
     volt_all_candidates = [c for c in candidates if _v_sys_compatible(c)]
     search_pool = volt_phase_candidates or phase_candidates or volt_all_candidates or candidates
+    def _within(c):
+        return not (exporting and _is_finite_num(sanctioned_load_kw)) or (
+            c["p_rated_kw"] <= float(sanctioned_load_kw)
+            and not (connection_phase == "single_phase" and c["p_rated_kw"] > disco_1ph_limit_kw))
+
+    def _fits(inv, ratio_ok):
+        p_ac_w = inv["p_rated_kw"] * 1000.0
+        return (p_ac_w >= k_inv * p_peak_served and inv.get("p_surge_w", p_ac_w * 2.0) >= p_surge_served
+                and inv["p_pv_max"] >= p_pv_w and (not ratio_ok or p_ac_w >= p_pv_w / 1.3))
 
     selected = None
-    # Pass 1: meets all electrical sizing targets including DC/AC <= 1.3
-    for inv in search_pool:
-        p_ac_w = inv["p_rated_kw"] * 1000.0
-        p_surge_inv = inv.get("p_surge_w", p_ac_w * 2.0)
-        if (
-            p_ac_w >= k_inv * p_peak_served
-            and p_surge_inv >= p_surge_served
-            and inv["p_pv_max"] >= p_pv_w
-            and p_ac_w >= p_pv_w / 1.3
-        ):
-            selected = inv
+    # Net billing: models within the sanctioned load (and 1-phase cap) first (Pass 1 then Pass 2), larger ones after.
+    for tier in ([c for c in search_pool if _within(c)], [c for c in search_pool if not _within(c)]):
+        selected = next((c for c in tier if _fits(c, True)), None) or next((c for c in tier if _fits(c, False)), None)
+        if selected is not None:
             break
-
-    # Pass 2: meets continuous, surge, and absolute p_pv_max (allows DC/AC > 1.3 soft warning)
-    if selected is None:
-        for inv in search_pool:
-            p_ac_w = inv["p_rated_kw"] * 1000.0
-            p_surge_inv = inv.get("p_surge_w", p_ac_w * 2.0)
-            if (
-                p_ac_w >= k_inv * p_peak_served
-                and p_surge_inv >= p_surge_served
-                and inv["p_pv_max"] >= p_pv_w
-            ):
-                selected = inv
-                break
 
     # Pass 3: no same-phase unit fits: search the other phase too (C4.8 then flags the phase), still requiring the
     # continuous and surge ratings and a battery bus the battery fits.
@@ -2919,6 +2908,11 @@ def run_design_pipeline(
         if not (isinstance(inv, dict) and _topology_fits(inv, req_topo) and inv.get("phase") == connection_phase
                 and (not effective_export_wanted or _export_capable(inv)) and _bus_takes_battery(inv)):
             return False
+        if (effective_export_wanted and _is_finite_num(sanctioned_load_kw)
+                and float(inv["p_rated_kw"]) > float(sanctioned_load_kw)):
+            return False  # never trade an engineering failure for a sanctioned-load blocker
+        if inv.get("auto_select", True) is False:
+            return False  # never auto-picked, so excluding the current model for it would pick something else
         p_ac_w = float(inv["p_rated_kw"]) * 1000.0
         return (p_ac_w >= 1.25 * float(served.get("P_peak_served", 0.0))
                 and float(inv.get("p_surge_w", 2.0 * p_ac_w)) >= float(served.get("P_surge_served", 0.0)))
