@@ -446,8 +446,8 @@ def build_quote_pdf(
     # 1. Header Banner
     shop_clean = _safe_text(shop_name)  # Urdu-only names strip to "": fall back to the default title
     main_title = (
-        f"{shop_clean} - Verified Rooftop Solar Quote"
-        if shop_clean else "SolarSizer-AI - Verified Rooftop Solar Quote"
+        f"{shop_clean} - Verified Solar Quote"
+        if shop_clean else "SolarSizer-AI - Verified Solar Quote"
     )
     sub_parts = [f"Price Basis: {_safe_text(fin.get('price_as_of', '2026-12-17'))}"]
     if is_seller:

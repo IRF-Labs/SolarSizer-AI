@@ -530,15 +530,15 @@ def render_safety_strip(result: dict[str, Any]) -> None:
 
     if status == "needs_input":
         if missing:
-            st.warning("📋 **Design Paused — Required Engineering Inputs Missing**")
+            st.warning("**Design Paused — Required Engineering Inputs Missing**")
             missing_bullets = "\n".join(f"- `{item}`" for item in missing)
             st.markdown(f"Please provide the following required inputs before sizing can proceed:\n{missing_bullets}")
         else:
-            st.error("🛑 **Design Paused — Customer Decision Required (Regulatory / Meter Limit)**")
+            st.error("**Design Paused — Customer Decision Required (Regulatory / Meter Limit)**")
             if primary_blocker_id and primary_blocker_id in checks_by_id:
                 pb = checks_by_id[primary_blocker_id]
                 st.error(
-                    f"### 🛑 Primary Blocker — [{pb['id']}] {pb['name']}\n"
+                    f"### Primary Blocker — [{pb['id']}] {pb['name']}\n"
                     f"{pb['message']}  \n"
                     f"**Recommended Action:** {pb.get('fix') or 'Adjust inputs.'}"
                 )
@@ -554,7 +554,7 @@ def render_safety_strip(result: dict[str, Any]) -> None:
                         else:
                             st.write(f"- `{cid}`")
     elif status != "ok":
-        st.error("🛑 **Hard Safety Failure — Quote Blocked Until Resolved**")
+        st.error("**Hard Safety Failure — Quote Blocked Until Resolved**")
 
     for fix in fixes:
         details_parts = []
@@ -566,17 +566,17 @@ def render_safety_strip(result: dict[str, Any]) -> None:
         if "old_units" in fix and "new_units" in fix:
             details_parts.append(f"Battery updated: **{fix['old_units']} → {fix['new_units']} units**")
         suffix = f"  \n*Before → After:* {' | '.join(details_parts)}" if details_parts else ""
-        st.info(f"🔧 **Auto-Fix Applied ({fix['check_id']}):** {fix['action']}{suffix}")
+        st.info(f"**Auto-Fix Applied ({fix['check_id']}):** {fix['action']}{suffix}")
 
     if not (status == "needs_input" and primary_blocker_id):
         for hf in hard_fails:
             st.error(f"**[{hf['id']}] {hf['name']}:** {hf['message']}  \n*Recommended Fix:* {hf.get('fix') or 'Adjust inputs.'}")
 
     for note in req_notes:
-        st.warning(f"📌 **{note}**")
+        st.warning(f"**{note}**")
 
     for sw in soft_warns:
-        st.warning(f"⚠️ **[{sw['id']}] {sw['name']}:** {sw['message']}  \n*Advisory:* {sw.get('fix') or 'Verify on site.'}")
+        st.warning(f"**[{sw['id']}] {sw['name']}:** {sw['message']}  \n*Advisory:* {sw.get('fix') or 'Verify on site.'}")
 
 
 def render_one_page_quote(
@@ -606,9 +606,9 @@ def render_one_page_quote(
     shop_name = (seller_config or {}).get("shop_name", "").strip() if is_seller else ""
 
     if shop_name:
-        st.subheader(f"📄 {_md_safe(shop_name)} — Verified Quote")
+        st.subheader(f"{_md_safe(shop_name)} — Verified Quote")
     else:
-        st.subheader("📄 Verified Solar Quote")
+        st.subheader("Verified Solar Quote")
 
     if capex_info["rows"]:
         capex_rows = []
@@ -669,7 +669,7 @@ def render_one_page_quote(
         pdf_bytes = None
     if pdf_bytes is not None:
         st.download_button(
-            label="📄 Download Quote (.pdf)",
+            label="Download Quote (.pdf)",
             data=pdf_bytes,
             file_name=make_quote_filename(shop_name, "pdf"),
             mime="application/pdf",
@@ -677,7 +677,7 @@ def render_one_page_quote(
             width="stretch",
         )
 
-    with st.expander("🔌 Cables & Protection (BOS Summary)", expanded=False):
+    with st.expander("Cables & Protection (BOS Summary)", expanded=False):
         pv_c = bos["cables"]["pv"]
         ac_c = bos["cables"]["ac"]
         rows = [
@@ -718,7 +718,7 @@ def render_inverter_settings_card(result: dict[str, Any]) -> None:
 
     settings = result["design"]["settings"]
     card = settings.get("settings_card") or {}
-    st.subheader("⚙️ Inverter Settings Card")
+    st.subheader("Inverter Settings Card")
 
     if card.get("brand_map"):
         st.caption(
@@ -752,7 +752,7 @@ def render_checks_audit(result: dict[str, Any]) -> None:
     """Render full engineering checks table (C1.1-C8.6)."""
     rows = []
     for c in result.get("checks", []):
-        icon = "✅" if c["passed"] else ("🛑" if c["severity"] == "hard" else "⚠️")
+        icon = "PASS" if c["passed"] else ("BLOCKED" if c["severity"] == "hard" else "NOTE")
         rows.append({
             "Status": icon,
             "ID": c["id"],
@@ -771,7 +771,7 @@ def render_checks_audit(result: dict[str, Any]) -> None:
 
 import logging as _logging
 
-AVATARS = {"assistant": "☀️", "user": "🏠"}
+AVATARS = {"assistant": None, "user": None}
 PRESET_STARTER_PREFIX = "preset:"
 PRESET_STARTER_BUBBLES = {
     "Quetta Winter Overvoltage Auto-Fix (Demo Moment)": "Demo: Quetta winter, -15 °C",
@@ -856,7 +856,7 @@ HOW_IT_WORKS_HTML = """
 
 DOSSIER_EMPTY_HTML = """
 <div class="ss-empty">
-  <div class="ss-empty-ic">☀</div>
+  <div class="ss-empty-ic">S</div>
   <div><strong>Engineering Dossier</strong><br>
   Your verified solar sizing, 8-stage safety checks, itemized CAPEX quote, and inverter settings will appear here once your answers are in.</div>
 </div>
@@ -1358,7 +1358,7 @@ APP_CSS = """
   line-height: 1.45;
 }
 .rc-note { margin-top: 5px; }
-.rc-note::before { content: "⚠ "; }
+.rc-note::before { content: "! "; }
 .rc-bd { padding: 8px 14px; }
 .rc-msg { font-size: 0.92rem; padding: 6px 0; color: var(--ss-ink); }
 .rc-why {
@@ -1667,8 +1667,8 @@ def _render_hero_html(mode_tag: str, latest_result: dict[str, Any] | None) -> st
     return (
         "<div class='ss-hero'>"
         "  <div class='ss-hero-main'>"
-        "    <div class='ss-brand'><span class='ss-sun'>☀</span> SolarSizer <span class='ss-ai'>AI</span></div>"
-        "    <div class='ss-tag'>Verified rooftop solar design for Pakistan"
+        "    <div class='ss-brand'><span class='ss-sun'>S</span> SolarSizer <span class='ss-ai'>AI</span></div>"
+        "    <div class='ss-tag'>Verified solar design"
         "      <span class='ss-tag-extra'> · 8 cities</span></div>"
         "  </div>"
         "  <div class='ss-hero-right'>"
@@ -2410,7 +2410,7 @@ def _render_quick_reply_card(options: list[dict[str, Any]], turn: int) -> tuple[
                     label_visibility="collapsed",
                     placeholder=(f"Maslan: {hint}" if ru else f"e.g. {hint}") if hint else "",
                 )
-                sent = st.form_submit_button("Bhejein ➤" if ru else "Send ➤", width="stretch", type="primary")
+                sent = st.form_submit_button("Bhejein" if ru else "Send", width="stretch", type="primary")
             if sent and val and val.strip():
                 text = own_answer_text(group["field"], val, ru) if own_answer_text else val.strip()
                 return text, "typed"

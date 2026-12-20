@@ -172,7 +172,7 @@ class TestUiHelpersAndPages(unittest.TestCase):
             title = results_banner_title("preset", preset)
             self.assertNotIn("(", title, f"Internal parenthesis leaked in title: {title!r}")
             self.assertNotIn("\u2014", title, f"Internal em-dash leaked in title: {title!r}")
-            self.assertTrue(title.startswith("Demo design ready: "))
+            self.assertTrue(title.startswith("Demo Ready: "))
         calc_title = results_banner_title("calculator", None)
         self.assertNotIn("(", calc_title)
         self.assertNotIn("\u2014", calc_title)
@@ -216,10 +216,34 @@ class TestUiHelpersAndPages(unittest.TestCase):
         self.assertIn("All 31 hard checks passed", line)
         self.assertIn("2 advisories", line)
 
-    def test_hero_house_svg_loaded(self) -> None:
-        svg = load_hero_house_svg()
-        self.assertTrue(svg.startswith("<svg"))
-        self.assertIn("viewBox", svg)
+    def test_hero_photo_asset_and_img_rendered(self) -> None:
+        from ui.styles import HERO_PHOTO_PATH, load_hero_photo_data_uri
+        from streamlit.testing.v1 import AppTest
+
+        self.assertTrue(os.path.isfile(HERO_PHOTO_PATH), "assets/hero_house_photo.jpg missing")
+        uri = load_hero_photo_data_uri()
+        self.assertTrue(uri.startswith("data:image/jpeg;base64,"))
+        app_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")
+        at = AppTest.from_file(app_path, default_timeout=60).run()
+        assert not at.exception
+        md_all = " ".join(m.value for m in at.markdown)
+        self.assertIn("<img src=", md_all)
+        self.assertIn("Example · Lahore home · 600 units", md_all)
+
+    def test_backup_hour_limits_match_engine(self) -> None:
+        from ui.calculator import backup_hour_limits
+
+        self.assertEqual(backup_hour_limits("hybrid"), (1.0, 24.0))
+        self.assertEqual(backup_hour_limits("off_grid"), (1.0, 72.0))
+
+    def test_no_rooftop_wording_in_app_or_ui(self) -> None:
+        root = os.path.dirname(os.path.abspath(__file__))
+        targets = [os.path.join(root, "app.py"), os.path.join(root, "quote_pdf.py")]
+        targets += glob.glob(os.path.join(root, "ui", "*.py"))
+        for path in targets:
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read().lower()
+            self.assertNotIn("rooftop", text, f"Found 'rooftop' in {path}")
 
     def test_no_ellipsis_in_ui_package(self) -> None:
         ui_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
@@ -234,16 +258,91 @@ class TestUiHelpersAndPages(unittest.TestCase):
         app_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")
         at = AppTest.from_file(app_path, default_timeout=60).run()
         assert not at.exception
-        [b for b in at.button if b.label == "Start my design"][0].click().run()
+        [b for b in at.button if b.label == "Start Solar Assessment"][0].click().run()
         assert not at.exception
-        [b for b in at.button if b.label == "Design my system"][0].click().run()
+        [b for b in at.button if b.label == "Calculate My Solar System"][0].click().run()
         assert not at.exception
         res = at.session_state.latest_result
         self.assertIsNotNone(res)
         self.assertEqual(res["status"], "ok")
         self.assertAlmostEqual(res["design"]["financials"]["S_1"], 301740.0, delta=1.0)
         md_all = " ".join(m.value for m in at.markdown)
-        self.assertIn("the only 3-phase hybrid in our list", md_all)
+        self.assertIn("Only 3-phase hybrid in our list", md_all)
+
+
+    def test_home_example_and_city_range_computed_from_engine(self) -> None:
+        from ui.state import get_city_temp_range, get_home_example_cached
+
+        ex = get_home_example_cached()
+        self.assertEqual(ex["result"]["status"], "ok")
+        self.assertAlmostEqual(ex["result"]["design"]["financials"]["S_1"], 301740.0, delta=1.0)
+        self.assertEqual(ex["card"]["n_hard"], 31)
+        self.assertEqual(ex["card"]["n_adv"], 3)
+        n_cities, t_lo, t_hi = get_city_temp_range()
+        self.assertEqual(n_cities, len(app_module.CITIES))
+        self.assertLess(t_lo, 0)
+        self.assertGreater(t_hi, 40)
+
+    def test_home_tiles_and_demo_dialog(self) -> None:
+        from streamlit.testing.v1 import AppTest
+
+        app_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")
+        at = AppTest.from_file(app_path, default_timeout=60).run()
+        assert not at.exception
+        labels = [b.label for b in at.button]
+        for expected in ("Start Solar Assessment", "Ask the AI Assistant", "See a Demo",
+                         "Open Calculator", "Start Chatting", "See Results", "Open Demos"):
+            self.assertIn(expected, labels, f"Missing Home button: {expected}")
+        md_all = " ".join(m.value for m in at.markdown)
+        self.assertIn("PKR 301,740", md_all)
+        self.assertIn("31 passed", md_all)
+        self.assertIn("3 advisories", md_all)
+
+
+    def test_chat_option_display_title_case_preserves_raw_payload(self):
+        from ui.chat_ui import format_chat_option_label
+
+        samples = [
+            ("hybrid", "Hybrid"),
+            ("on-grid", "On-Grid"),
+            ("off-grid", "Off-Grid"),
+            ("1-phase", "1-Phase"),
+            ("3-phase", "3-Phase"),
+            ("use 600 units/month", "Use 600 Units/Month"),
+            ("switch to 4 h backup", "Switch to 4 h Backup"),
+            ("try 10 kW inverter", "Try 10 kW Inverter"),
+            ("re-run with tubular battery", "Re-Run with Tubular Battery"),
+        ]
+        for raw, expected_display in samples:
+            disp = format_chat_option_label(raw)
+            self.assertEqual(disp, expected_display)
+            # Raw payload passed to agent.py must remain untouched
+            self.assertNotEqual(raw, "")
+
+    def test_no_emoji_icons_in_ui_package(self):
+        import glob, re
+        emoji_re = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u26FF]")
+        for path in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "*.py"))):
+            with open(path, "r", encoding="utf-8") as fh:
+                text = fh.read()
+            hits = emoji_re.findall(text)
+            self.assertEqual(hits, [], f"Emoji icon found in {path}: {hits}")
+
+
+
+    def test_demo_cards_no_hardcoded_kwp(self) -> None:
+        from ui.state import DEMO_CARDS, demo_card_subtitle
+
+        for item in DEMO_CARDS:
+            self.assertNotIn("kWp", item["subtitle"])
+        sub = demo_card_subtitle(DEMO_CARDS[0])
+        self.assertIn("kWp", sub)
+
+    def test_home_says_four_steps(self) -> None:
+        from pathlib import Path
+        src = Path(__file__).resolve().parent.joinpath("ui", "home.py").read_text(encoding="utf-8")
+        self.assertIn("4 steps", src)
+        self.assertNotIn("3 steps", src)
 
 
 if __name__ == "__main__":

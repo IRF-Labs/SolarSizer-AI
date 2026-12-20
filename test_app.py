@@ -13,33 +13,36 @@ agent._get_api_key = lambda: None
 
 APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")
 EXPECT = {
-    "Quetta Winter Overvoltage Auto-Fix (Demo Moment)": ("ok", "Quetta winter", False),
-    "Quetta Home \u2014 5 kW Voltronic / Veyron (Prog Map Demo)": ("ok", "Quetta 5 kW Voltronic", True),
-    "Lahore Home \u2014 10 kW 3-Phase Hybrid with LFP": ("ok", "Lahore home, 10 kW", False),
-    "Quetta Shop \u2014 5 kW 3-Phase On-Grid": ("ok", "Quetta shop, on-grid", False),
-    "Islamabad 1-Phase Export Blocker (NEPRA Cap)": ("needs_input", "Islamabad 1-phase", False),
+    "Quetta Winter Overvoltage Auto-Fix (Demo Moment)": ("ok", 0, False),
+    "Lahore Home \u2014 10 kW 3-Phase Hybrid with LFP": ("ok", 1, False),
+    "Quetta Shop \u2014 5 kW 3-Phase On-Grid": ("ok", 2, False),
+    "Islamabad 1-Phase Export Blocker (NEPRA Cap)": ("needs_input", 3, False),
+    "Quetta Home \u2014 5 kW Voltronic / Veyron (Prog Map Demo)": ("ok", 4, True),
 }
 
 
 def run_demo(name: str) -> AppTest:
-    """Open Home, optionally switch to Installer view, and click the single-tap demo card."""
-    _, btn_substr, installer_only = EXPECT[name]
+    """Open Home, optionally switch to Installer view, open the Ready Demos dialog, and run the demo."""
+    _, dlg_idx, installer_only = EXPECT[name]
     at = AppTest.from_file(APP, default_timeout=60).run()
     assert not at.exception, [e.value for e in at.exception]
     if installer_only:
         at.session_state["view_role"] = "Installer"
         at.run()
-    btn = [b for b in at.button if btn_substr in b.label][0]
-    btn.click().run()
+    open_btn = [b for b in at.button if b.label == "See a Demo"][0]
+    open_btn.click().run()
+    assert not at.exception, [e.value for e in at.exception]
+    run_btn = [b for b in at.button if b.key == f"dlg_run_demo_{dlg_idx}"][0]
+    run_btn.click().run()
     assert not at.exception, [e.value for e in at.exception]
     return at
 
 
 def open_assistant() -> AppTest:
-    """Open Home and click 'Describe it in chat' to enter the AI Assistant page."""
+    """Open Home and click 'Ask the AI assistant' to enter the AI Assistant page."""
     at = AppTest.from_file(APP, default_timeout=60).run()
     assert not at.exception, [e.value for e in at.exception]
-    btn = [b for b in at.button if b.label == "Describe it in chat"][0]
+    btn = [b for b in at.button if b.label == "Ask the AI Assistant"][0]
     btn.click().run()
     assert not at.exception, [e.value for e in at.exception]
     return at
@@ -119,7 +122,7 @@ def main() -> None:
     inv_sb = [s for s in at.selectbox if s.label == "Inverter"][0]
     panel_sb.select("Canadian Solar TOPBiHiKu7-Ntype 720W").run()
     inv_sb.select("Inverex Nitrox Hybrid 5 kW SP-5G (1-Phase, 11A/16.5A MPPT)").run()
-    [b for b in at.button if b.label == "Apply equipment and re-run"][0].click().run()
+    [b for b in at.button if b.label == "Apply Equipment & Re-Run"][0].click().run()
     res = at.session_state.latest_result
     assert res["status"] == "hard_fail" and any(c["id"] == "C3.4" and not c["passed"] for c in res["checks"]), (
         "equipment swap must trip C3.4"
@@ -130,7 +133,7 @@ def main() -> None:
     at = run_demo("Quetta Winter Overvoltage Auto-Fix (Demo Moment)")
     bat_sb = [s for s in at.selectbox if s.label == "Battery Type"][0]
     bat_sb.select(bat_sb.options[-1]).run()
-    [b for b in at.button if b.label == "Apply equipment and re-run"][0].click().run()
+    [b for b in at.button if b.label == "Apply Equipment & Re-Run"][0].click().run()
     assert at.session_state.latest_result["design"]["battery"]["chemistry"] == "LEAD_ACID", "battery swap not applied"
 
     # 8. BOS Quality Tiers (Economy vs Premium) change the price range

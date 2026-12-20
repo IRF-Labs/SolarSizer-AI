@@ -123,75 +123,81 @@ def render_utility_bar(
     show_lang: bool = False,
     show_start_over: bool = False,
 ) -> None:
-    """Render the secondary utility bar: context line on left, language/reset/role controls on right."""
-    if show_lang and show_start_over:
-        cols = st.columns([0.46, 0.20, 0.12, 0.22], gap="small", vertical_alignment="center")
-    elif show_lang:
-        cols = st.columns([0.56, 0.22, 0.22], gap="small", vertical_alignment="center")
-    else:
-        cols = st.columns([0.74, 0.26], gap="small", vertical_alignment="center")
+    """Render the highlighted Role Picker bar on the left of every page, with context/controls on the right."""
+    cur_role = st.session_state.get("view_role", "Homeowner")
+    if cur_role not in ("Homeowner", "Installer"):
+        cur_role = "Homeowner"
 
-    mob_badge = f'<span class="ss-mob-page">{html.escape(page_label)}</span>' if page_label else ""
-    with cols[0]:
-        st.markdown(
-            f'<div class="ss-ctx-wrap"><span class="ss-ctx-left">{mob_badge}{context_html}</span></div>',
-            unsafe_allow_html=True,
-        )
+    with st.container(key=f"role_band_{page_key}"):
+        has_right = bool(context_html and context_html.strip()) or show_lang or show_start_over
+        col_lbl, col_cards, col_right = st.columns([0.98, 1.36, 1.26], gap="small", vertical_alignment="center")
 
-    idx = 1
-    if show_lang:
-        with cols[idx]:
-            lang_opts = ["Auto", "English", "Roman Urdu"]
-            cur_lang = st.session_state.get("chat_lang_label", "Auto")
-            if cur_lang not in lang_opts:
-                cur_lang = "Auto"
-            picked_lang = st.segmented_control(
-                "Reply language",
-                options=lang_opts,
-                default=cur_lang,
-                key=f"lang_seg_{page_key}",
-                label_visibility="collapsed",
+        with col_lbl:
+            st.markdown(
+                '<div class="ss-role-title">Solar Design for Homeowners &amp; Installers</div>'
+                '<div class="ss-role-sub">Choose Your View:</div>',
+                unsafe_allow_html=True,
             )
-            if picked_lang and picked_lang != st.session_state.chat_lang_label:
-                st.session_state.chat_lang_label = picked_lang
-                st.rerun()
-        idx += 1
 
-    if show_start_over:
-        with cols[idx]:
-            if st.button("Start over", key=f"start_over_{page_key}", width="stretch"):
-                import app as app_module
+        with col_cards:
+            with st.container(key=f"role_cards_{page_key}"):
+                rc1, rc2 = st.columns(2, gap="small")
+                is_home = cur_role == "Homeowner"
+                with rc1:
+                    cls_h = f"role_opt_on_h_{page_key}" if is_home else f"role_opt_off_h_{page_key}"
+                    lbl_h = "**Homeowner**  \nMy home or shop"
+                    with st.container(key=cls_h):
+                        if st.button(lbl_h, key=f"role_btn_home_{page_key}", width="stretch"):
+                            if cur_role != "Homeowner":
+                                st.session_state.view_role = "Homeowner"
+                                st.rerun()
+                with rc2:
+                    cls_i = f"role_opt_on_i_{page_key}" if not is_home else f"role_opt_off_i_{page_key}"
+                    lbl_i = "**Installer**  \nMy prices & PDF"
+                    with st.container(key=cls_i):
+                        if st.button(lbl_i, key=f"role_btn_inst_{page_key}", width="stretch"):
+                            if cur_role != "Installer":
+                                st.session_state.view_role = "Installer"
+                                st.rerun()
+        if not has_right:
+            col_right = None
 
-                st.session_state.messages = [
-                    {"role": "assistant", "content": app_module.WELCOME_TEXT["ru"], "welcome": True}
-                ]
-                st.session_state.quick_options = []
-                st.session_state.ai_busy_notice = False
-                st.session_state.pending_chat_prompt = None
-                st.rerun()
-        idx += 1
+        if col_right is not None:
+            with col_right:
+                if show_lang:
+                    r_cols = st.columns([1.6, 0.75] if show_start_over else [1.0], gap="small", vertical_alignment="center")
+                    with r_cols[0]:
+                        lang_opts = ["Auto", "English", "Roman Urdu"]
+                        cur_lang = st.session_state.get("chat_lang_label", "Auto")
+                        if cur_lang not in lang_opts:
+                            cur_lang = "Auto"
+                        picked_lang = st.segmented_control(
+                            "Reply Language",
+                            options=lang_opts,
+                            default=cur_lang,
+                            key=f"lang_seg_{page_key}",
+                            label_visibility="collapsed",
+                        )
+                        if picked_lang and picked_lang != st.session_state.chat_lang_label:
+                            st.session_state.chat_lang_label = picked_lang
+                            st.rerun()
+                    if show_start_over:
+                        with r_cols[1]:
+                            if st.button("Start Over", key=f"start_over_{page_key}", width="stretch"):
+                                import app as app_module
 
-    with cols[idx]:
-        role_opts = ["Homeowner", "Installer"]
-        cur_role = st.session_state.get("view_role", "Homeowner")
-        if cur_role not in role_opts:
-            cur_role = "Homeowner"
-        seg_key = f"role_seg_{page_key}"
-        if st.session_state.get(seg_key) != cur_role:
-            st.session_state[seg_key] = cur_role
-
-        def _sync_role(_k: str = seg_key) -> None:
-            val = st.session_state.get(_k)
-            if val in ("Homeowner", "Installer"):
-                st.session_state.view_role = val
-
-        st.segmented_control(
-            "View mode",
-            options=role_opts,
-            key=seg_key,
-            on_change=_sync_role,
-            label_visibility="collapsed",
-        )
+                                st.session_state.messages = [
+                                    {"role": "assistant", "content": app_module.WELCOME_TEXT["ru"], "welcome": True}
+                                ]
+                                st.session_state.quick_options = []
+                                st.session_state.ai_busy_notice = False
+                                st.session_state.pending_chat_prompt = None
+                                st.rerun()
+                use_subrow = show_lang or (page_key == "results")
+                if (not use_subrow) and context_html and context_html.strip():
+                    st.markdown(f'<div class="ss-ctx-inline">{context_html}</div>', unsafe_allow_html=True)
+        if (show_lang or page_key == "results") and context_html and context_html.strip():
+            st.markdown(f'<div class="ss-ctx-inline ss-ctx-subrow">{context_html}</div>', unsafe_allow_html=True)
 
 
 def compute_energy_metrics(result: dict[str, Any]) -> dict[str, Any]:
@@ -225,7 +231,7 @@ def compute_energy_metrics(result: dict[str, Any]) -> dict[str, Any]:
     solar_surplus_bar_pct = max(0, min(100 - solar_used_bar_pct, int(round(((e_yr_1 - e_self) / max_val) * 100.0))))
 
     surplus_label = "exported to grid" if export_mode == "net_billing" else "not used (zero export)"
-    legend_surplus = "Solar exported" if export_mode == "net_billing" else "Solar not used"
+    legend_surplus = "Exported to Grid" if export_mode == "net_billing" else "Solar Not Used"
 
     return {
         "annual_use": annual_use,
@@ -242,7 +248,7 @@ def compute_energy_metrics(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def render_energy_card(result: dict[str, Any]) -> None:
-    """Render the 'Your energy in a year' SVG ring and bar breakdown."""
+    """Render the 'Your Energy in a Year' SVG ring and bar breakdown."""
     em = compute_energy_metrics(result)
     circ = 2.0 * math.pi * 50.0
     dash = (em["coverage_pct"] / 100.0) * circ
@@ -259,18 +265,18 @@ def render_energy_card(result: dict[str, Any]) -> None:
           <text x="60" y="80" text-anchor="middle" font-size="10.5" fill="var(--ss-mut)">of your use</text>
         </svg>
         <div>
-          <p class="ss-lbl">Your energy in a year</p>
+          <p class="ss-lbl">Your Energy in a Year</p>
           <b class="ss-covh">Solar covers {em['coverage_pct']}% of your yearly use</b>
           <p class="ss-cap">Panels make {em['e_yr_1']:,} kWh a year ({em['gen_pct_of_use']}% of your use); {em['used_pct_of_gen']}% of it is used at home, the rest is {em['surplus_label']}.</p>
         </div>
       </div>
-      <div class="ss-brow"><span>Your use</span><b>{em['annual_use']:,} kWh</b></div>
+      <div class="ss-brow"><span>Your Use</span><b>{em['annual_use']:,} kWh</b></div>
       <div class="ss-bar1"><i style="width:{em['use_bar_pct']}%;background:var(--ss-usebar)"></i></div>
-      <div class="ss-brow"><span>Solar made</span><b>{em['e_yr_1']:,} kWh</b></div>
+      <div class="ss-brow"><span>Solar Made</span><b>{em['e_yr_1']:,} kWh</b></div>
       <div class="ss-bar1"><i style="width:{em['solar_used_bar_pct']}%;background:#16A34A"></i><i style="width:{em['solar_surplus_bar_pct']}%;background:#BBF7D0"></i></div>
       <div class="ss-leg">
         <span><i style="background:var(--ss-usebar)"></i>Use</span>
-        <span><i style="background:#16A34A"></i>Solar used at home</span>
+        <span><i style="background:#16A34A"></i>Solar Used at Home</span>
         <span><i style="background:#BBF7D0"></i>{em['legend_surplus']}</span>
       </div>
     </div>
@@ -279,17 +285,18 @@ def render_energy_card(result: dict[str, Any]) -> None:
 
 
 def render_kpi_strip(card: dict[str, Any], result: dict[str, Any], bos_tier: str, seller_config: dict[str, Any] | None) -> None:
-    """Render the 3-KPI strip with navy Yearly Saving card (first on phones, centered on desktop)."""
+    """Render the 4 coloured KPI tiles (Budget Cost indigo, Saves Every Year navy, Payback amber, Solar Covers green)."""
     from quote_pdf import compute_adjusted_capex
 
     d = result["design"]
     capex = compute_adjusted_capex(d["financials"], bos_tier=bos_tier, seller_config=seller_config, design=d)
+    as_of = format_price_date(card.get("price_as_of"))
     if capex["is_seller"]:
         cost_big = f"PKR {capex['total_custom']:,.0f}"
         cost_sub = "Custom shop quote"
     else:
         cost_big = format_lakh_range(capex["total_low"], capex["total_high"])
-        cost_sub = f"PKR {capex['total_low']:,.0f} \u2013 {capex['total_high']:,.0f}"
+        cost_sub = f"PKR {capex['total_low']:,.0f} \u2013 {capex['total_high']:,.0f} \u00b7 prices {as_of}"
 
     s1 = card.get("saving")
     saving_big = f"PKR {s1:,.0f}" if isinstance(s1, (int, float)) else "Unavailable"
@@ -297,26 +304,44 @@ def render_kpi_strip(card: dict[str, Any], result: dict[str, Any], bos_tier: str
     saving_sub = f"about PKR {s_mo:,} a month" if isinstance(s_mo, (int, float)) else ""
 
     payback_big = format_payback_text(card.get("payback"))
-    chk_txt = html.escape(checks_line(card))
-    shield = svg_icon("shield_check", 14, "currentColor")
+    em = compute_energy_metrics(result)
+    cov_big = f"{em['coverage_pct']}% of Your Use"
+    cov_sub = f"{em['e_yr_1']:,} kWh made a year"
 
     st.markdown(
         f"""
-        <div class="ss-kpis">
-          <div class="ss-kpi kpi-cost">
-            <span>Budget cost</span>
-            <b>{html.escape(cost_big)}</b>
-            <small>{html.escape(cost_sub)}</small>
+        <div class="ss-kpis ss-kpis-v6">
+          <div class="ss-kpi kpi-indigo kpi-cost">
+            <span class="ss-kpi-ic">{svg_icon("rupee", 20, "#FFFFFF")}</span>
+            <div class="ss-kpi-body">
+              <span class="ss-kpi-lbl">Budget Cost<span class="ss-pkr-mob"> (PKR)</span></span>
+              <b class="ss-cost-val">{('<span class="ss-pkr-desk">PKR </span>' + html.escape(cost_big[4:])) if cost_big.startswith("PKR ") else html.escape(cost_big)}</b>
+              <small class="ss-mob-hide">{html.escape(cost_sub)}</small>
+            </div>
           </div>
-          <div class="ss-kpi main">
-            <span>Saves every year</span>
-            <b>{html.escape(saving_big)}</b>
-            <small>{html.escape(saving_sub)}</small>
+          <div class="ss-kpi kpi-navy main">
+            <span class="ss-kpi-ic">{svg_icon("sun", 20, "#FFFFFF")}</span>
+            <div class="ss-kpi-body">
+              <span class="ss-kpi-lbl">Saves Every Year</span>
+              <b class="ss-kpi-green">{html.escape(saving_big)}</b>
+              <small>{html.escape(saving_sub)}</small>
+            </div>
           </div>
-          <div class="ss-kpi kpi-payback">
-            <span>Payback</span>
-            <b>{html.escape(payback_big)}</b>
-            <small class="ss-okt">{shield} {chk_txt}</small>
+          <div class="ss-kpi kpi-amber kpi-payback">
+            <span class="ss-kpi-ic">{svg_icon("clock", 20, "#FFFFFF")}</span>
+            <div class="ss-kpi-body">
+              <span class="ss-kpi-lbl">Payback</span>
+              <b>{html.escape(payback_big)}</b>
+              <small>with tariff rise and replacements</small>
+            </div>
+          </div>
+          <div class="ss-kpi kpi-green-card kpi-cov">
+            <span class="ss-kpi-ic">{svg_icon("shield_check", 20, "#FFFFFF")}</span>
+            <div class="ss-kpi-body">
+              <span class="ss-kpi-lbl">Solar Covers</span>
+              <b>{html.escape(cov_big)}</b>
+              <small>{html.escape(cov_sub)}</small>
+            </div>
           </div>
         </div>
         """,
@@ -325,7 +350,7 @@ def render_kpi_strip(card: dict[str, Any], result: dict[str, Any], bos_tier: str
 
 
 def render_equipment_tiles(result: dict[str, Any], card: dict[str, Any]) -> None:
-    """Render the 4-tile equipment summary grid."""
+    """Render the 4 coloured-stripe equipment tiles with gradient icons and fact rows."""
     import app as app_module
 
     d = result["design"]
@@ -339,66 +364,82 @@ def render_equipment_tiles(result: dict[str, Any], card: dict[str, Any]) -> None
     kwp = strings["P_pv_real_final"]
     n_str = strings["N_strings"]
     n_s = strings["N_s"]
-    str_word = "string" if n_str == 1 else f"strings of {n_s}"
-    str_txt = "1 string" if n_str == 1 else f"{n_str} {str_word}"
-    pv_sub = f"{panel_w} W each \u00b7 {str_txt} \u00b7 roof about {pv['A_need']:.0f} m\u00b2"
+    str_txt = "1 string" if n_str == 1 else f"{n_str} strings of {n_s}"
+    pv_sub = f"{n_mod} \u00d7 {panel_w} W \u00b7 {str_txt}"
+    pv_fact_k = "Usable Area"
+    pv_fact_v = f"about {pv['A_need']:.0f} m\u00b2"
 
-    phase_short = "3-phase" if inv.get("phase") == "three_phase" else "1-phase"
-    topo_short = str(inv.get("topology") or "hybrid").replace("_", "-")
-    inv_v = f"{inv['p_rated_kw']:g} kW {topo_short} inverter"
+    phase_short = "3-Phase" if inv.get("phase") == "three_phase" else "1-Phase"
+    topo_raw = str(inv.get("topology") or "hybrid")
+    topo_title = {"hybrid": "Hybrid", "on_grid": "On-Grid", "off_grid": "Off-Grid"}.get(topo_raw, topo_raw.title())
+    inv_v = f"{inv['p_rated_kw']:g} kW {topo_title}"
+    v_bus = inv.get("v_batt_nom")
+    inv_sub = f"{phase_short} \u00b7 {int(v_bus)} V" if isinstance(v_bus, (int, float)) and v_bus > 0 else phase_short
     matching_invs = [
         item for item in app_module.INVERTER_CATALOG
         if item.get("phase") == inv.get("phase") and item.get("topology") == inv.get("topology")
     ]
+    inv_fact_k = f"Why {inv['p_rated_kw']:g} kW"
     if len(matching_invs) == 1:
-        inv_s = f"{phase_short} \u00b7 the only {phase_short} {topo_short} in our list"
+        inv_fact_v = f"Only {phase_short.lower()} {topo_title.lower()} in our list"
     else:
-        inv_s = f"{phase_short} \u00b7 {inv.get('model', 'catalog matched')}"
+        inv_fact_v = str(inv.get("model") or "Catalog matched")
 
     if bat:
         chem = "LFP" if str(bat.get("chemistry", "")).upper() == "LFP" else "Tubular"
-        bat_v = f"{bat['E_batt_real']:.2f} kWh battery"
+        bat_v = f"{bat['E_batt_real']:.2f} kWh"
+        bat_sub = f"{bat['N_units']} \u00d7 {bat.get('V_unit', bat.get('V_bank_nom', 51.2)):g} V {chem}"
         h_bk = (result.get("design_basis") or {}).get("h_bk")
-        bk_part = f" \u00b7 covers {h_bk:g} h backup" if isinstance(h_bk, (int, float)) and h_bk > 0 else ""
-        bat_s = f"{bat['N_units']} \u00d7 {bat.get('V_unit', bat.get('V_bank_nom', 51.2)):g} V {chem}{bk_part}"
+        bat_fact_k = "Backup"
+        bat_fact_v = f"covers {h_bk:g} h" if isinstance(h_bk, (int, float)) and h_bk > 0 else "storage matched"
     else:
-        bat_v = "No battery"
-        bat_s = "On-grid system \u00b7 no backup storage"
+        bat_v = "No Battery"
+        bat_sub = "On-Grid system \u00b7 lowest cost"
+        bat_fact_k = "Backup"
+        bat_fact_v = "None (On-Grid)"
 
     pv_mm = bos["cables"]["pv"]["mm2"]
     ac_mm = bos["cables"]["ac"]["mm2"]
-    bos_s = f"PV {pv_mm:g} mm\u00b2, AC {ac_mm:g} mm\u00b2, breakers & surge protection"
+    bos_sub = f"PV {pv_mm:g} mm\u00b2 \u00b7 AC {ac_mm:g} mm\u00b2 \u00b7 breakers & RCD"
 
     st.markdown(
         f"""
-        <div class="ss-tiles">
-          <div class="ss-tile">
-            <span class="ss-ic">{svg_icon("panel", 20)}</span>
-            <div>
-              <div class="ss-v">{n_mod} panels \u00b7 {kwp:.2f} kWp</div>
-              <div class="ss-s">{html.escape(pv_sub)}</div>
+        <div class="ss-tiles ss-tiles-v6">
+          <div class="ss-tile-v6 t-green">
+            <div class="ss-tv6-hdr">
+              <span class="ss-tv6-ic ic-green">{svg_icon("panel", 18, "#FFFFFF")}</span>
+              <span class="ss-tv6-lbl">Solar Panels</span>
             </div>
+            <div class="ss-tv6-val">{kwp:.2f} kWp</div>
+            <div class="ss-tv6-sub">{html.escape(pv_sub)}</div>
+            <div class="ss-tv6-fact"><span>{html.escape(pv_fact_k)}</span><b>{html.escape(pv_fact_v)}</b></div>
           </div>
-          <div class="ss-tile">
-            <span class="ss-ic">{svg_icon("bolt", 20)}</span>
-            <div>
-              <div class="ss-v">{html.escape(inv_v)}</div>
-              <div class="ss-s">{html.escape(inv_s)}</div>
+          <div class="ss-tile-v6 t-blue">
+            <div class="ss-tv6-hdr">
+              <span class="ss-tv6-ic ic-blue">{svg_icon("bolt", 18, "#FFFFFF")}</span>
+              <span class="ss-tv6-lbl">Inverter</span>
             </div>
+            <div class="ss-tv6-val">{html.escape(inv_v)}</div>
+            <div class="ss-tv6-sub">{html.escape(inv_sub)}</div>
+            <div class="ss-tv6-fact"><span>{html.escape(inv_fact_k)}</span><b>{html.escape(inv_fact_v)}</b></div>
           </div>
-          <div class="ss-tile">
-            <span class="ss-ic">{svg_icon("battery", 20)}</span>
-            <div>
-              <div class="ss-v">{html.escape(bat_v)}</div>
-              <div class="ss-s">{html.escape(bat_s)}</div>
+          <div class="ss-tile-v6 t-amber">
+            <div class="ss-tv6-hdr">
+              <span class="ss-tv6-ic ic-amber">{svg_icon("battery", 18, "#FFFFFF")}</span>
+              <span class="ss-tv6-lbl">Battery</span>
             </div>
+            <div class="ss-tv6-val">{html.escape(bat_v)}</div>
+            <div class="ss-tv6-sub">{html.escape(bat_sub)}</div>
+            <div class="ss-tv6-fact"><span>{html.escape(bat_fact_k)}</span><b>{html.escape(bat_fact_v)}</b></div>
           </div>
-          <div class="ss-tile">
-            <span class="ss-ic">{svg_icon("cable", 20)}</span>
-            <div>
-              <div class="ss-v">Cables &amp; protection</div>
-              <div class="ss-s">{html.escape(bos_s)}</div>
+          <div class="ss-tile-v6 t-indigo">
+            <div class="ss-tv6-hdr">
+              <span class="ss-tv6-ic ic-indigo">{svg_icon("cable", 18, "#FFFFFF")}</span>
+              <span class="ss-tv6-lbl">Cables &amp; Protection</span>
             </div>
+            <div class="ss-tv6-val">Sized &amp; Protected</div>
+            <div class="ss-tv6-sub">{html.escape(bos_sub)}</div>
+            <div class="ss-tv6-fact"><span>Checked For</span><b>voltage &amp; heat</b></div>
           </div>
         </div>
         """,
@@ -418,7 +459,13 @@ _SHORT_STAGE_LABELS = {
 }
 
 
-def render_safety_track(stages: list[Any], *, show_header: bool = True) -> None:
+def render_safety_track(
+    stages: list[Any],
+    *,
+    show_header: bool = True,
+    summary_pill: str = "",
+    note_text: str = "",
+) -> None:
     """Render the 8-stage safety track (dots joined by a connecting bar)."""
     parts: list[str] = []
     for idx, stg in enumerate(stages):
@@ -449,15 +496,26 @@ def render_safety_track(stages: list[Any], *, show_header: bool = True) -> None:
         if idx < len(stages) - 1:
             parts.append('<span class="ss-tbar"></span>')
 
+    right_pill = (
+        f'<span class="ss-chk-pill">{svg_icon("check", 13, "#15803D")} {html.escape(summary_pill)}</span>'
+        if summary_pill
+        else '<span class="ss-cap" style="margin:0">See Safety Checks tab for every item</span>'
+    )
     hdr = (
-        '<div style="display:flex;justify-content:space-between;align-items:baseline;">'
-        '<p class="ss-lbl" style="margin:0">8-stage safety check</p>'
-        '<span class="ss-cap" style="margin:0">See All checks tab for every item</span></div>'
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">'
+        f'<p class="ss-lbl" style="margin:0">8-Stage Safety Check</p>{right_pill}</div>'
         if show_header
         else ""
     )
+    note_html = (
+        f'<div class="ss-note" style="margin-top:10px;margin-bottom:0;">'
+        f'{svg_icon("info", 17, "#B45309")}'
+        f'<span><b>Before You Buy:</b> {html.escape(note_text)}</span></div>'
+        if note_text
+        else ""
+    )
     st.markdown(
-        f'<div class="ss-card" style="padding:12px 16px;">{hdr}<div class="ss-track">{"".join(parts)}</div></div>',
+        f'<div class="ss-card" style="padding:12px 16px;">{hdr}<div class="ss-track">{"".join(parts)}</div>{note_html}</div>',
         unsafe_allow_html=True,
     )
 
@@ -531,11 +589,11 @@ def parse_blocker_options(result: dict[str, Any]) -> list[dict[str, str]]:
         low = clean.lower()
         if "3-phase" in low or "three-phase" in low or "upgrade" in low:
             action_key = "try_3phase"
-            btn_label = "Try 3-phase"
+            btn_label = "Try 3-Phase"
             sub = "Apply to your DISCO; then net billing up to the new limit"
         elif "zero-export" in low or "zero export" in low:
             action_key = "try_zero_export"
-            btn_label = "Try zero export"
+            btn_label = "Try Zero Export"
             sub = "No net billing; daytime use and backup only"
         elif "5 kw" in low or "cap" in low:
             action_key = "try_cap_5kw"
@@ -582,7 +640,7 @@ def render_chat_result_card(
             unsafe_allow_html=True,
         )
         if show_actions:
-            if st.button("Open my results", key=f"chat_open_blk_{key_suffix}", type="primary"):
+            if st.button("Open My Results", key=f"chat_open_blk_{key_suffix}", type="primary"):
                 st.switch_page(results_page)
         return None
 
@@ -615,7 +673,7 @@ def render_chat_result_card(
         <div class="ss-dcard">
           <div class="ss-dtop">
             <div>
-              <span class="ss-lbl" style="margin:0">Saves every year</span>
+              <span class="ss-lbl" style="margin:0">Saves Every Year</span>
               <b class="ss-dbig">{html.escape(saving_str)}</b>
               <small>{html.escape(mo_str)}</small>
             </div>
@@ -645,7 +703,7 @@ def render_chat_result_card(
 
     c1, c2, c3, c4 = st.columns([1.2, 1.0, 1.0, 1.0], gap="small")
     with c1:
-        if st.button("Open my results", key=f"chat_open_{key_suffix}", type="primary", width="stretch"):
+        if st.button("Open My Results", key=f"chat_open_{key_suffix}", type="primary", width="stretch"):
             st.switch_page(results_page)
     with c2:
         try:
@@ -655,7 +713,7 @@ def render_chat_result_card(
         if pdf_bytes is not None:
             shop_name = (seller_config or {}).get("shop_name", "").strip() if capex["is_seller"] else ""
             st.download_button(
-                label="PDF quote",
+                label="PDF Quote",
                 data=pdf_bytes,
                 file_name=make_quote_filename(shop_name, "pdf"),
                 mime="application/pdf",
@@ -664,9 +722,9 @@ def render_chat_result_card(
             )
     clicked_prompt: str | None = None
     with c3:
-        if st.button("Try 6 h backup", key=f"chat_6h_{key_suffix}", width="stretch"):
+        if st.button("Try 6 h Backup", key=f"chat_6h_{key_suffix}", width="stretch"):
             clicked_prompt = "Make backup 6 hours"
     with c4:
-        if st.button("Tubular battery", key=f"chat_tub_{key_suffix}", width="stretch"):
+        if st.button("Tubular Battery", key=f"chat_tub_{key_suffix}", width="stretch"):
             clicked_prompt = "Switch to tubular battery"
     return clicked_prompt

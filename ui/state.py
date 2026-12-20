@@ -43,35 +43,56 @@ APPLIANCE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
 DEMO_CARDS: list[dict[str, Any]] = [
     {
         "preset": "Quetta Winter Overvoltage Auto-Fix (Demo Moment)",
-        "title": "Quetta winter, \u221215 \u00b0C",
-        "subtitle": "5.80 kWp hybrid \u00b7 cold-night auto-fix",
+        "title": "Quetta Winter, \u221215 \u00b0C",
+        "subtitle": "Hybrid \u00b7 cold-night auto-fix",
+        "kwp_prefix": True,
         "installer_only": False,
     },
     {
         "preset": "Lahore Home \u2014 10 kW 3-Phase Hybrid with LFP",
-        "title": "Lahore home, 10 kW",
-        "subtitle": "9.28 kWp 3-phase hybrid \u00b7 net billing",
+        "title": "Lahore Home, 10 kW",
+        "subtitle": "3-phase hybrid \u00b7 net billing",
+        "kwp_prefix": True,
         "installer_only": False,
     },
     {
         "preset": "Quetta Shop \u2014 5 kW 3-Phase On-Grid",
-        "title": "Quetta shop, on-grid",
-        "subtitle": "6.96 kWp \u00b7 daytime shop, no battery",
+        "title": "Quetta Shop, On-Grid",
+        "subtitle": "Daytime shop, no battery",
+        "kwp_prefix": True,
         "installer_only": False,
     },
     {
         "preset": "Islamabad 1-Phase Export Blocker (NEPRA Cap)",
-        "title": "Islamabad 1-phase",
+        "title": "Islamabad 1-Phase",
         "subtitle": "Above the 5 kW single-phase limit",
+        "kwp_prefix": False,
         "installer_only": False,
     },
     {
         "preset": "Quetta Home \u2014 5 kW Voltronic / Veyron (Prog Map Demo)",
         "title": "Quetta 5 kW Voltronic / Veyron",
         "subtitle": "Installer program-map baseline (Prog 01\u201329)",
+        "kwp_prefix": False,
         "installer_only": True,
     },
 ]
+
+
+def demo_card_subtitle(item: dict[str, Any]) -> str:
+    """Return a demo card subtitle with live engine-computed kWp when applicable."""
+    base = str(item.get("subtitle") or "")
+    if not item.get("kwp_prefix"):
+        return base
+    try:
+        res = run_preset_cached(item["preset"])
+        kwp = ((res.get("design") or {}).get("strings") or {}).get("P_pv_real_final")
+        if isinstance(kwp, (int, float)) and kwp > 0:
+            return f"{kwp:.2f} kWp \u00b7 {base}"
+    except Exception:
+        pass
+    return base
+
 
 # Base parameters for each preset so "Try a change" and blocked "Try ..." buttons
 # can mutate and re-run the engine cleanly from a preset.
@@ -482,3 +503,44 @@ def run_calculator_design(*, what_if_label: str | None = None, use_equipment_ove
         "profile": profile,
     }
     return res
+
+
+@st.cache_data(show_spinner=False)
+def get_home_example_cached() -> dict[str, Any]:
+    """Compute the Lahore 600-unit home example live via the 8-stage engine (cached)."""
+    import app as app_module
+
+    kwargs = build_run_kwargs(
+        city_name="Lahore",
+        mode="hybrid",
+        phase="three_phase",
+        bill_month=600.0,
+        export_wanted=False,
+        sanctioned_load_kw=None,
+        h_bk=4.0,
+        battery_pref="lfp",
+        profile="residential",
+    )
+    res = run_design_pipeline(**kwargs)
+    attach_design_basis(
+        res,
+        city_name="Lahore",
+        mode="hybrid",
+        phase="three_phase",
+        bill_month=600.0,
+        h_bk=4.0,
+    )
+    card = app_module.result_card_data(res, bos_tier="Standard", seller_config=None)
+    return {"result": res, "card": card}
+
+
+def get_city_temp_range() -> tuple[int, int, int]:
+    """Return (city_count, min_temp_c, max_temp_c) dynamically from app.CITIES."""
+    import app as app_module
+
+    cities = list(app_module.CITIES.values())
+    t_mins = [c.get("T_min") for c in cities if isinstance(c.get("T_min"), (int, float))]
+    t_maxs = [c.get("T_max") for c in cities if isinstance(c.get("T_max"), (int, float))]
+    lo = int(round(min(t_mins))) if t_mins else -15
+    hi = int(round(max(t_maxs))) if t_maxs else 49
+    return len(cities), lo, hi
