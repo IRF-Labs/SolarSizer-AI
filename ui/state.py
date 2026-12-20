@@ -79,6 +79,16 @@ DEMO_CARDS: list[dict[str, Any]] = [
 ]
 
 
+def uses_appliance_list(mode: Any) -> bool:
+    """True when the calculator is in appliance-list mode (any label case)."""
+    return str(mode or "").strip().lower().startswith("list")
+
+
+def appliances_for_engine(apps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Copy of the appliance rows without UI-only keys."""
+    return [{k: v for k, v in a.items() if not str(k).startswith("_")} for a in apps]
+
+
 def demo_card_subtitle(item: dict[str, Any]) -> str:
     """Return a demo card subtitle with live engine-computed kWp when applicable."""
     base = str(item.get("subtitle") or "")
@@ -177,7 +187,7 @@ def init_state() -> None:
         "calc_building": "Home",
         "calc_phase": "three_phase",
         "calc_step1_done": True,
-        "calc_input_mode": "From my bill",
+        "calc_input_mode": "From My Bill",
         "calc_bill_month": 600,
         "calc_mode": "hybrid",
         "calc_mode_assumed": False,
@@ -420,7 +430,7 @@ def apply_preset_to_state(
         st.session_state.calc_city = base["city_name"]
         st.session_state.calc_building = "Shop / Office" if base["profile"] == "commercial" else "Home"
         st.session_state.calc_phase = base["phase"]
-        st.session_state.calc_input_mode = "From my bill"
+        st.session_state.calc_input_mode = "From My Bill"
         st.session_state.calc_bill_month = int(base["bill_month"])
         st.session_state.calc_mode = base["mode"]
         st.session_state.calc_export = "net_billing" if base["export_wanted"] else "zero_export"
@@ -446,8 +456,8 @@ def run_calculator_design(*, what_if_label: str | None = None, use_equipment_ove
     export_approved = bool(st.session_state.calc_export_approved and st.session_state.calc_approved_kw)
     approved_kw = float(st.session_state.calc_approved_kw or 0.0) if export_approved else None
 
-    use_apps = st.session_state.calc_input_mode == "List my appliances"
-    appliances = copy.deepcopy(st.session_state.calc_appliances) if use_apps else None
+    use_apps = uses_appliance_list(st.session_state.calc_input_mode)
+    appliances = appliances_for_engine(copy.deepcopy(st.session_state.calc_appliances)) if use_apps else None
     bill_month = None if use_apps else float(st.session_state.calc_bill_month)
 
     sel_panel, sel_inv, sel_bat = get_active_equipment_overrides() if use_equipment_overrides else (None, None, None)

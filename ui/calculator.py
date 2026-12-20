@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import html
+import uuid
 from typing import Any
 
 import streamlit as st
@@ -451,41 +452,63 @@ def _render_appliance_builder() -> None:
 
     to_delete: int | None = None
     total_kwh = 0.0
+    list_box = st.container(key="app_list")
     for i, a in enumerate(apps):
-        kwh_row = float(a["wattage"]) * int(a["qty"]) * float(a["hours_day"]) / 1000.0
-        total_kwh += kwh_row
-        r1, r2, r3, r4, r5, r6, r7 = st.columns([2.2, 1.0, 1.8, 1.0, 1.1, 1.0, 0.7], gap="small", vertical_alignment="center")
+        if not a.get("_uid"):
+            a["_uid"] = uuid.uuid4().hex[:8]
+        uid = a["_uid"]
+        r1, r2, r3, r4, r5, r6, r7 = list_box.columns([2.2, 1.0, 1.8, 1.0, 1.1, 1.0, 0.7], gap="small", vertical_alignment="center")
         with r1:
             st.markdown(f"**{html.escape(str(a['name']))}**")
         with r2:
-            st.caption(f"{int(a['wattage']):,} W")
+            w_val = st.number_input(
+                "Watts",
+                min_value=1,
+                max_value=10000,
+                value=int(a["wattage"]),
+                step=10,
+                key=f"app_w_{uid}",
+                help="Power on the appliance label, in watts",
+            )
+            a["wattage"] = int(w_val)
         with r3:
             b_m, b_q, b_p = st.columns([1, 0.8, 1], gap="small", vertical_alignment="center")
             with b_m:
-                if st.button("-", key=f"app_dec_{i}", width="stretch"):
+                if st.button("-", key=f"app_dec_{uid}", width="stretch"):
                     if a["qty"] > 1:
                         a["qty"] = int(a["qty"]) - 1
                         st.rerun()
             with b_q:
                 st.markdown(f"<div style='text-align:center;font-weight:800'>{int(a['qty'])}</div>", unsafe_allow_html=True)
             with b_p:
-                if st.button("+", key=f"app_inc_{i}", width="stretch"):
+                if st.button("+", key=f"app_inc_{uid}", width="stretch"):
                     a["qty"] = int(a["qty"]) + 1
                     st.rerun()
         with r4:
-            st.caption(f"{a['hours_day']:g} h")
+            h_val = st.number_input(
+                "Hours per Day",
+                min_value=0.25,
+                max_value=24.0,
+                value=float(a["hours_day"]),
+                step=0.5,
+                format="%g",
+                key=f"app_h_{uid}",
+                help="Hours it actually runs in a day (0.25 to 24)",
+            )
+            a["hours_day"] = float(h_val)
+        kwh_row = float(a["wattage"]) * int(a["qty"]) * float(a["hours_day"]) / 1000.0
+        total_kwh += kwh_row
         with r5:
             bk_val = st.toggle(
                 "On Backup",
                 value=bool(a.get("is_backup", True)),
-                key=f"app_bk_{i}",
-                label_visibility="collapsed",
+                key=f"app_bk_{uid}",
             )
             a["is_backup"] = bool(bk_val)
         with r6:
-            st.markdown(f"**{kwh_row:.2f}**")
+            st.markdown(f"**{kwh_row:.2f}**<span class='ss-ph-only'> kWh/day</span>", unsafe_allow_html=True)
         with r7:
-            if st.button("", key=f"app_del_{i}", icon=":material/delete:", help="Remove appliance"):
+            if st.button("", key=f"app_del_{uid}", icon=":material/delete:", help="Remove appliance"):
                 to_delete = i
 
     if to_delete is not None and len(apps) > 1:
@@ -497,7 +520,7 @@ def _render_appliance_builder() -> None:
         ac2, ac3, ac4 = st.columns(3, gap="small")
         new_w = ac2.number_input("Watts", min_value=5, max_value=10000, value=1000, step=25, key="new_app_w")
         new_q = ac3.number_input("Qty", min_value=1, max_value=50, value=1, step=1, key="new_app_q")
-        new_h = ac4.number_input("Hours per Day", min_value=0.5, max_value=24.0, value=1.0, step=0.5, key="new_app_h")
+        new_h = ac4.number_input("Hours per Day", min_value=0.25, max_value=24.0, value=1.0, step=0.5, key="new_app_h")
         new_bk = st.checkbox("Run on Backup During Load-Shedding", value=False, key="new_app_bk")
         if st.button("Add to List", key="new_app_add", type="secondary"):
             if new_name.strip():
@@ -515,7 +538,7 @@ def _render_appliance_builder() -> None:
     st.markdown(
         f"""
         <div class="ss-totbar">
-          <span>Typical watts: change any value</span>
+          <span>Typical values: type your own watts and hours</span>
           <b>Total {total_kwh:.2f} kWh a day \u00b7 about {est_monthly:,} units a month</b>
         </div>
         """,
