@@ -304,6 +304,42 @@ class TestUiHelpersAndPages(unittest.TestCase):
         self.assertIsNotNone(res)
         self.assertAlmostEqual(res["design"]["load"]["E_day"], expected_kwh, delta=0.05)
 
+    def test_single_phase_fallback_has_plain_fix_options(self) -> None:
+        from ui.components import is_phase_fallback
+        from ui.state import build_run_kwargs
+
+        apps = [
+            {"name": "AC", "wattage": 1500, "qty": 2, "hours_day": 6.0, "is_backup": True, "surge_factor": 2.0},
+            {"name": "Fan", "wattage": 75, "qty": 5, "hours_day": 12.0, "is_backup": True, "surge_factor": 1.2},
+            {"name": "Fridge", "wattage": 400, "qty": 1, "hours_day": 24.0, "is_backup": True, "surge_factor": 3.0},
+            {"name": "LED", "wattage": 18, "qty": 18, "hours_day": 6.0, "is_backup": True, "surge_factor": 1.0},
+            {"name": "Pump", "wattage": 750, "qty": 1, "hours_day": 1.0, "is_backup": False, "surge_factor": 3.0},
+            {"name": "TV", "wattage": 150, "qty": 2, "hours_day": 5.0, "is_backup": True, "surge_factor": 1.0},
+        ]
+        kw = build_run_kwargs(
+            city_name="Quetta", mode="hybrid", phase="single_phase", bill_month=None, appliances=apps,
+            export_wanted=False, sanctioned_load_kw=None, h_bk=4.0, battery_pref="lfp", profile="residential",
+            a_roof_m2=None, export_approved=False, approved_kw=None,
+            module_override=None, inverter_override=None, battery_override=None,
+        )
+        res = app_module.run_design_pipeline(**kw)
+        c48 = [c for c in res["checks"] if c["id"] == "C4.8"][0]
+        self.assertTrue(is_phase_fallback(c48))
+        opts = parse_blocker_options(res)
+        self.assertEqual([o["action_key"] for o in opts], ["try_3phase", "edit_inputs"])
+        kw3 = dict(kw, connection_phase="three_phase")
+        self.assertEqual(app_module.run_design_pipeline(**kw3)["status"], "ok")
+
+    def test_unlisted_city_gets_a_clear_note(self) -> None:
+        import agent
+
+        reply, result = agent.handle_chat_turn("Sukkur, 500 units", [{"role": "user", "content": "Sukkur, 500 units"}])
+        self.assertIsNone(result)
+        self.assertIn("Sukkur is not in our verified city list", reply)
+        self.assertIn("Hyderabad", reply)
+        reply2, _ = agent.handle_chat_turn("Skardu, 300 units", [{"role": "user", "content": "Skardu, 300 units"}])
+        self.assertIn("cannot design for it yet", reply2)
+
     def test_home_example_and_city_range_computed_from_engine(self) -> None:
         from ui.state import get_city_temp_range, get_home_example_cached
 

@@ -105,7 +105,7 @@ def design_basis_text(result: dict[str, Any]) -> str:
         if basis.get("phase") and inv_phase in ("single_phase", "three_phase") and inv_phase != phase:
             # The customer's supply and the selected inverter differ (e.g. a blocked design fell back to 3-phase).
             inv_label = "1-phase" if inv_phase == "single_phase" else "3-phase"
-            label = f"{label} supply ({inv_label} inverter selected)"
+            label = f"{label} supply (the inverter that fits is {inv_label})"
         parts.append(label)
     e_day = load.get("E_day")
     if basis.get("units_month") and basis.get("size_kw"):  # only a system size was given

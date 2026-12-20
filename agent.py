@@ -641,6 +641,50 @@ _H_BK_OFF_GRID = {
 }
 # Which inverter topologies can serve each system mode (a hybrid inverter can also run off-grid).
 _TOPOLOGIES_FOR_MODE = {"on_grid": ("on_grid",), "hybrid": ("hybrid",), "off_grid": ("hybrid", "off_grid")}
+# Cities without verified climate data in the engine, mapped to the nearest listed city with a similar
+# climate (None = no listed city is a safe stand-in, e.g. very cold northern areas).
+UNLISTED_CITY_HINTS: dict[str, str | None] = {
+    "Rawalpindi": "Islamabad", "Pindi": "Islamabad", "Murree": "Islamabad", "Abbottabad": "Islamabad",
+    "Muzaffarabad": "Islamabad", "Mirpur": "Islamabad", "Jhelum": "Islamabad", "Attock": "Islamabad",
+    "Sialkot": "Lahore", "Gujranwala": "Lahore", "Gujrat": "Lahore", "Sheikhupura": "Lahore", "Kasur": "Lahore",
+    "Okara": "Lahore", "Sahiwal": "Lahore", "Sargodha": "Faisalabad", "Jhang": "Faisalabad", "Chiniot": "Faisalabad",
+    "Bahawalpur": "Multan", "Rahim Yar Khan": "Multan", "Dera Ghazi Khan": "Multan", "Muzaffargarh": "Multan",
+    "Khanewal": "Multan", "Vehari": "Multan", "Bahawalnagar": "Multan", "Layyah": "Multan",
+    "Sukkur": "Hyderabad", "Larkana": "Hyderabad", "Nawabshah": "Hyderabad", "Jacobabad": "Hyderabad",
+    "Mirpurkhas": "Hyderabad", "Thatta": "Hyderabad", "Badin": "Hyderabad", "Sibi": "Hyderabad",
+    "Gwadar": "Karachi", "Turbat": "Karachi", "Pasni": "Karachi", "Ormara": "Karachi",
+    "Mardan": "Peshawar", "Swabi": "Peshawar", "Charsadda": "Peshawar", "Nowshera": "Peshawar", "Kohat": "Peshawar",
+    "Bannu": "Peshawar", "Dera Ismail Khan": "Peshawar", "Mingora": "Peshawar", "Swat": "Peshawar",
+    "Ziarat": "Quetta", "Zhob": "Quetta", "Loralai": "Quetta", "Chaman": "Quetta", "Pishin": "Quetta",
+    "Kalat": "Quetta", "Mastung": "Quetta", "Khuzdar": "Quetta",
+    "Gilgit": None, "Skardu": None, "Chitral": None, "Hunza": None,
+}
+
+
+def _unlisted_city_note(text: str, roman_urdu: bool) -> str:
+    """Explain why a named city is not accepted and suggest the nearest listed one (empty if none named)."""
+    found = None
+    for name in sorted(UNLISTED_CITY_HINTS, key=len, reverse=True):
+        if re.search(rf"\b{re.escape(name)}\b", text, re.I):
+            found = name
+            break
+    if found is None:
+        return ""
+    near = UNLISTED_CITY_HINTS[found]
+    if roman_urdu:
+        why = (f"{found} abhi hamari verified list mein nahi hai (har shehar ke liye dhoop aur garmi/sardi ka "
+               "check kiya hua data chahiye, jis par safety checks chalte hain). ")
+        tip = (f"Qareebi milte julte mausam wala shehar chunein, maslan {near}; design usi shehar ke data par hoga.\n\n"
+               if near else "Is ilaqe jaisa sard mausam hamari list ke kisi shehar ka nahi, is liye abhi design mumkin nahi.\n\n")
+    else:
+        why = (f"{found} is not in our verified city list yet (each city needs checked sun and temperature data, "
+               "which the safety checks use). ")
+        tip = (f"Please choose the nearest listed city with a similar climate, e.g. {near}; the design will use "
+               "that city's data.\n\n" if near else
+               "No listed city has a climate this cold, so we cannot design for it yet.\n\n")
+    return why + tip
+
+
 _ASK_ORDER = ("city", "system_mode", "connection_phase", "usage", "appliance_details", "export_wanted",
               "sanctioned_load_kw", "backup_needed", "h_bk", "battery_preference", "approved_kw")
 _BOOL_FIELDS = ("backup_needed", "export_wanted")
@@ -1503,6 +1547,8 @@ def chat_turn_with_options(user_prompt: str, messages: list[dict[str, Any]], lan
                        if roman_urdu else
                        "Note: you asked for both zero export and selling to the grid; only one can apply.\n\n")
         if missing:
+            if "city" in missing:
+                notice += _unlisted_city_note(all_user_text, roman_urdu)
             size_kw = _system_size_kw(all_user_text) if "usage" in missing else None
             options = _quick_replies(missing, roman_urdu, app_module.CITIES, size_kw)
             if options:  # what the chat already understood, shown above the next question
