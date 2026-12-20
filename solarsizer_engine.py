@@ -865,11 +865,21 @@ def select_inverter(
     def _topo_ok(inv: dict[str, Any]) -> bool:
         return _topology_fits(inv, req_topo) and (not exporting or _export_capable(inv))
 
-    candidates = [inv for inv in inverter_catalog if _topo_ok(inv)]
+    # Models without a verified price (auto_select False) are never picked automatically; they are still used when
+    # they are the only choice (an explicit equipment swap passes a one-model catalog).
+    auto_pool = [inv for inv in inverter_catalog if inv.get("auto_select", True) is not False] or list(inverter_catalog)
+    candidates = [inv for inv in auto_pool if _topo_ok(inv)]
     if not candidates:
-        candidates = list(inverter_catalog)
+        candidates = list(auto_pool)
 
-    candidates.sort(key=lambda x: x["p_rated_kw"])
+    def _price_mid(inv: dict[str, Any]) -> float:
+        pr = inv.get("price_pkr")
+        if isinstance(pr, (list, tuple)) and len(pr) == 2 and all(_is_finite_num(x) for x in pr):
+            return 0.5 * (float(pr[0]) + float(pr[1]))
+        return float("inf")
+
+    # Smallest rating that fits first; among equal ratings the lower verified price first.
+    candidates.sort(key=lambda x: (x["p_rated_kw"], _price_mid(x)))
 
     def _v_sys_compatible(inv: dict[str, Any]) -> bool:
         if req_topo == "on_grid" or battery_v_nom is None or not _is_finite_num(battery_v_nom) or battery_v_nom <= 0:
@@ -1020,6 +1030,14 @@ def select_inverter(
         has_batt = _is_finite_num(battery_v_nom) and battery_v_nom > 0
         n_ser = _battery_series_count(v_sys, battery_v_nom, battery_chem) if has_batt else None
         c4_6_ok = bool(bus_std) and (not has_batt or n_ser is not None)
+        # Datasheets that print only a battery voltage range (e.g. 40-60 V): the bank's nominal voltage must lie in it.
+        v_rng = selected.get("v_batt_range")
+        bank_v = (n_ser * float(battery_v_nom)) if (has_batt and n_ser is not None) else None
+        range_ok = True
+        if (isinstance(v_rng, (list, tuple)) and len(v_rng) == 2 and all(_is_finite_num(x) for x in v_rng)
+                and bank_v is not None):
+            range_ok = float(v_rng[0]) <= bank_v <= float(v_rng[1])
+            c4_6_ok = c4_6_ok and range_ok
         if not bus_std:
             c4_6_msg = f"Inverter DC battery bus is {v_sys} V: not a 12 / 24 / 48 V battery bus."
         elif not has_batt:
@@ -1027,6 +1045,9 @@ def select_inverter(
         elif n_ser is None:
             c4_6_msg = (f"Inverter DC battery bus is {v_sys} V; a {float(battery_v_nom):g} V battery cannot be wired to it "
                         "(no whole number of units in series).")
+        elif not range_ok:
+            c4_6_msg = (f"Battery bank {bank_v:g} V is outside the inverter's battery range "
+                        f"{float(v_rng[0]):g}-{float(v_rng[1]):g} V.")
         else:
             c4_6_msg = (f"Inverter DC battery bus is {v_sys} V; {n_ser} x {float(battery_v_nom):g} V battery unit(s) in "
                         "series match it.")
@@ -2109,6 +2130,11 @@ def calc_cost_and_payback(
 
     p_mod_lo, p_mod_hi, ok_mod = _pair("panel_unit")
     p_inv_lo, p_inv_hi, ok_inv = _pair("inverter")
+    own_price = inverter.get("price_pkr") if isinstance(inverter, dict) else None
+    if (isinstance(own_price, (list, tuple)) and len(own_price) == 2
+            and all(_is_finite_num(x) and float(x) > 0 for x in own_price)):
+        # A model with its own verified Pakistan price is priced by model, not by the generic inverter line.
+        p_inv_lo, p_inv_hi, ok_inv = float(min(own_price)), float(max(own_price)), True
     p_bat_lo, p_bat_hi, ok_bat = _pair("battery_unit") if n_batt > 0 else (0.0, 0.0, True)
     p_str_lo, p_str_hi, ok_str = _pair("structure_per_kwp")
     p_bos_lo, p_bos_hi, ok_bos = _pair("bos_lump")

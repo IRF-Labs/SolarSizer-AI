@@ -148,3 +148,19 @@ VERIFIED_INVERTERS = {
         "source": "Growatt MOD 5000TL3-X datasheet",
     },
 }
+
+
+def _load_pk_inverters() -> list:
+    """Inverters sold in Pakistan with official-datasheet specs and verified prices (data/inverters_pk.json)."""
+    import json
+    import os
+
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "inverters_pk.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return list(json.load(fh).get("inverters", []))
+    except (OSError, ValueError):
+        return []
+
+
+PK_INVERTERS = _load_pk_inverters()

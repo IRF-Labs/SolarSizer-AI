@@ -1,0 +1,1642 @@
+{
+ "as_of": "2026-12-20",
+ "inverters": [
+  {
+   "model": "Fronus X1-GENKi-6kW",
+   "brand": "Fronus",
+   "topology": "hybrid",
+   "export_capable": false,
+   "settings_profile": "generic",
+   "p_rated_kw": 6.0,
+   "p_surge_w": 12000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 9000.0,
+   "v_dc_max": 550.0,
+   "v_mppt_min": 80.0,
+   "v_mppt_max": 520.0,
+   "v_start": 110.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.97,
+   "datasheet_url": "https://fronus.com/support/downloads/inverters-x1-genki-x1-genki-6kw-datasheet-72bb906940.pdf",
+   "pk_availability_url": "https://fronus.com/products/inverters/x1-genki/6kw",
+   "max_chg_curr_a": 120.0,
+   "price_pkr": [
+    193500.0,
+    206000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 193500,
+     "source_url": "https://hnelectric.pk/product/fronus-x1-genki-6kw-ip65-hybrid-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 195900,
+     "source_url": "https://hajverysolar.com/product/solax-x1-genki-6kw-hybrid-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 206000,
+     "source_url": "https://roshanex.pk/fronus/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Fronus X3-GENKI-10kW",
+   "brand": "Fronus",
+   "topology": "hybrid",
+   "export_capable": false,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 20000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 20000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 160.0,
+   "v_mppt_max": 950.0,
+   "v_start": 150.0,
+   "i_sc_max": 25.0,
+   "i_mppt_max": 18.0,
+   "eta_inv": 0.97,
+   "datasheet_url": "https://fronus.com/support/downloads/inverters-x3-genki-x3-genki-10kw-15kw-datasheet-80f89fd611.pdf",
+   "pk_availability_url": "https://fronus.com/products/inverters/x3-genki/10kw",
+   "max_chg_curr_a": 250.0,
+   "price_pkr": [
+    519000.0,
+    530000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 519000,
+     "source_url": "https://hnelectric.pk/product/fronus-x3-genki-10kw-ip65-three-phase-hybrid-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 530000,
+     "source_url": "https://suntechmall.com/solax-power-10kw-48v-x3-genki-solar-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 530000,
+     "source_url": "https://roshanex.pk/fronus/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Fronus X3-GENKI-15kW",
+   "brand": "Fronus",
+   "topology": "hybrid",
+   "export_capable": false,
+   "settings_profile": "generic",
+   "p_rated_kw": 15.0,
+   "p_surge_w": 30000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 30000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 160.0,
+   "v_mppt_max": 950.0,
+   "v_start": 150.0,
+   "i_sc_max": 50.0,
+   "i_mppt_max": 36.0,
+   "eta_inv": 0.97,
+   "datasheet_url": "https://fronus.com/support/downloads/inverters-x3-genki-x3-genki-10kw-15kw-datasheet-80f89fd611.pdf",
+   "pk_availability_url": "https://fronus.com/products/inverters/x3-genki/10kw",
+   "max_chg_curr_a": 300.0,
+   "price_pkr": [
+    652900.0,
+    718500.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 652900,
+     "source_url": "https://hnelectric.pk/product/fronus-x3-genki-15kw-ip65-three-phase-hybrid-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 660000,
+     "source_url": "https://suntechmall.com/solax-power-10kw-48v-x3-genki-solar-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 670000,
+     "source_url": "https://roshanex.pk/fronus/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 718500,
+     "source_url": "https://enontraders.com/shop/solar-inverters/x3-genki-15kw-solar-inverter-three-phase-hybrid-powerhouse-solax-fronus/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Fronus X3-MIC-5kW-G2",
+   "brand": "Fronus",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 5.0,
+   "p_surge_w": 5000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 10000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 120.0,
+   "v_mppt_max": 980.0,
+   "v_start": 150.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.978,
+   "datasheet_url": "https://fronus.com/support/downloads/inverters-x3-mic-g2-x3-mic-g2-invertert-datasheet-404fa2314a.pdf",
+   "pk_availability_url": "https://fronus.com/products/inverters/x3-mic-g2",
+   "anti_islanding": true,
+   "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+  },
+  {
+   "model": "Fronus X3-MIC-10kW-G2",
+   "brand": "Fronus",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 10000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 20000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 120.0,
+   "v_mppt_max": 980.0,
+   "v_start": 150.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.978,
+   "datasheet_url": "https://fronus.com/support/downloads/inverters-x3-mic-g2-x3-mic-g2-invertert-datasheet-404fa2314a.pdf",
+   "pk_availability_url": "https://fronus.com/products/inverters/x3-mic-g2",
+   "anti_islanding": true,
+   "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
+   "price_pkr": [
+    205000.0,
+    205000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 205000,
+     "source_url": "https://enontraders.com/shop/solar-inverters/solax-10-kw-on%E2%80%91grid-solar-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Fronus X3-MIC-15kW-G2",
+   "brand": "Fronus",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 15.0,
+   "p_surge_w": 15000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 30000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 120.0,
+   "v_mppt_max": 980.0,
+   "v_start": 150.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.978,
+   "datasheet_url": "https://fronus.com/support/downloads/inverters-x3-mic-g2-x3-mic-g2-invertert-datasheet-404fa2314a.pdf",
+   "pk_availability_url": "https://fronus.com/products/inverters/x3-mic-g2",
+   "anti_islanding": true,
+   "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+  },
+  {
+   "model": "Knox 6.2kW-48-pV9000-TWIN (Krypton 9000)",
+   "brand": "Knox",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 6.2,
+   "p_surge_w": 12400.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 1,
+   "p_pv_max": 9000.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 120.0,
+   "v_mppt_max": 430.0,
+   "v_start": 120.0,
+   "i_sc_max": 40.0,
+   "i_mppt_max": 30.0,
+   "eta_inv": 0.95,
+   "datasheet_url": "https://knoxpv.com/wp-content/uploads/2025/10/Krypton-9000-Data-Sheet-KN27AUG25_compressed.pdf",
+   "pk_availability_url": "https://knoxpv.com/allproducts/",
+   "max_chg_curr_a": 120.0,
+   "price_pkr": [
+    125000.0,
+    145000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 125000,
+     "source_url": "https://w11stop.com/knox-krypton-6-2kw-pv-9000-watt-hybrid-solar-inverter-price-in-pakistan",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 125000,
+     "source_url": "https://smartsolar.pk/product/knox-krypton-9000-6-2kw-hybrid-solar-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 125000,
+     "source_url": "https://kamalsolar.pk/products/krypton-9000-on-grid-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 145000,
+     "source_url": "https://roshanex.pk/knox/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Knox 6.5kW-48-pV9055-TWIN (Krypton 9055)",
+   "brand": "Knox",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 6.5,
+   "p_surge_w": 13000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 9000.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 120.0,
+   "v_mppt_max": 430.0,
+   "v_start": 120.0,
+   "i_sc_max": 30.0,
+   "i_mppt_max": 22.0,
+   "eta_inv": 0.95,
+   "datasheet_url": "https://knoxpv.com/wp-content/uploads/2025/10/Krypton-9055-Data-Sheet-KN27AUG25_compressed.pdf",
+   "pk_availability_url": "https://knoxpv.com/allproducts/",
+   "max_chg_curr_a": 120.0,
+   "price_pkr": [
+    154000.0,
+    165000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 154000,
+     "source_url": "https://kamalsolar.pk/products/knox-krypton-6-5kw-pv9055-hybrid-solar-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 157000,
+     "source_url": "https://smartsolar.pk/product/knox-krypton-9000-6-2kw-hybrid-solar-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 165000,
+     "source_url": "https://axipower.com.pk/products/knox-krypton-6-5kw-pv9055-hybrid-solar-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 165000,
+     "source_url": "https://roshanex.pk/knox/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Knox G4 10K/15kpV (Xerox G4 10kW)",
+   "brand": "Knox",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 10000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 15000.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 180.0,
+   "i_sc_max": 25.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.982,
+   "datasheet_url": "https://knoxpv.com/wp-content/uploads/2025/05/Xerox-G4-10kW-Data-Sheet-KN27AUG25_compressed.pdf",
+   "pk_availability_url": "https://knoxpv.com/allproducts/",
+   "anti_islanding": true,
+   "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
+   "price_pkr": [
+    152000.0,
+    153450.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 152000,
+     "source_url": "https://w11stop.com/knox-xerox-10kw-g4-on-grid-solar-inverter-price-in-pakistan?tag=Solar%20Energy%20System",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 152000,
+     "source_url": "https://smartsolar.pk/product/xerox-g4-series-10kw-three-phase-solar-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 153450,
+     "source_url": "https://roshanex.pk/knox-xerox-10kw-g4-on-grid-solar-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Knox G4 Pro 8K/12kpV (Xerox G4 Pro)",
+   "brand": "Knox",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 8.0,
+   "p_surge_w": 8000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 12000.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 180.0,
+   "i_sc_max": 25.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.982,
+   "datasheet_url": "https://knoxpv.com/wp-content/uploads/2025/05/Xerox-G4-Pro-5-25kW-Data-Sheet-KN27AUG25_compressed.pdf",
+   "pk_availability_url": "https://knoxpv.com/allproducts/",
+   "anti_islanding": true,
+   "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+  },
+  {
+   "model": "Knox G4 Pro 13K/20kpV (Xerox G4 Pro)",
+   "brand": "Knox",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 13.0,
+   "p_surge_w": 13000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 19500.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 180.0,
+   "i_sc_max": 30.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.982,
+   "datasheet_url": "https://knoxpv.com/wp-content/uploads/2025/05/Xerox-G4-Pro-5-25kW-Data-Sheet-KN27AUG25_compressed.pdf",
+   "pk_availability_url": "https://knoxpv.com/allproducts/",
+   "anti_islanding": true,
+   "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+  },
+  {
+   "model": "Knox G4 Pro 15K/23kpV (Xerox G4 Pro)",
+   "brand": "Knox",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 15.0,
+   "p_surge_w": 15000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 22500.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 180.0,
+   "i_sc_max": 30.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.982,
+   "datasheet_url": "https://knoxpv.com/wp-content/uploads/2025/05/Xerox-G4-Pro-5-25kW-Data-Sheet-KN27AUG25_compressed.pdf",
+   "pk_availability_url": "https://knoxpv.com/allproducts/",
+   "anti_islanding": true,
+   "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
+   "price_pkr": [
+    193000.0,
+    198000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 193000,
+     "source_url": "https://w11stop.com/knox-xerox-g4-pro-15-2kw-on-grid-solar-inverter-price-in-pakistan",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 198000,
+     "source_url": "https://roshanex.pk/knox/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Solis S6-EH1P5K-L-PLUS",
+   "brand": "Solis",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 5.0,
+   "p_surge_w": 10000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 8000.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 90.0,
+   "v_mppt_max": 435.0,
+   "v_start": 90.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.961,
+   "datasheet_url": "https://www.solisinverters.com/uploads/file/S6-EH1P(3-10)K-PK-Flyer-V2,4.pdf",
+   "pk_availability_url": "https://www.solisinverters.com/pk/energy_storage_inverters19/S6-EH1P(3-10)K-L-PLUS_pk.html",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 112.0,
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+  },
+  {
+   "model": "Solis S6-EH1P6K-L-PLUS",
+   "brand": "Solis",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 6.0,
+   "p_surge_w": 12000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 9600.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 90.0,
+   "v_mppt_max": 435.0,
+   "v_start": 90.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.961,
+   "datasheet_url": "https://www.solisinverters.com/uploads/file/S6-EH1P(3-10)K-PK-Flyer-V2,4.pdf",
+   "pk_availability_url": "https://www.solisinverters.com/pk/energy_storage_inverters19/S6-EH1P(3-10)K-L-PLUS_pk.html",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 135.0,
+   "price_pkr": [
+    185000.0,
+    209000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 185000,
+     "source_url": "https://alladin.pk/products/solis-6kw-8kw-ip66-hybrid-solar-inverter-with-9600w-solar-capacity-dual-output",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 187000,
+     "source_url": "https://hnelectric.pk/brand/solis/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 190000,
+     "source_url": "https://www.voltonsolar.com/products/solis-6kw-sp-ip66-s6-eh1p6k-l-plus",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 190000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 209000,
+     "source_url": "https://smarteshop.pk/products/solis-s6-eh1p6k-l-plus-6kw-hybrid-solar-inverter-2025-model",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Solis S6-EH1P8K-L-PLUS",
+   "brand": "Solis",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 8.0,
+   "p_surge_w": 16000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 12800.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 90.0,
+   "v_mppt_max": 435.0,
+   "v_start": 90.0,
+   "i_sc_max": 40.0,
+   "i_mppt_max": 32.0,
+   "eta_inv": 0.961,
+   "datasheet_url": "https://www.solisinverters.com/uploads/file/S6-EH1P(3-10)K-PK-Flyer-V2,4.pdf",
+   "pk_availability_url": "https://www.solisinverters.com/pk/energy_storage_inverters19/S6-EH1P(3-10)K-L-PLUS_pk.html",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 190.0,
+   "price_pkr": [
+    284500.0,
+    323000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 284500,
+     "source_url": "https://bijlix.pk/products/solis-8kw-lv-single-phase-hybrid-solar-inverter-s6-eh1p8k-l-plus",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 285000,
+     "source_url": "https://w11stop.com/solis-8kw-lv-single-phase-hybrid-solar-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 295000,
+     "source_url": "https://roshanex.pk/solis-8kw-lv-single-phase-hybrid-solar-inverter-s6-eh1p8k-l-plus/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 299000,
+     "source_url": "https://hnelectric.pk/brand/solis/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 310000,
+     "source_url": "https://comfortsolar.pk/product/solis-s6-eh1p8k-l-plus-8kw-single-phase-low-voltage-hybrid-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 323000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Solis S6-EH1P10K-L-PLUS(21A)",
+   "brand": "Solis",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 20000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 16000.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 90.0,
+   "v_mppt_max": 435.0,
+   "v_start": 90.0,
+   "i_sc_max": 48.0,
+   "i_mppt_max": 42.0,
+   "eta_inv": 0.961,
+   "datasheet_url": "https://www.solisinverters.com/uploads/file/S6-EH1P(3-10)K-PK-Flyer-V2,4.pdf",
+   "pk_availability_url": "https://www.solisinverters.com/pk/energy_storage_inverters19/S6-EH1P(3-10)K-L-PLUS_pk.html",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 210.0,
+   "price_pkr": [
+    360000.0,
+    360000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 360000,
+     "source_url": "https://exsolar.pk/products/solis-10kw-single-phase-hybrid-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 360000,
+     "source_url": "https://comfortsolar.pk/product/solis-s6-eh1p10k-l-plus21a-10kw-single-phase-hybrid-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Solis S6-EH1P12K03-NV-YD-L",
+   "brand": "Solis",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 12.0,
+   "p_surge_w": 24000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 3,
+   "p_pv_max": 19200.0,
+   "v_dc_max": 550.0,
+   "v_mppt_min": 80.0,
+   "v_mppt_max": 520.0,
+   "v_start": 100.0,
+   "i_sc_max": 50.0,
+   "i_mppt_max": 40.0,
+   "eta_inv": 0.97,
+   "datasheet_url": "https://www.solisinverters.com/uploads/file/S6-EH1P(12-18)K-PK-Flyer-V1,7.pdf",
+   "pk_availability_url": "https://www.solisinverters.com/pk/energy_storage_inverters17/S6-EH1P(12-18)K03-NV-YD-L_pk.html",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 250.0,
+   "price_pkr": [
+    470000.0,
+    507000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 470000,
+     "source_url": "https://axipower.com.pk/products/solis-12kw-single-phase-hybrid-inverter-1",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 507000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Solis S7-EH1P5K02-NV-YD-L",
+   "brand": "Solis",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 5.0,
+   "p_surge_w": 10000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 8000.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 90.0,
+   "v_mppt_max": 435.0,
+   "v_start": 100.0,
+   "i_sc_max": 24.0,
+   "i_mppt_max": 21.0,
+   "eta_inv": 0.96,
+   "datasheet_url": "https://www.solisinverters.com/uploads/file/S7-EH1P(3-6)K-PK-Flyer-V1,4.pdf",
+   "pk_availability_url": "https://www.solisinverters.com/pk/energy_storage_inverters71/S7-EH1P(3-6)K02-NV-YD-L_pk.html",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 112.0,
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+  },
+  {
+   "model": "Solis S7-EH1P6K02-NV-YD-L",
+   "brand": "Solis",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 6.0,
+   "p_surge_w": 12000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 9600.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 90.0,
+   "v_mppt_max": 435.0,
+   "v_start": 100.0,
+   "i_sc_max": 24.0,
+   "i_mppt_max": 21.0,
+   "eta_inv": 0.96,
+   "datasheet_url": "https://www.solisinverters.com/uploads/file/S7-EH1P(3-6)K-PK-Flyer-V1,4.pdf",
+   "pk_availability_url": "https://www.solisinverters.com/pk/energy_storage_inverters71/S7-EH1P(3-6)K02-NV-YD-L_pk.html",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 135.0,
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+  },
+  {
+   "model": "Solis S7-EH1P12K02-NV-YD-L",
+   "brand": "Solis",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 12.0,
+   "p_surge_w": 24000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 19200.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 100.0,
+   "v_mppt_max": 430.0,
+   "v_start": 100.0,
+   "i_sc_max": 50.0,
+   "i_mppt_max": 42.0,
+   "eta_inv": 0.961,
+   "datasheet_url": "https://www.solisinverters.com/uploads/file/S7-EH1P12K-PK-Flyer-V1,3.pdf",
+   "pk_availability_url": "https://www.solisinverters.com/pk/energy_storage_inverters72/S7-EH1P12K02-NV-YD-L_pk.html",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 250.0,
+   "price_pkr": [
+    475000.0,
+    475000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 475000,
+     "source_url": "https://hnelectric.pk/product/solis-s7-eh1p12k02-nv-yd-l-12kw-single-phase-lv-hybrid-solar-inverter-ip66/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 475000,
+     "source_url": "https://soltrixenergy.pk/products/solis-s7-eh1p12k02-nv-yd-l-12kw-single-phase-lv-hybrid-inverter-ip66",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Solis S6-EH3P8K02-NV-YD-L",
+   "brand": "Solis",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 8.0,
+   "p_surge_w": 16000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 12800.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 850.0,
+   "v_start": 160.0,
+   "i_sc_max": 30.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.97,
+   "datasheet_url": "https://www.solisinverters.com/uploads/file/S6-EH3P(8-18)K-PK-Flyer-V2,4.pdf",
+   "pk_availability_url": "https://www.solisinverters.com/pk/energy_storage_inverters22/S6-EH3P(8-18)K02-NV-YD-L_pk.html",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 180.0,
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+  },
+  {
+   "model": "Solis S6-EH3P10K02-NV-YD-L",
+   "brand": "Solis",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 20000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 16000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 850.0,
+   "v_start": 160.0,
+   "i_sc_max": 30.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.97,
+   "datasheet_url": "https://www.solisinverters.com/uploads/file/S6-EH3P(8-18)K-PK-Flyer-V2,4.pdf",
+   "pk_availability_url": "https://www.solisinverters.com/pk/energy_storage_inverters22/S6-EH3P(8-18)K02-NV-YD-L_pk.html",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 220.0,
+   "price_pkr": [
+    345000.0,
+    419000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 345000,
+     "source_url": "https://kamalsolar.pk/products/solis-solis-10kw-ip66-l-plus-model-hybrid-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 345000,
+     "source_url": "https://powerplusgenerators.com.pk/product/solis-10kw-ip66-hybrid-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 419000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Solis S6-EH3P12K02-NV-YD-L",
+   "brand": "Solis",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 12.0,
+   "p_surge_w": 24000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 19200.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 850.0,
+   "v_start": 160.0,
+   "i_sc_max": 30.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.97,
+   "datasheet_url": "https://www.solisinverters.com/uploads/file/S6-EH3P(8-18)K-PK-Flyer-V2,4.pdf",
+   "pk_availability_url": "https://www.solisinverters.com/pk/energy_storage_inverters22/S6-EH3P(8-18)K02-NV-YD-L_pk.html",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 250.0,
+   "price_pkr": [
+    500000.0,
+    510000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 500000,
+     "source_url": "https://hnelectric.pk/brand/solis/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 508000,
+     "source_url": "https://www.voltonsolar.com/products/solis-12kw-3p-ip66-s6-eh3p12k02-nv-yd-l",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 510000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Solis S6-EH3P15K02-NV-YD-L",
+   "brand": "Solis",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 15.0,
+   "p_surge_w": 30000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 24000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 850.0,
+   "v_start": 160.0,
+   "i_sc_max": 50.0,
+   "i_mppt_max": 40.0,
+   "eta_inv": 0.97,
+   "datasheet_url": "https://www.solisinverters.com/uploads/file/S6-EH3P(8-18)K-PK-Flyer-V2,4.pdf",
+   "pk_availability_url": "https://www.solisinverters.com/pk/energy_storage_inverters22/S6-EH3P(8-18)K02-NV-YD-L_pk.html",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 290.0,
+   "price_pkr": [
+    608000.0,
+    610000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 608000,
+     "source_url": "https://www.voltonsolar.com/products/solis-15kw-3p-ip66-s6-eh3p15k02-nv-yd-l",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 610000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "GoodWe GW6000-ES-C10",
+   "brand": "GoodWe",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 6.0,
+   "p_surge_w": 12000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 12000.0,
+   "v_dc_max": 600.0,
+   "v_mppt_min": 60.0,
+   "v_mppt_max": 550.0,
+   "v_start": 58.0,
+   "i_sc_max": 26.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.962,
+   "datasheet_url": "https://en.goodwe.com/Ftp/EN/Downloads/Datasheet/GW_ES-Uniq_Datasheet-EN.pdf",
+   "pk_availability_url": "https://c-power.pk/products/goodwe-6kw-hybrid-solar-inverter-es-uniq-series",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 140.0,
+   "price_pkr": [
+    177500.0,
+    215000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 177500,
+     "source_url": "https://bijlix.pk/products/goodwe-6kw-hybrid-solar-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 190000,
+     "source_url": "https://roshanex.pk/goodwe/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 200000,
+     "source_url": "https://solartrade.pk/product-category/inverter-ups/hybrid/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 215000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "GoodWe GW8000-ES-C10",
+   "brand": "GoodWe",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 8.0,
+   "p_surge_w": 16000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 16000.0,
+   "v_dc_max": 600.0,
+   "v_mppt_min": 60.0,
+   "v_mppt_max": 550.0,
+   "v_start": 58.0,
+   "i_sc_max": 24.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.962,
+   "datasheet_url": "https://en.goodwe.com/Ftp/EN/Downloads/Datasheet/GW_ES-Uniq_Datasheet-EN.pdf",
+   "pk_availability_url": "https://en.goodwe.com/pakistan",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 160.0,
+   "price_pkr": [
+    269500.0,
+    290000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 269500,
+     "source_url": "https://bijlix.pk/products/goodwe-8kw-hybrid-solar-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 282000,
+     "source_url": "https://www.voltonsolar.com/solar_panel_price_in_karachi_pakistan",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 285000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 290000,
+     "source_url": "https://roshanex.pk/goodwe/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "GoodWe GW10K-ES-C10",
+   "brand": "GoodWe",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 20000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 20000.0,
+   "v_dc_max": 600.0,
+   "v_mppt_min": 60.0,
+   "v_mppt_max": 550.0,
+   "v_start": 58.0,
+   "i_sc_max": 48.0,
+   "i_mppt_max": 32.0,
+   "eta_inv": 0.962,
+   "datasheet_url": "https://en.goodwe.com/Ftp/EN/Downloads/Datasheet/GW_ES-Uniq_Datasheet-EN.pdf",
+   "pk_availability_url": "https://en.goodwe.com/pakistan",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 200.0,
+   "price_pkr": [
+    348000.0,
+    410000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 348000,
+     "source_url": "https://bijlix.pk/products/goodwe-10kw-hybrid-solar-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 356000,
+     "source_url": "https://www.voltonsolar.com/solar_panel_price_in_karachi_pakistan",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 360000,
+     "source_url": "https://alladin.pk/products/goodwe-es-uniq-gw10k-es-c10-10kw-hybrid-solar-inverter-single-phase",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 365000,
+     "source_url": "https://roshanex.pk/goodwe/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 375000,
+     "source_url": "https://solartrade.pk/product-category/inverter-ups/hybrid/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 410000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "GoodWe GW12K-ES-C10",
+   "brand": "GoodWe",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 12.0,
+   "p_surge_w": 24000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 24000.0,
+   "v_dc_max": 600.0,
+   "v_mppt_min": 60.0,
+   "v_mppt_max": 550.0,
+   "v_start": 58.0,
+   "i_sc_max": 48.0,
+   "i_mppt_max": 32.0,
+   "eta_inv": 0.962,
+   "datasheet_url": "https://en.goodwe.com/Ftp/EN/Downloads/Datasheet/GW_ES-Uniq_Datasheet-EN.pdf",
+   "pk_availability_url": "https://en.goodwe.com/pakistan",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 240.0,
+   "price_pkr": [
+    369500.0,
+    430000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 369500,
+     "source_url": "https://bijlix.pk/products/goodwe-es-uniq-12kw-hybrid-solar-inverter-gw12k-es-c10",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 370000,
+     "source_url": "https://w11stop.com/goodwe-12kw-single-phase-hybrid-solar-inverter-price-in-pakistan",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 388000,
+     "source_url": "https://www.voltonsolar.com/solar_panel_price_in_karachi_pakistan",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 390000,
+     "source_url": "https://roshanex.pk/goodwe-es-uniq-series-hybrid-inverter-gw12k-es-c10/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 415000,
+     "source_url": "https://solartrade.pk/product-category/inverter-ups/hybrid/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 430000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "GoodWe GW6000-ES-20",
+   "brand": "GoodWe",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 6.0,
+   "p_surge_w": 10000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 9000.0,
+   "v_dc_max": 600.0,
+   "v_mppt_min": 60.0,
+   "v_mppt_max": 550.0,
+   "v_start": 58.0,
+   "i_sc_max": 23.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.967,
+   "datasheet_url": "https://en.goodwe.com/Ftp/EN/Downloads/Datasheet/GW_ES%20G2_Datasheet-EN.pdf",
+   "pk_availability_url": "https://w11stop.com/good-we-6kw-single-phase-hybrid-inverter",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 120.0,
+   "price_pkr": [
+    178000.0,
+    225000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 178000,
+     "source_url": "https://w11stop.com/good-we-6kw-single-phase-hybrid-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 205000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 225000,
+     "source_url": "https://solarshop.pk/product/goodwe-6kw-single-phase-hybrid-inverter/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "GoodWe GW8K-ET-L-G10",
+   "brand": "GoodWe",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 8.0,
+   "p_surge_w": 16000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 16000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 850.0,
+   "v_start": 180.0,
+   "i_sc_max": 26.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.971,
+   "datasheet_url": "https://en.goodwe.com/Ftp/EN/Downloads/Datasheet/GW_ET-LV_Datasheet-EN.pdf",
+   "pk_availability_url": "https://w11stop.com/goodwe-8kw-3-phase-lv-hybrid-solar-inverter",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 175.0,
+   "price_pkr": [
+    374000.0,
+    390000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 374000,
+     "source_url": "https://www.voltonsolar.com/solar_panel_price_in_karachi_pakistan",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 380000,
+     "source_url": "https://w11stop.com/goodwe/goodwe-8kw-3-phase-lv-hybrid-solar-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 390000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "GoodWe GW10K-ET-L-G10",
+   "brand": "GoodWe",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 20000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 3,
+   "p_pv_max": 20000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 850.0,
+   "v_start": 180.0,
+   "i_sc_max": 26.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.973,
+   "datasheet_url": "https://en.goodwe.com/Ftp/EN/Downloads/Datasheet/GW_ET-LV_Datasheet-EN.pdf",
+   "pk_availability_url": "https://w11stop.com/goodwe-10kw-3-phase-lv-hybrid-solar-inverter",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 220.0,
+   "price_pkr": [
+    500000.0,
+    500000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 500000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "GoodWe GW12K-ET-L-G10",
+   "brand": "GoodWe",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 12.0,
+   "p_surge_w": 24000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 3,
+   "p_pv_max": 24000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 850.0,
+   "v_start": 180.0,
+   "i_sc_max": 26.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.973,
+   "datasheet_url": "https://en.goodwe.com/Ftp/EN/Downloads/Datasheet/GW_ET-LV_Datasheet-EN.pdf",
+   "pk_availability_url": "https://c-power.pk/products/goodwe-12kw-hybrid-three-phase-solar-inverter-et-lv-series",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 250.0,
+   "price_pkr": [
+    449000.0,
+    475000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 449000,
+     "source_url": "https://www.voltonsolar.com/solar_panel_price_in_karachi_pakistan",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 460000,
+     "source_url": "https://roshanex.pk/goodwe/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 460000,
+     "source_url": "https://www.reecosolutions.pk/pd/inverters/goodwe-gw20k-et-l-g10-%2820kw%29",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 462000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 475000,
+     "source_url": "https://solartrade.pk/product-category/inverter-ups/hybrid/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "GoodWe GW15K-ET-L-G10",
+   "brand": "GoodWe",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 15.0,
+   "p_surge_w": 30000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 4,
+   "p_pv_max": 30000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 850.0,
+   "v_start": 180.0,
+   "i_sc_max": 26.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.973,
+   "datasheet_url": "https://en.goodwe.com/Ftp/EN/Downloads/Datasheet/GW_ET-LV_Datasheet-EN.pdf",
+   "pk_availability_url": "https://w11stop.com/goodwe-15kw-3-phase-lv-hybrid-solar-inverter",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 330.0,
+   "price_pkr": [
+    560000.0,
+    575000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 560000,
+     "source_url": "https://www.reecosolutions.pk/pd/inverters/goodwe-gw20k-et-l-g10-%2820kw%29",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 562000,
+     "source_url": "https://energy-tribe.com/hybrid-inverter-price-in-pakistan/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 565000,
+     "source_url": "https://roshanex.pk/goodwe/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 575000,
+     "source_url": "https://solartrade.pk/product-category/inverter-ups/hybrid/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Growatt MOD 10KTL3-X2(Pro)",
+   "brand": "GROWATT",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 10000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 15000.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 140.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 160.0,
+   "i_sc_max": 25.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.982,
+   "datasheet_url": "https://en.growatt.com/upload/file/MOD_7-15KTL3-X2_Pro_Datasheet_EN_202610.pdf",
+   "pk_availability_url": "https://w11stop.com/growatt/growatt-mod-10ktl3-x2-10kw-pro-on-grid-solar-inverter-price-in-pakistan",
+   "anti_islanding": true,
+   "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
+   "price_pkr": [
+    163350.0,
+    193000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 163350,
+     "source_url": "https://roshanex.pk/growatt/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 193000,
+     "source_url": "https://w11stop.com/growatt-mod-10ktl3-x2-10kw-pro-on-grid-solar-inverter-price-in-pakistan",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Growatt MOD 15KTL3-X2(Pro)",
+   "brand": "GROWATT",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 15.0,
+   "p_surge_w": 15000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 22500.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 140.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 160.0,
+   "i_sc_max": 25.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.982,
+   "datasheet_url": "https://en.growatt.com/upload/file/MOD_7-15KTL3-X2_Pro_Datasheet_EN_202610.pdf",
+   "pk_availability_url": "https://w11stop.com/growatt/growatt-mod-15ktl3-x2-15kw-pro-on-grid-solar-inverter-price-in-pakistan",
+   "anti_islanding": true,
+   "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
+   "price_pkr": [
+    193050.0,
+    235000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 193050,
+     "source_url": "https://roshanex.pk/growatt/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 235000,
+     "source_url": "https://w11stop.com/growatt-mod-15ktl3-x2-15kw-pro-on-grid-solar-inverter-price-in-pakistan",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  }
+ ]
+}

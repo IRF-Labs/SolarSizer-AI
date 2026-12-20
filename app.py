@@ -39,10 +39,11 @@ from quote_pdf import (
 
 # Optional verified Pakistan equipment catalog (panels & inverters)
 try:
-    from equipment_catalog import VERIFIED_INVERTERS, VERIFIED_PANELS
+    from equipment_catalog import PK_INVERTERS, VERIFIED_INVERTERS, VERIFIED_PANELS
 except Exception:
     VERIFIED_PANELS = {}
     VERIFIED_INVERTERS = {}
+    PK_INVERTERS = []
 
 # Optional wiring to the tool-calling chat backend (plug-and-play when agent.py is present)
 try:
@@ -264,6 +265,8 @@ INVERTER_CATALOG = [
         "eta_inv": 0.978,
     },
 ]
+# Pakistan-market models with official-datasheet specs; unpriced ones are never auto-picked.
+INVERTER_CATALOG = INVERTER_CATALOG + [dict(i) for i in PK_INVERTERS]
 
 BATTERY_LFP_51V = {
     "chemistry": "LFP",
