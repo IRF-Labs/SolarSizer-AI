@@ -3712,6 +3712,37 @@ p, .ss-sub, .ss-sub-dark, .ss-calc-sub, .ss-ft-sub, .ss-chat-welcome p {{
     }}
 }}
 
+/* Home hero vertical spacing — eliminate Streamlit stMarkdownContainer -1rem bleed & h1 padding */
+.st-key-home_hero_box [data-testid="stMarkdownContainer"] {{
+    margin-bottom: 0 !important;
+}}
+.st-key-home_hero_box h1.ss-h1-dark {{
+    padding: 0 !important;
+    margin: 4px 0 8px 0 !important;
+}}
+.st-key-home_hero_box .ss-eyebrow-dark {{
+    margin: 0 0 4px 0 !important;
+}}
+.st-key-home_hero_box .ss-sub-dark {{
+    margin: 0 !important;
+}}
+.st-key-home_hero_box .st-key-hero_cta_row {{
+    margin-top: 12px !important;
+    margin-bottom: 8px !important;
+}}
+.st-key-home_hero_box .ss-hero-fine {{
+    margin: 0 !important;
+    padding: 0 !important;
+}}
+.st-key-home_hero_box {{
+    padding: 14px 20px 14px 20px !important;
+}}
+@media (max-width: 768px) {{
+    .st-key-home_hero_box {{
+        padding: 14px 14px 14px 14px !important;
+    }}
+}}
+
 </style>
 """
 
