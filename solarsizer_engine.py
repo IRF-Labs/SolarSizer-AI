@@ -14,7 +14,11 @@ import math
 from typing import Any
 
 # Standard IEC conductor cross-sections (mm^2) and MCB/MCCB/NH00 ratings (A)
-STANDARD_CABLE_SIZES_MM2 = [1.5, 2.5, 4.0, 6.0, 10.0, 16.0, 25.0, 35.0, 50.0, 70.0, 95.0, 120.0, 150.0]
+STANDARD_CABLE_SIZES_MM2 = [1.5, 2.5, 4.0, 6.0, 10.0, 16.0, 25.0, 35.0, 50.0, 70.0, 95.0, 120.0, 150.0, 185.0, 240.0,
+                            300.0]
+# IEC 60364-5-52 Table B.52.17 (single layer on a wall or floor, touching): factor for n conductors of one circuit run
+# in parallel side by side (clause 523.7: equal length, size and material, no branches).
+PARALLEL_RUN_FACTOR = {1: 1.0, 2: 0.85, 3: 0.79}
 STANDARD_BREAKER_RATINGS_A = [
     6, 10, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630,
 ]
@@ -1756,17 +1760,25 @@ def size_cables_and_protection(
                 return row["pvc_45c"] * pvc_temp_adj * k_group_batt
             return 0.0
 
-        for sz in avail_cable_sizes:
-            if sz < bat_min_mm2:
-                continue
-            if sz >= a_min_bat_vd and _bat_ampacity(sz) >= max(i_b_bat, float(bat_breaker_a)):
-                bat_mm2 = sz
+        # One conductor per pole first; when no single size carries the breaker rating, 2 then 3 equal conductors in
+        # parallel per pole, derated with the parallel-run factor (IEC 60364-5-52 B.52.17 / clause 523.7).
+        bat_mm2, bat_runs = None, 1
+        for runs in (1, 2, 3):
+            k_par = PARALLEL_RUN_FACTOR[runs]
+            for sz in avail_cable_sizes:
+                if sz < bat_min_mm2:
+                    continue
+                if (runs * sz >= a_min_bat_vd
+                        and runs * k_par * _bat_ampacity(sz) >= max(i_b_bat, float(bat_breaker_a))):
+                    bat_mm2, bat_runs = sz, runs
+                    break
+            if bat_mm2 is not None:
                 break
-        else:
-            bat_mm2 = avail_cable_sizes[-1]
+        if bat_mm2 is None:
+            bat_mm2, bat_runs = avail_cable_sizes[-1], 1
 
-        bat_iz = _bat_ampacity(bat_mm2)
-        bat_vd_pct = ((2.0 * l_bat * i_dis_inv * COPPER_RESISTIVITY_70C) / bat_mm2) / battery["V_bank_nom"] * 100.0
+        bat_iz = bat_runs * PARALLEL_RUN_FACTOR[bat_runs] * _bat_ampacity(bat_mm2)
+        bat_vd_pct = ((2.0 * l_bat * i_dis_inv * COPPER_RESISTIVITY_70C) / (bat_runs * bat_mm2)) / battery["V_bank_nom"] * 100.0
         ka_rating = 25 if _normalize_chemistry(battery["chemistry"]) == "LFP" else 10
 
         bat_coord_ok = (i_b_bat <= bat_breaker_a <= bat_iz)
@@ -1774,7 +1786,8 @@ def size_cables_and_protection(
         bat_mm2_ok = bat_mm2 >= bat_min_mm2
 
         bat_cable_info = {
-            "mm2": bat_mm2, "length_m": l_bat, "i_b": round(i_b_bat, 1),
+            "mm2": bat_mm2, "runs": bat_runs, "label": (f"{bat_runs} x {bat_mm2:g}" if bat_runs > 1 else f"{bat_mm2:g}"),
+            "length_m": l_bat, "i_b": round(i_b_bat, 1),
             "i_z": round(bat_iz, 1), "vd_pct": round(bat_vd_pct, 2),
         }
         bat_breaker_info = {"rating_a": bat_breaker_a, "type": "DC MCCB / NH00 gS", "breaking_ka": ka_rating}
@@ -1829,7 +1842,7 @@ def size_cables_and_protection(
     coord_parts = [f"PV {pv_mm2}mm2 (I_B={i_b_pv:.1f}A {_le(i_b_pv, pv_iz)} I_z={pv_iz:.1f}A)"]
     if bat_cable_info is not None and bat_breaker_info is not None:
         coord_parts.append(
-            f"Batt {bat_cable_info['mm2']}mm2 (I_B={bat_cable_info['i_b']}A {_le(bat_cable_info['i_b'], bat_breaker_info['rating_a'])} "
+            f"Batt {bat_cable_info['label']}mm2 (I_B={bat_cable_info['i_b']}A {_le(bat_cable_info['i_b'], bat_breaker_info['rating_a'])} "
             f"I_n={bat_breaker_info['rating_a']}A {_le(bat_breaker_info['rating_a'], bat_cable_info['i_z'])} I_z={bat_cable_info['i_z']}A)"
         )
     coord_parts.append(f"AC {ac_mm2}mm2 (I_B={i_b_ac:.1f}A {_le(i_b_ac, ac_breaker_a)} I_n={ac_breaker_a}A "

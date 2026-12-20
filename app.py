@@ -315,6 +315,11 @@ AMPACITY_TABLE = {
     95.0: {"pvc_45c": 203.8, "xlpe_45c": 285.4},
     120.0: {"pvc_45c": 236.0, "xlpe_45c": 327.0},
     150.0: {"pvc_45c": 270.0, "xlpe_45c": 376.0},
+    # IEC 60364-5-52 Reference Method C, 2 loaded copper conductors: Table B.52.2 x 0.79 (PVC) and B.52.3 x 0.87 (XLPE)
+    # for 45 C ambient (Table B.52.14), the same basis as the rows above.
+    185.0: {"pvc_45c": 309.7, "xlpe_45c": 440.2},
+    240.0: {"pvc_45c": 364.2, "xlpe_45c": 521.1},
+    300.0: {"pvc_45c": 418.7, "xlpe_45c": 602.9},
 }
 
 PRICES_PKR = {
@@ -709,7 +714,7 @@ def render_one_page_quote(
             bb = bos["protection"]["bat_breaker"]
             rows.append({
                 "Circuit": "Battery DC",
-                "Cable": f"{bc['mm2']} mm² XLPE",
+                "Cable": f"{bc.get('label', bc['mm2'])} mm² XLPE",
                 "Voltage Drop": f"{bc['vd_pct']}%",
                 "Protection": f"{bb['rating_a']}A {bb['type']} ({bb['breaking_ka']} kA)",
             })
@@ -1991,7 +1996,7 @@ def result_card_data(
         bos_tile={
             "pv_line": f"PV {pv_c['mm2']:g}\u00a0mm²",
             "ac_line": f"AC {ac_c['mm2']:g}\u00a0mm²",
-            "sub_a": f"Batt {bat_c['mm2']:g}\u00a0mm²" if bat_c else "No battery DC",
+            "sub_a": f"Batt {bat_c.get('label', format(bat_c['mm2'], 'g'))}\u00a0mm²" if bat_c else "No battery DC",
             "sub_b": f"DC SPD {pv_spd['ucpv_v']:g}\u00a0V",
             "meta_a": f"PV VD {pv_c.get('vd_hot_pct', pv_c['vd_pct'])}% hot",
             "meta_b": f"AC VD {ac_c['vd_pct']}%",

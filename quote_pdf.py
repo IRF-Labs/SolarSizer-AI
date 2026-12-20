@@ -642,7 +642,7 @@ def build_quote_pdf(
         bb = bos["protection"]["bat_breaker"]
         bos_data.append([
             "Battery DC",
-            f"{bc['mm2']} mm2 XLPE",
+            f"{bc.get('label', bc['mm2'])} mm2 XLPE",
             f"{bc['vd_pct']}%",
             _safe_text(f"{bb['rating_a']}A {bb['type']} ({bb['breaking_ka']} kA)"),
         ])

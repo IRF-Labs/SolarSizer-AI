@@ -792,8 +792,15 @@ class TestProtection(EngineTestCase):
         bos, c6 = size_cables_and_protection(str_10, PANEL_580W, INVERTER_CATALOG[3], bat_10, DEFAULT_LENGTHS_M, AMPACITY_TABLE)
         self.assertEqual(bos["protection"]["bat_breaker"]["rating_a"], 315)
         self.assertGreaterEqual(bos["protection"]["bat_breaker"]["rating_a"], bos["cables"]["battery"]["i_b"])
-        # 315 A > 95 mm2 I_z (285.4 A) -> C6.1 honestly flags coordination failure
-        self.assertFalse(_get_check(c6, "C6.1")["passed"])
+        # 315 A > one 95 mm2 (285.4 A): the smallest parallel pair that carries it is 2 x 70 mm2,
+        # 2 x 234.0 x 0.85 = 397.8 A (IEC 60364-5-52 Table B.52.17, conductors of one circuit side by side)
+        self.assertEqual((bos["cables"]["battery"]["runs"], bos["cables"]["battery"]["mm2"]), (2, 70.0))
+        self.assertEqual(bos["cables"]["battery"]["i_z"], 397.8)
+        self.assertTrue(_get_check(c6, "C6.1")["passed"])
+        # A table that cannot carry it even with three parallel runs (largest 25 mm2: 3 x 120.1 x 0.79 = 284.6 A < 315 A)
+        small = {k: v for k, v in AMPACITY_TABLE.items() if k <= 25.0}
+        _, c6s = size_cables_and_protection(str_10, PANEL_580W, INVERTER_CATALOG[3], bat_10, DEFAULT_LENGTHS_M, small)
+        self.assertFalse(_get_check(c6s, "C6.1")["passed"])
 
     def test_long_pv_and_battery_cable_no_4mm2_or_25mm2_fallback(self):
         str_10 = {"N_s": 10, "N_strings": 2, "N_p_per_mppt": 1, "N_mod_final": 20, "P_pv_real_final": 11.6,
@@ -822,12 +829,16 @@ class TestProtection(EngineTestCase):
         self.assertGreater(bos_55["cables"]["ac"]["mm2"], bos_45["cables"]["ac"]["mm2"])
 
     def test_c6_1_message_prints_the_true_comparison(self):
-        """With this fixture's table ending at 95 mm2, the 10 kW battery circuit cannot coordinate; the text must say '>'."""
-        c61 = _get_check(self._pipe()["checks"], "C6.1")
+        """With a table ending at 25 mm2 (not even 3 parallel runs carry 315 A), the text must say '>'."""
+        small = {k: v for k, v in AMPACITY_TABLE.items() if k <= 25.0}
+        c61 = _get_check(self._pipe(ampacity_table=small)["checks"], "C6.1")
         self.assertFalse(c61["passed"])
         batt = [p for p in c61["message"].split("; ") if p.startswith("Batt")][0]
-        self.assertIn("I_n=315A > I_z=285.4A", batt)
-        self.assertNotIn("315A <= I_z=285.4A", c61["message"])
+        self.assertIn("I_n=315A > I_z=", batt)
+        self.assertNotIn("I_n=315A <= I_z=", c61["message"])
+        ok = _get_check(self._pipe()["checks"], "C6.1")  # the 95 mm2 table: 2 x 70 mm2 in parallel carries it
+        self.assertTrue(ok["passed"])
+        self.assertIn("Batt 2 x 70mm2 (I_B=271.3A <= I_n=315A <= I_z=397.8A)", ok["message"])
 
     def test_c6_2_value_is_the_worst_circuit(self):
         c62 = _get_check(self._pipe(lengths_m={"pv_to_inv": 500.0, "inv_to_batt": 50.0, "inv_to_main": 500.0})["checks"], "C6.2")

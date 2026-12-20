@@ -1529,3 +1529,17 @@ class TestCompatibleInverters(unittest.TestCase):
         priced = [m["price_pkr"] for m in view["models"] if m.get("compatible") and m.get("price_pkr")]
         self.assertEqual((lo, hi), (min(p[0] for p in priced), max(p[1] for p in priced)))
         self.assertFalse(any(m.get("phase") == "single_phase" for m in view["models"]))
+
+
+class TestLargeBatteryCables(unittest.TestCase):
+
+    def test_twelve_to_fifteen_kw_48v_units_get_a_battery_cable_that_carries_the_breaker(self):
+        k = _kwargs("Lahore", "hybrid", "three_phase", "LFP", bill_kwh_month=2000.0)
+        res = run_design_pipeline(**k)
+        self.assertEqual(res["status"], "ok")
+        inv = res["design"]["inverter"]
+        self.assertGreaterEqual(float(inv["p_rated_kw"]), 12.0)
+        bc = res["design"]["bos"]["cables"]["battery"]
+        brk = res["design"]["bos"]["protection"]["bat_breaker"]["rating_a"]
+        self.assertGreaterEqual(bc["i_z"], brk)
+        self.assertTrue([c for c in res["checks"] if c["id"] == "C6.1"][0]["passed"])

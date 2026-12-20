@@ -702,7 +702,7 @@ def _render_quote_tab(
             bb = bos["protection"]["bat_breaker"]
             rows.append({
                 "Circuit": "Battery DC",
-                "Cable": f"{bc['mm2']} mm\u00b2 XLPE",
+                "Cable": f"{bc.get('label', bc['mm2'])} mm\u00b2 XLPE",
                 "Voltage Drop": f"{bc['vd_pct']}%",
                 "Protection": f"{bb['rating_a']}A {bb['type']} ({bb['breaking_ka']} kA)",
             })
