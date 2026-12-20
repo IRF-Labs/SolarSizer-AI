@@ -178,12 +178,15 @@ INVERTER_CATALOG = [
         "p_pv_max": 7500.0,
         "v_dc_max": 1100.0,
         "v_mppt_min": 160.0,
-        "v_mppt_max": 950.0,
-        "v_start": 180.0,
-        "i_sc_max": 20.0,
-        "i_mppt_max": 16.0,
+        "v_mppt_max": 980.0,
+        "v_start": 200.0,
+        "i_sc_max": 19.5,
+        "i_mppt_max": 13.5,
         "anti_islanding": True,
-        "eta_inv": 0.97,
+        "eta_inv": 0.975,
+        # Stricter value of the two official datasheets for every field (Solis S5-GR3P(5-20)K PK flyer V2.2;
+        # Huawei SUN2000-5KTL-M1 high-current specs, solar.huawei.com/pk).
+        "datasheet_url": ["https://www.solisinverters.com/uploads/file/S5-GR3P(5-20)K-PK-Flyer-V2,2.pdf", "https://solar.huawei.com/pk/products/SUN2000-3-4-5-6-8-10KTL-M1/specs"],
     },
     {
         "model": "6kW 48V Hybrid (Inverex Nitrox 1-Phase)",
@@ -216,10 +219,13 @@ INVERTER_CATALOG = [
         "v_mppt_min": 200.0,
         "v_mppt_max": 650.0,
         "v_start": 180.0,
-        "i_sc_max": 25.0,
-        "i_mppt_max": 20.0,
+        "i_sc_max": 17.0,
+        "i_mppt_max": 13.0,
         "max_chg_curr_a": 190.0,
         "eta_inv": 0.96,
+        # Deye SUN-10K-SG04LP3-EU datasheet: MPPT inputs are unequal (26/13 A operating, 34/17 A short-circuit). The
+        # engine treats MPPT inputs as equal, so the smaller input is used. Other fields keep the stricter catalog value.
+        "datasheet_url": "https://www.deyeinverter.com/deyeinverter/2026/04/25/BDatasheetSUN-5-12K-SG04LP320260424en-4jti.pdf",
     },
     {
         "model": "5kW 48V Hybrid (Voltronic / Inverex Veyron 1-Phase)",
@@ -263,6 +269,7 @@ INVERTER_CATALOG = [
         "i_mppt_max": 12.5,
         "anti_islanding": True,
         "eta_inv": 0.978,
+        "datasheet_url": "https://solar.huawei.com/pk/products/sun2000-3-4-5-6ktl-l1/specs/",
     },
 ]
 # Pakistan-market models with official-datasheet specs; unpriced ones are never auto-picked.

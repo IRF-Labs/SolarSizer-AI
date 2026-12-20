@@ -329,7 +329,18 @@ class TestUiHelpersAndPages(unittest.TestCase):
         ]
         # Legacy catalog: no 1-phase unit takes this array (largest PV input 7.80 kWp), so it falls back to 3-phase.
         # (The real catalog designs it on a 1-phase GoodWe GW6000-ES-C10.)
-        with mock.patch.object(app_module, "INVERTER_CATALOG", LEGACY_INVERTER_CATALOG):
+        # Fixture: the legacy list with its 10 kW 3-phase unit given equal MPPT inputs, so a 3-phase unit carries this
+        # array and the engine falls back to it on a single-phase supply.
+        fallback_catalog = [dict(i, i_sc_max=25.0, i_mppt_max=20.0) if "SG04LP3" in i["model"] else i
+                            for i in LEGACY_INVERTER_CATALOG]
+        real = app_module.run_design_pipeline(**build_run_kwargs(
+            city_name="Quetta", mode="hybrid", phase="single_phase", bill_month=None, appliances=apps,
+            export_wanted=False, sanctioned_load_kw=None, h_bk=4.0, battery_pref="lfp", profile="residential",
+            a_roof_m2=None, export_approved=False, approved_kw=None,
+            module_override=None, inverter_override=None, battery_override=None))
+        self.assertEqual(real["status"], "ok")  # the real catalog has single-phase units that take this array
+        self.assertEqual(real["design"]["inverter"]["phase"], "single_phase")
+        with mock.patch.object(app_module, "INVERTER_CATALOG", fallback_catalog):
             kw = build_run_kwargs(
                 city_name="Quetta", mode="hybrid", phase="single_phase", bill_month=None, appliances=apps,
                 export_wanted=False, sanctioned_load_kw=None, h_bk=4.0, battery_pref="lfp", profile="residential",

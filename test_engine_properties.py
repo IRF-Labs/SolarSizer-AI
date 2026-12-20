@@ -1170,8 +1170,8 @@ class TestFinancials(DesignRuleCase):
 
     def test_true_irr_and_year1_return(self):
         f = self._fin(9500.0, "net_billing", dict(self.LFP, E_batt_real=10.0))[0]
-        self.assertEqual(f["S_1"], 355760.0)
-        self.assertEqual(f["YR1_RETURN_PCT"], 25.2)  # 355,760 / 1,413,700
+        self.assertEqual(f["S_1"], 356414.0)  # inverter efficiency 0.975 (stricter of the Solis / Huawei datasheets)
+        self.assertEqual(f["YR1_RETURN_PCT"], 25.2)  # 356,414 / 1,413,700
         self.assertEqual(f["IRR"], 27.7)             # bisection on the 25-year cashflow, checked by hand
         none = self._fin(9500.0, "net_billing", None, t_imp=1.0, t_exp=0.0)[0]
         self.assertIsNone(none["IRR"])               # never pays back: no sign change
