@@ -69,6 +69,47 @@ def plain_failure_text(check: dict[str, Any]) -> str:
     return clean or str(check.get("name") or "Safety check needs a change")
 
 
+# Plain reasons a catalog model cannot carry a design, by failed hard check (the rest use plain_failure_text).
+_MODEL_FAILURE_TEXT: dict[str, str] = {
+    "C3.1": "String voltage too high on cold nights",
+    "C3.2": "String voltage below the tracking window on hot days",
+    "C3.4": "Panel current above the tracker input limit",
+    "C3.6": "Array larger than the inverter's solar input",
+    "C3.8": "Not enough trackers for the strings",
+    "C3.10": "String voltage below start-up on hot days",
+    "C4.1": "AC rating below your load",
+    "C4.2": "Surge rating below your starting load",
+    "C4.3": "Array larger than the inverter's solar input",
+    "C4.5": "Wrong inverter type for this system",
+    "C5.1": "Battery bank cannot supply this inverter's current",
+    "C5.2": "Battery bank cannot supply this inverter's current",
+    "C5.6": "Battery bank cannot supply this inverter's current",
+    "C6.1": "Battery cable / breaker cannot be coordinated",
+    "C6.2": "Cable voltage drop too high",
+    "C6.3": "DC protection voltage rating too low",
+    "C6.4": "String fuse cannot be coordinated",
+    "C6.5": "Battery cable too small for the inverter's terminals",
+    "C6.7": "Solar cable below the minimum size",
+}
+
+
+def plain_model_failure(details: list[dict[str, Any]] | None, status: str | None = None) -> str:
+    """One plain reason line for a catalog model that does not fit a design, from its failed hard checks."""
+    if status == "error":
+        return "Datasheet values incomplete for this check"
+    out: list[str] = []
+    for check in details or []:
+        cid = str(check.get("id") or "")
+        if cid == "C4.6":
+            text = ("Battery bus voltage does not match" if "battery" in str(check.get("name") or "").lower()
+                    else "No grid-protection certificate for export")
+        else:
+            text = _MODEL_FAILURE_TEXT.get(cid) or plain_failure_text(check)
+        if text and text not in out:
+            out.append(text)
+    return "; ".join(out) if out else "Does not pass every check for this design"
+
+
 def plain_autofix_sentence(fix: dict[str, Any], result: dict[str, Any]) -> str:
     """Build a plain-English explanation of an engine auto-fix from engine records."""
     import app as app_module
@@ -386,6 +427,18 @@ def render_equipment_tiles(result: dict[str, Any], card: dict[str, Any]) -> None
         inv_fact_v = f"Only {phase_short.lower()} {topo_title.lower()} in our list"
     else:
         inv_fact_v = str(inv.get("model") or "Catalog matched")
+    choice = result.get("inverter_choice") or {}
+    if inv.get("quote_label"):
+        # No model chosen: the tile shows the specification, never one brand.
+        q_min = inv.get("quote_min_kw")
+        if isinstance(q_min, (int, float)):
+            inv_v = f"At Least {float(q_min):g} kW"
+        n_ok = int(choice.get("compatible_count") or 0)
+        inv_fact_k = "Choose From"
+        inv_fact_v = f"{n_ok} compatible model{'s' if n_ok != 1 else ''}"
+    elif choice.get("chosen_model"):
+        inv_fact_k = "Your Model"
+        inv_fact_v = str(choice["chosen_model"])
 
     if bat:
         chem = "LFP" if str(bat.get("chemistry", "")).upper() == "LFP" else "Tubular"

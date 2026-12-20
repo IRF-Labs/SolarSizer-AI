@@ -1983,7 +1983,9 @@ def result_card_data(
             else f"PKR {capex['total_low']:,.0f} – {capex['total_high']:,.0f}"
         ),
         panels=f"{strings['N_mod_final']} × {panel_w} W = {strings['P_pv_real_final']:.2f} kWp",
-        inverter=f"{inv['p_rated_kw']:g} kW {phase_short} {topo_short}",
+        inverter=(f"{phase_short} {topo_short}, at least {float(inv['quote_min_kw']):g} kW"
+                  if isinstance(inv.get("quote_min_kw"), (int, float)) else
+                  f"{inv['p_rated_kw']:g} kW {phase_short} {topo_short}"),
         battery=(
             f"{bat['N_units']} × {'Lithium (LFP)' if str(bat.get('chemistry')).upper() == 'LFP' else 'Tubular'}"
             f" = {bat['E_batt_real']:.2f} kWh"

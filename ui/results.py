@@ -13,6 +13,7 @@ from quote_pdf import (
     design_basis_text,
     make_quote_filename,
 )
+from ui.inverter_choice import render_inverter_choice
 from ui.components import (
     is_phase_fallback,
     checks_line,
@@ -794,6 +795,8 @@ def _render_equipment_and_prices_tab(result: dict[str, Any]) -> None:
     ]
 
     is_installer = st.session_state.get("view_role") == "Installer"
+
+    render_inverter_choice(result)
 
     st.markdown("**Swap verified hardware and re-run all 8 safety stages**")
     e1, e2, e3 = st.columns(3, gap="small")
