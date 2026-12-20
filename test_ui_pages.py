@@ -187,6 +187,10 @@ class TestUiHelpersAndPages(unittest.TestCase):
         hard_fails = [c for c in isb["checks"] if c["severity"] == "hard" and not c["passed"]]
         texts = {c["id"]: plain_failure_text(c) for c in hard_fails}
         self.assertEqual(texts["C4.8"], "3-phase inverter on a 1-phase supply")
+        reverse = {"id": "C4.8", "severity": "hard", "passed": False, "value": "single_phase",
+                   "limit": "three_phase", "message": "Selected inverter phase (single_phase) does not match "
+                   "utility connection (three_phase)."}
+        self.assertEqual(plain_failure_text(reverse), "1-phase inverter on a 3-phase supply")
         self.assertEqual(texts["C4.7"], "Inverter above the 5 kW single-phase limit")
         self.assertEqual(texts["C2.2"], "Inverter above the 5 kW sanctioned load")
         self.assertEqual(texts["C4.4"], "Inverter rating above the sanctioned load")

@@ -74,6 +74,13 @@ def render_results(pages: dict[str, Any]) -> None:
     )
     render_utility_bar(ctx_html, page_key="results", page_label="Results")
 
+    if st.session_state.pop("eq_applied_note", False):
+        summary, _tone = app_module._checks_summary_text(result.get("checks") or [])
+        summary = summary.lstrip("\u2713\u2715 ").strip()
+        note = f"Equipment changed. All 8 stages re-checked: {summary}."
+        st.toast(note)
+        st.success(note)
+
     bos_tier = st.session_state.get("bos_tier", "Standard")
     seller_config = get_seller_config(result)
     card = app_module.result_card_data(result, bos_tier=bos_tier, seller_config=seller_config)
@@ -762,12 +769,17 @@ def _render_equipment_and_prices_tab(result: dict[str, Any]) -> None:
             apply_preset_to_state(st.session_state.active_preset, use_equipment_overrides=True)
         else:
             run_calculator_design(use_equipment_overrides=True)
+        st.session_state.eq_applied_note = True
         st.rerun()
+
 
     if is_installer:
         st.markdown("---")
         st.markdown("**Shop Branding & Custom Prices (PKR)**")
-        st.caption("PDF prints English and Roman letters only. Cable gauges and breaker ratings stay engineering-locked.")
+        st.caption(
+            "Your prices apply as you type: the quote total and the PDF update automatically, no button needed. "
+            "PDF prints English and Roman letters only. Cable gauges and breaker ratings stay engineering-locked."
+        )
         s1, s2 = st.columns(2, gap="small")
         with s1:
             sname = st.text_input(

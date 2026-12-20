@@ -47,9 +47,11 @@ def plain_failure_text(check: dict[str, Any]) -> str:
     limit = check.get("limit")
 
     if cid == "C4.8":
-        if "three_phase" in msg and "single_phase" in msg:
+        inv_phase = str(check.get("value") or "")
+        site_phase = str(limit or "")
+        if inv_phase == "three_phase" and site_phase == "single_phase":
             return "3-phase inverter on a 1-phase supply"
-        if "single_phase" in msg and "three_phase" in msg:
+        if inv_phase == "single_phase" and site_phase == "three_phase":
             return "1-phase inverter on a 3-phase supply"
         return "Inverter phase does not match your supply"
     if cid == "C4.7":
