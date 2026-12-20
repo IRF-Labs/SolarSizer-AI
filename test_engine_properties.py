@@ -1506,3 +1506,26 @@ class TestInputValidation(DesignRuleCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCompatibleInverters(unittest.TestCase):
+
+    def test_every_compatible_model_passes_its_own_full_design(self):
+        import solarsizer_engine as eng
+        k = _kwargs("Lahore", "hybrid", "three_phase", "LFP", bill_kwh_month=1050.0)
+        view = eng.compatible_inverters(k)
+        self.assertEqual(view["spec"]["phase"], "three_phase")
+        self.assertEqual(view["spec"]["battery_bus"], "48 V class")
+        self.assertGreaterEqual(view["compatible_count"], 2)
+        brands = {m["brand"] for m in view["models"] if m.get("compatible") and m.get("brand")}
+        self.assertGreaterEqual(len(brands), 2)  # more than one maker meets the same specification
+        for m in view["models"]:
+            if m.get("compatible"):
+                one = run_design_pipeline(**{**k, "inverter_catalog": [
+                    i for i in k["inverter_catalog"] if i.get("model") == m["model"]]})
+                self.assertEqual(one["status"], "ok", m["model"])
+                self.assertEqual(m["failed_checks"], [])
+        lo, hi = view["price_range_pkr"]
+        priced = [m["price_pkr"] for m in view["models"] if m.get("compatible") and m.get("price_pkr")]
+        self.assertEqual((lo, hi), (min(p[0] for p in priced), max(p[1] for p in priced)))
+        self.assertFalse(any(m.get("phase") == "single_phase" for m in view["models"]))

@@ -3405,3 +3405,59 @@ def run_design_pipeline(
         "checks": all_checks,
         "fixes_applied": fixes_applied,
     }
+
+
+def compatible_inverters(run_kwargs: dict[str, Any], catalog: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Brand-neutral view of a design: the inverter specification the load needs and every catalog model that meets it.
+
+    Each candidate is checked with a full pipeline run on its own datasheet values (strings, MPPT window, currents,
+    battery bus, cables), so a model is 'compatible' only when that design passes every hard check. The price range
+    covers the compatible models that have a verified price; no model is preferred."""
+    catalog = list(catalog if catalog is not None else run_kwargs.get("inverter_catalog") or [])
+    base = run_design_pipeline(**run_kwargs)
+    design = base.get("design") or {}
+    inv = design.get("inverter") or {}
+    pv = design.get("pv") or {}
+    topo = inv.get("topology")
+    phase = run_kwargs.get("connection_phase")
+    exporting = bool(run_kwargs.get("export_wanted")) and run_kwargs.get("system_mode") != "off_grid"
+    sanction = run_kwargs.get("sanctioned_load_kw")
+    peak = float(inv.get("P_peak_served") or 0.0)
+    spec = {
+        "topology": topo,
+        "phase": phase,
+        "min_ac_kw": round(1.25 * peak / 1000.0, 2) if topo != "on_grid" else None,
+        "min_surge_w": round(float(inv.get("P_surge_served") or 0.0), 0) if topo != "on_grid" else None,
+        "pv_array_kwp": pv.get("P_pv_real"),
+        "battery_bus": "48 V class" if design.get("battery") else None,
+        "export": exporting,
+        "max_ac_kw": float(sanction) if (exporting and _is_finite_num(sanction)) else None,
+    }
+    models: list[dict[str, Any]] = []
+    for cand in catalog:
+        if cand.get("phase") != phase or (topo and not _topology_fits(cand, topo)):
+            continue
+        if exporting and not _export_capable(cand):
+            continue
+        try:
+            res = run_design_pipeline(**{**run_kwargs, "inverter_catalog": [cand]})
+        except (ValueError, KeyError, TypeError) as exc:  # a catalog row the engine cannot use is reported, not hidden
+            models.append({"model": cand.get("model"), "status": "error", "reason": str(exc)})
+            continue
+        fails = [c["id"] for c in res.get("checks", []) if c.get("severity") == "hard" and not c.get("passed")]
+        models.append({
+            "model": cand.get("model"),
+            "brand": cand.get("brand"),
+            "p_rated_kw": cand.get("p_rated_kw"),
+            "price_pkr": cand.get("price_pkr"),
+            "eta_inv": cand.get("eta_inv"),
+            "datasheet_url": cand.get("datasheet_url"),
+            "status": res.get("status"),
+            "compatible": res.get("status") == "ok",
+            "failed_checks": fails,
+        })
+    ok_priced = [m for m in models if m.get("compatible") and isinstance(m.get("price_pkr"), (list, tuple))]
+    price_range = ([min(float(m["price_pkr"][0]) for m in ok_priced), max(float(m["price_pkr"][1]) for m in ok_priced)]
+                   if ok_priced else None)
+    return {"spec": spec, "models": models, "compatible_count": sum(1 for m in models if m.get("compatible")),
+            "price_range_pkr": price_range}
