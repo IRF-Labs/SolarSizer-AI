@@ -26,7 +26,7 @@ from typing import Any
 from urllib.parse import quote as _urlquote
 import streamlit as st
 
-from solarsizer_engine import run_design_pipeline
+from solarsizer_engine import run_brand_neutral_design, run_design_pipeline
 from quote_pdf import (
     BOS_TIER_LABELS,
     ONGRID_OUTAGE_NOTE,
@@ -388,13 +388,12 @@ def _get_inverter_options() -> dict[str, dict[str, Any] | None]:
     return opts
 
 
-def _run_preset_core(
+def preset_run_kwargs(
     preset_name: str,
     module_override: dict[str, Any] | None = None,
-    inverter_override: dict[str, Any] | None = None,
     battery_override: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run one of the 5 verified demo scenarios directly through solarsizer_engine."""
+    """Engine inputs of one of the 5 verified demo scenarios (without a user-chosen inverter)."""
     mod = module_override or PANEL_580W
     # Any lead-acid chemistry (lead_acid, tubular, AGM, GEL) is priced per 12 V block; LFP per 51.2 V module.
     prices_for_bat = (
@@ -404,10 +403,10 @@ def _run_preset_core(
     )
 
     if preset_name == "Quetta Home — 5 kW Voltronic / Veyron (Prog Map Demo)":
-        return run_design_pipeline(
+        return dict(
             city=CITIES["Quetta"],
             module=mod,
-            inverter_catalog=[inverter_override] if inverter_override else [INVERTER_CATALOG[5]],
+            inverter_catalog=[INVERTER_CATALOG[5]],
             battery_spec=battery_override or BATTERY_LFP_51V,
             ampacity_table=AMPACITY_TABLE,
             prices=prices_for_bat,
@@ -424,10 +423,10 @@ def _run_preset_core(
             auto_fix=True,
         )
     if preset_name == "Quetta Winter Overvoltage Auto-Fix (Demo Moment)":
-        return run_design_pipeline(
+        return dict(
             city=CITIES["Quetta"],
             module=mod,
-            inverter_catalog=[inverter_override] if inverter_override else [INVERTER_CATALOG[1]],
+            inverter_catalog=[INVERTER_CATALOG[1]],
             battery_spec=battery_override or BATTERY_LFP_51V,
             ampacity_table=AMPACITY_TABLE,
             prices=prices_for_bat,
@@ -444,10 +443,10 @@ def _run_preset_core(
             auto_fix=True,
         )
     if preset_name == "Quetta Shop — 5 kW 3-Phase On-Grid":
-        return run_design_pipeline(
+        return dict(
             city=CITIES["Quetta"],
             module=mod,
-            inverter_catalog=[inverter_override] if inverter_override else INVERTER_CATALOG,
+            inverter_catalog=INVERTER_CATALOG,
             battery_spec=None,
             ampacity_table=AMPACITY_TABLE,
             prices=PRICES_PKR,
@@ -466,10 +465,10 @@ def _run_preset_core(
             approved_kw=5.0,
         )
     if preset_name == "Islamabad 1-Phase Export Blocker (NEPRA Cap)":
-        return run_design_pipeline(
+        return dict(
             city=CITIES["Islamabad"],
             module=mod,
-            inverter_catalog=[inverter_override] if inverter_override else INVERTER_CATALOG,
+            inverter_catalog=INVERTER_CATALOG,
             battery_spec=battery_override or BATTERY_LFP_51V,
             ampacity_table=AMPACITY_TABLE,
             prices=prices_for_bat,
@@ -485,10 +484,10 @@ def _run_preset_core(
             connection_phase="single_phase",
         )
     # Default: Lahore Home 10 kW 3-Phase Hybrid LFP
-    return run_design_pipeline(
+    return dict(
         city=CITIES["Lahore"],
         module=mod,
-        inverter_catalog=[inverter_override] if inverter_override else INVERTER_CATALOG,
+        inverter_catalog=INVERTER_CATALOG,
         battery_spec=battery_override or BATTERY_LFP_51V,
         ampacity_table=AMPACITY_TABLE,
         prices=prices_for_bat,
@@ -506,6 +505,19 @@ def _run_preset_core(
         export_approved=True,
         approved_kw=10.0,
     )
+
+
+def _run_preset_core(
+    preset_name: str,
+    module_override: dict[str, Any] | None = None,
+    inverter_override: dict[str, Any] | None = None,
+    battery_override: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Run one of the 5 verified demo scenarios directly through solarsizer_engine."""
+    kwargs = preset_run_kwargs(preset_name, module_override=module_override, battery_override=battery_override)
+    if inverter_override:
+        kwargs["inverter_catalog"] = [inverter_override]
+    return run_design_pipeline(**kwargs)
 
 
 def run_preset(
@@ -527,6 +539,24 @@ def run_preset(
         if preset_name in PRESET_CONNECTION_PHASE:
             res["design_basis"]["phase"] = PRESET_CONNECTION_PHASE[preset_name]
     return res
+
+
+def run_preset_brand_neutral(
+    preset_name: str,
+    module_override: dict[str, Any] | None = None,
+    inverter_override: dict[str, Any] | None = None,
+    battery_override: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Run a demo preset the brand-neutral way: (result with its compatible-inverter view, engine inputs used).
+    With no inverter chosen the quote prices the specification across every priced compatible model."""
+    kwargs = preset_run_kwargs(preset_name, module_override=module_override, battery_override=battery_override)
+    res = run_brand_neutral_design(kwargs, INVERTER_CATALOG, chosen=inverter_override)
+    city = (preset_name or "").split(" ")[0]
+    if isinstance(res, dict) and city in CITIES:
+        res["design_basis"] = {"city": city}
+        if preset_name in PRESET_CONNECTION_PHASE:
+            res["design_basis"]["phase"] = PRESET_CONNECTION_PHASE[preset_name]
+    return res, kwargs
 
 
 def render_safety_strip(result: dict[str, Any]) -> None:
@@ -2456,13 +2486,14 @@ def _execute_preset_into_state(
     st.session_state.latest_source = "preset"
     st.session_state.active_preset = preset_name
     st.session_state.run_signature = (preset_name, panel_label, inv_label, bat_choice)
-    res = run_preset(
+    res, run_kwargs = run_preset_brand_neutral(
         preset_name,
         module_override=sel_panel,
         inverter_override=sel_inverter,
         battery_override=sel_battery,
     )
     st.session_state.latest_result = res
+    st.session_state.latest_run_kwargs = run_kwargs
     plain_lbl = PRESET_PLAIN_LABELS.get(preset_name) or re.sub(r"\s*\([^)]*\)", "", preset_name).strip()
     bubble = user_bubble or f"Demo: {plain_lbl}"
     st.session_state.messages.append({"role": "user", "content": bubble, "source": "preset"})

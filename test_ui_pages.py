@@ -11,7 +11,7 @@ os.environ.pop("GROQ_API_KEY", None)
 import agent
 import app as app_module
 from catalog_fixture import LEGACY_INVERTER_CATALOG
-from solarsizer_engine import run_design_pipeline
+from solarsizer_engine import run_brand_neutral_design, run_design_pipeline
 from ui.chat_ui import short_chat_design_line
 from ui.components import (
     checks_line,
@@ -27,6 +27,11 @@ from ui.state import build_run_kwargs
 from ui.styles import load_hero_house_svg
 
 agent._get_api_key = lambda: None
+
+
+def _form_run(kwargs: dict) -> dict:
+    """Run calculator inputs the way the Results page does (brand-neutral quote across compatible models)."""
+    return run_brand_neutral_design(kwargs, app_module.INVERTER_CATALOG)
 
 
 def _chat_run(prompt: str) -> dict:
@@ -55,7 +60,7 @@ class TestFormChatParity(unittest.TestCase):
                 self.assertAlmostEqual(fd["battery"]["E_batt_real"], cd["battery"]["E_batt_real"], places=2)
 
     def test_parity_1_lahore_hybrid_600_4h_lfp(self) -> None:
-        form_res = run_design_pipeline(**build_run_kwargs(
+        form_res = _form_run(build_run_kwargs(
             city_name="Lahore",
             mode="hybrid",
             phase="three_phase",
@@ -67,14 +72,15 @@ class TestFormChatParity(unittest.TestCase):
         ))
         chat_res = _chat_run("Lahore home, 3-phase, 600 units, hybrid, zero export, 4 hours backup, LFP")
         self._assert_identical(form_res, chat_res, "Lahore hybrid 600/4h/LFP")
-        # GoodWe GW8K-ET-L-G10 (was the generic 10 kW 3-phase hybrid): same 7 x 580 W array and 10.24 kWh battery.
+        # Reference model GoodWe GW8K-ET-L-G10: 7 x 580 W array and 10.24 kWh battery; savings net of O&M on the
+        # compatible-model price range (no model chosen).
         self.assertEqual(form_res["design"]["inverter"]["selected_model"], "GoodWe GW8K-ET-L-G10")
-        self.assertAlmostEqual(form_res["design"]["financials"]["S_1"], 303074.0, delta=1.0)
+        self.assertAlmostEqual(form_res["design"]["financials"]["S_1"], 301576.0, delta=1.0)
         self.assertAlmostEqual(form_res["design"]["strings"]["P_pv_real_final"], 4.06, places=2)
         self.assertAlmostEqual(form_res["design"]["battery"]["E_batt_real"], 10.24, places=2)
 
     def test_parity_2_quetta_shop_ongrid_900_net_billing(self) -> None:
-        form_res = run_design_pipeline(**build_run_kwargs(
+        form_res = _form_run(build_run_kwargs(
             city_name="Quetta",
             mode="on_grid",
             phase="three_phase",
@@ -88,7 +94,7 @@ class TestFormChatParity(unittest.TestCase):
         self.assertIsNone(form_res["design"]["battery"])
 
     def test_parity_3_off_grid_home(self) -> None:
-        form_res = run_design_pipeline(**build_run_kwargs(
+        form_res = _form_run(build_run_kwargs(
             city_name="Quetta",
             mode="off_grid",
             phase="single_phase",
@@ -102,7 +108,7 @@ class TestFormChatParity(unittest.TestCase):
         self._assert_identical(form_res, chat_res, "Quetta off-grid")
 
     def test_parity_4_tubular_hybrid(self) -> None:
-        form_res = run_design_pipeline(**build_run_kwargs(
+        form_res = _form_run(build_run_kwargs(
             city_name="Lahore",
             mode="hybrid",
             phase="three_phase",
@@ -117,7 +123,7 @@ class TestFormChatParity(unittest.TestCase):
         self.assertEqual(form_res["design"]["battery"]["chemistry"], "LEAD_ACID")
 
     def test_parity_5_single_phase_hybrid(self) -> None:
-        form_res = run_design_pipeline(**build_run_kwargs(
+        form_res = _form_run(build_run_kwargs(
             city_name="Lahore",
             mode="hybrid",
             phase="single_phase",
@@ -131,7 +137,7 @@ class TestFormChatParity(unittest.TestCase):
         self._assert_identical(form_res, chat_res, "Lahore 1-phase hybrid")
 
     def test_parity_6_net_billing_with_approved_kw(self) -> None:
-        form_res = run_design_pipeline(**build_run_kwargs(
+        form_res = _form_run(build_run_kwargs(
             city_name="Lahore",
             mode="hybrid",
             phase="three_phase",
@@ -278,7 +284,7 @@ class TestUiHelpersAndPages(unittest.TestCase):
         res = at.session_state.latest_result
         self.assertIsNotNone(res)
         self.assertEqual(res["status"], "ok")
-        self.assertAlmostEqual(res["design"]["financials"]["S_1"], 303074.0, delta=1.0)
+        self.assertAlmostEqual(res["design"]["financials"]["S_1"], 301576.0, delta=1.0)
         md_all = " ".join(m.value for m in at.markdown)
         # Several 3-phase hybrids are listed now, so the card names the model instead of "Only 3-phase hybrid ...".
         self.assertIn("GoodWe GW8K-ET-L-G10", md_all)
@@ -370,7 +376,7 @@ class TestUiHelpersAndPages(unittest.TestCase):
 
         ex = get_home_example_cached()
         self.assertEqual(ex["result"]["status"], "ok")
-        self.assertAlmostEqual(ex["result"]["design"]["financials"]["S_1"], 303074.0, delta=1.0)
+        self.assertAlmostEqual(ex["result"]["design"]["financials"]["S_1"], 301576.0, delta=1.0)
         self.assertEqual(ex["card"]["n_hard"], 31)
         self.assertEqual(ex["card"]["n_adv"], 3)
         n_cities, t_lo, t_hi = get_city_temp_range()
@@ -389,7 +395,7 @@ class TestUiHelpersAndPages(unittest.TestCase):
                          "Open Calculator", "Start Chatting", "See Results", "Open Demos"):
             self.assertIn(expected, labels, f"Missing Home button: {expected}")
         md_all = " ".join(m.value for m in at.markdown)
-        self.assertIn("PKR 303,074", md_all)
+        self.assertIn("PKR 301,576", md_all)
         self.assertIn("31 passed", md_all)
         self.assertIn("3 advisories", md_all)
 

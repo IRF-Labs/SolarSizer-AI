@@ -329,6 +329,9 @@ def _handle_user_prompt(prompt: str, lang_code: str) -> None:
 
     msg_obj: dict[str, Any] = {"role": "assistant", "content": reply}
     if isinstance(result, dict):
+        run_kwargs = result.pop("_run_kwargs", None)
+        st.session_state.latest_run_kwargs = run_kwargs if isinstance(run_kwargs, dict) else None
+        st.session_state.eq_inverter = "Auto-Select (Catalog Optimal)"
         st.session_state.prev_result = st.session_state.get("latest_result")
         st.session_state.latest_result = result
         st.session_state.latest_source = "chat"

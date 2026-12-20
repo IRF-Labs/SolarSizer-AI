@@ -164,3 +164,20 @@ def _load_pk_inverters() -> list:
 
 
 PK_INVERTERS = _load_pk_inverters()
+
+
+def _load_pk_inverters_as_of() -> str | None:
+    """Date of the Pakistan market prices in data/inverters_pk.json (ISO date), or None."""
+    import json
+    import os
+
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "inverters_pk.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            v = json.load(fh).get("as_of")
+    except (OSError, ValueError):
+        return None
+    return str(v) if v else None
+
+
+PK_INVERTERS_AS_OF = _load_pk_inverters_as_of()

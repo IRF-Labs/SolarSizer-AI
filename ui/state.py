@@ -6,7 +6,7 @@ from typing import Any
 
 import streamlit as st
 
-from solarsizer_engine import run_design_pipeline
+from solarsizer_engine import run_brand_neutral_design
 
 APPLIANCE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
     "Home + AC": [
@@ -345,7 +345,7 @@ def run_preset_cached(preset_name: str) -> dict[str, Any]:
     """Cached default preset run for instant Home cards and demo clicks."""
     import app as app_module
 
-    return app_module.run_preset(preset_name)
+    return app_module.run_preset_brand_neutral(preset_name)[0]
 
 
 def get_active_equipment_overrides() -> tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None]:
@@ -400,7 +400,7 @@ def apply_preset_to_state(
 
     if use_equipment_overrides:
         sel_panel, sel_inv, sel_bat = get_active_equipment_overrides()
-        res = app_module.run_preset(
+        res, run_kwargs = app_module.run_preset_brand_neutral(
             preset_name,
             module_override=sel_panel,
             inverter_override=sel_inv,
@@ -411,6 +411,8 @@ def apply_preset_to_state(
         st.session_state.eq_inverter = "Auto-Select (Catalog Optimal)"
         st.session_state.eq_battery = "Preset Default"
         res = copy.deepcopy(run_preset_cached(preset_name))
+        run_kwargs = app_module.preset_run_kwargs(preset_name)
+    st.session_state.latest_run_kwargs = run_kwargs
 
     st.session_state.prev_result = st.session_state.get("latest_result")
     st.session_state.latest_result = res
@@ -444,6 +446,8 @@ def apply_preset_to_state(
 
 def run_calculator_design(*, what_if_label: str | None = None, use_equipment_overrides: bool = True) -> dict[str, Any]:
     """Run the 8-stage engine from calculator state and update session_state."""
+    import app as app_module
+
     city_name = st.session_state.calc_city
     profile = "commercial" if st.session_state.calc_building == "Shop / Office" else "residential"
     phase = st.session_state.calc_phase
@@ -477,10 +481,10 @@ def run_calculator_design(*, what_if_label: str | None = None, use_equipment_ove
         export_approved=export_approved,
         approved_kw=approved_kw,
         module_override=sel_panel,
-        inverter_override=sel_inv,
         battery_override=sel_bat,
     )
-    res = run_design_pipeline(**kwargs)
+    res = run_brand_neutral_design(kwargs, app_module.INVERTER_CATALOG, chosen=sel_inv)
+    st.session_state.latest_run_kwargs = kwargs
     assumed: list[str] = []
     if st.session_state.get("calc_mode_assumed"):
         assumed.append("hybrid system")
@@ -531,7 +535,7 @@ def get_home_example_cached() -> dict[str, Any]:
         battery_pref="lfp",
         profile="residential",
     )
-    res = run_design_pipeline(**kwargs)
+    res = run_brand_neutral_design(kwargs, app_module.INVERTER_CATALOG)
     attach_design_basis(
         res,
         city_name="Lahore",
@@ -554,3 +558,29 @@ def get_city_temp_range() -> tuple[int, int, int]:
     lo = int(round(min(t_mins))) if t_mins else -15
     hi = int(round(max(t_maxs))) if t_maxs else 49
     return len(cities), lo, hi
+
+
+def choose_inverter_model(model_name: str | None) -> dict[str, Any] | None:
+    """Re-run the latest design with one catalog inverter (model_name) or with none chosen (None: the quote prices
+    the specification across every compatible model). Uses the exact engine inputs of the latest design."""
+    import app as app_module
+
+    kwargs = st.session_state.get("latest_run_kwargs")
+    if not isinstance(kwargs, dict):
+        return None
+    chosen = None
+    if model_name:
+        chosen = next((m for m in app_module.INVERTER_CATALOG if m.get("model") == model_name), None)
+        if chosen is None:
+            return None
+    res = run_brand_neutral_design(kwargs, app_module.INVERTER_CATALOG, chosen=chosen)
+    prev = st.session_state.get("latest_result")
+    if isinstance(prev, dict) and isinstance(prev.get("design_basis"), dict) and isinstance(res, dict):
+        res["design_basis"] = copy.deepcopy(prev["design_basis"])
+    st.session_state.prev_result = None
+    st.session_state.last_what_if = None
+    st.session_state.latest_result = res
+    label = model_name if chosen is not None else next(iter(app_module._get_inverter_options()))
+    st.session_state.eq_inverter = label
+    st.session_state["w_eq_inverter"] = label
+    return res
