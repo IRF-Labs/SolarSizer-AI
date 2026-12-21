@@ -243,3 +243,15 @@ class TestValueOrder(unittest.TestCase):
               _m("No price", "E", None, eta=0.97, kw=6.0, certified=False)]
         order = [m["model"] for m in sort_models(ms, "Best Value")]
         self.assertEqual(order, ["Certified", "Good value", "Dear", "Cheap low eff", "No price"])
+
+
+class TestCertificationCategories(unittest.TestCase):
+
+    def test_certified_and_local_models_are_kept_apart(self):
+        from ui.inverter_choice import by_certification
+
+        ms = [_m("Cert A", "A", [300000, 320000], certified=True), _m("Local B", "B", [150000, 160000], certified=False),
+              _m("Cert C", "C", None, certified=True)]
+        self.assertEqual([m["model"] for m in by_certification(ms, "Internationally Certified")], ["Cert A", "Cert C"])
+        self.assertEqual([m["model"] for m in by_certification(ms, "Local / Not Certified")], ["Local B"])
+        self.assertEqual(len(by_certification(ms, "All")), 3)

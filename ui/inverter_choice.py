@@ -161,6 +161,18 @@ def sort_models(models: list[dict[str, Any]], by: str) -> list[dict[str, Any]]:
     return sorted(models, key=lambda m: ((0, sum(price_pair(m)) / 2.0) if price_pair(m) else (1, 0.0), name(m)))
 
 
+CERT_CATEGORIES: tuple[str, ...] = ("Internationally Certified", "Local / Not Certified", "All")
+
+
+def by_certification(models: list[dict[str, Any]], category: str) -> list[dict[str, Any]]:
+    """Keep independently certified models apart from models without certification on record."""
+    if category == "Internationally Certified":
+        return [m for m in models if m.get("certified") is True]
+    if category == "Local / Not Certified":
+        return [m for m in models if m.get("certified") is not True]
+    return list(models)
+
+
 def filter_models(models: list[dict[str, Any]], tier: str, tiers: dict[str, str]) -> list[dict[str, Any]]:
     if tier not in TIERS:
         return list(models)
@@ -257,6 +269,8 @@ def _render_card(m: dict[str, Any], tags: list[str], chosen: str | None, can_cho
         facts.append(f"Efficiency {float(eta) * 100:.1f}%")
     pair = price_pair(m)
     facts_html = "".join(f'<span class="bn-fact">{html.escape(f)}</span>' for f in facts)
+    if m.get("certified") is True:
+        tags = ["Internationally Certified"] + list(tags)
     tags_html = "".join(f'<span class="bn-badge">{svg_icon("check", 12, "currentColor")}{html.escape(t)}</span>'
                         for t in tags)
     state_html = (f'<span class="bn-state bn-state-sel">{svg_icon("check", 14, "currentColor")}Your Choice</span>'
@@ -355,12 +369,20 @@ def render_inverter_choice(result: dict[str, Any]) -> None:
         tiers = price_tiers(compat)
         with st.container(key="bn_bar", horizontal=True, vertical_alignment="bottom"):
             st.markdown(f'<div class="bn-count">{html.escape(count_txt)}</div>', unsafe_allow_html=True)
+            n_cert = sum(1 for m in compat if m.get("certified") is True)
+            cat_labels = {"Internationally Certified": f"Internationally Certified ({n_cert})",
+                          "Local / Not Certified": f"Local / Not Certified ({len(compat) - n_cert})",
+                          "All": f"All ({len(compat)})"}
+            category = st.segmented_control(
+                "Category", options=list(CERT_CATEGORIES), format_func=lambda c: cat_labels[c],
+                default="Internationally Certified" if n_cert else "All", key="bn_cert")
             tier = st.segmented_control("Price Band", options=list(FILTERS), default="All", key="bn_filter")
             sort_by = st.segmented_control("Sort By", options=list(SORTS), default="Best Value", key="bn_sort")
-        shown = sort_models(filter_models(compat, tier or "All", tiers), sort_by or "Price")
+        shown = sort_models(filter_models(by_certification(compat, category or "All"), tier or "All", tiers),
+                            sort_by or "Price")
         tags = badges(compat)
         if not shown:
-            st.caption("No priced compatible model in this price band.")
+            st.caption("No compatible model in this category and price band.")
         with st.container(key="bn_grid"):
             for start in range(0, len(shown), 3):
                 cols = st.columns(3, gap="small")
