@@ -1637,6 +1637,903 @@
     }
    ],
    "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX HYBRID 3.6 KW SP-5G-24V",
+   "brand": "Inverex",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 3.6,
+   "p_surge_w": 7200.0,
+   "phase": "single_phase",
+   "v_sys": 24.0,
+   "mppt_count": 1,
+   "p_pv_max": 5760.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 425.0,
+   "v_start": 125.0,
+   "i_sc_max": 27.0,
+   "i_mppt_max": 18.0,
+   "eta_inv": 0.976,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P7 (overview), P8 (spec table)",
+   "pk_availability_url": "https://c-power.pk/collections/inverex-hybrid-inverter",
+   "v_batt_range": [
+    20.0,
+    30.0
+   ],
+   "max_chg_curr_a": 140.0,
+   "price_pkr": [
+    195000.0,
+    199000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 199000,
+     "source_url": "https://c-power.pk/collections/inverex-hybrid-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 195000,
+     "source_url": "https://qeemat.com.pk/cl/solar-inverters/inverex",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX HYBRID 6.6 KW SP-5G",
+   "brand": "Inverex",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 6.6,
+   "p_surge_w": 13200.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 10560.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 425.0,
+   "v_start": 125.0,
+   "i_sc_max": 27.0,
+   "i_mppt_max": 18.0,
+   "eta_inv": 0.976,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P9 (overview), P10 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex-nitrox-6-6kw-hybrid-solar-inverter-price-in-pakistan",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 140.0,
+   "price_pkr": [
+    244000.0,
+    251000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 245000,
+     "source_url": "https://w11stop.com/inverex-nitrox-6-6kw-hybrid-solar-inverter-price-in-pakistan",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 244000,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 250000,
+     "source_url": "https://sunsolar.pk/shop/solar-inverter/hybrid-inverters/inverex-hybrid-inverter/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 251000,
+     "source_url": "https://c-power.pk/products/inverex-nitrox-6-6kw-48v-single-phase-hybrid-inverter-13-200w-pv-input-input-ip65-rated",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX HYBRID 8 KW 3P-5G",
+   "brand": "Inverex",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 8.0,
+   "p_surge_w": 16000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 12800.0,
+   "v_dc_max": 800.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 650.0,
+   "v_start": 160.0,
+   "i_sc_max": 30.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.976,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P11 (overview), P12 (spec table)",
+   "pk_availability_url": "https://roshanex.pk/inverex/",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 190.0,
+   "price_pkr": [
+    515000.0,
+    525000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 515000,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 515000,
+     "source_url": "https://c-power.pk/collections/inverex-hybrid-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 525000,
+     "source_url": "https://sunsolar.pk/shop/solar-inverter/hybrid-inverters/inverex-hybrid-inverter/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX HYBRID 10 KW SP-5G",
+   "brand": "Inverex",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 20000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 16000.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 425.0,
+   "v_start": 125.0,
+   "i_sc_max": 34.0,
+   "i_mppt_max": 26.0,
+   "eta_inv": 0.976,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P13 (overview), P14 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex-nitrox-10kw-hybrid-solar-inverter-price-in-pakistan",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 210.0,
+   "price_pkr": [
+    415000.0,
+    425000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 415000,
+     "source_url": "https://w11stop.com/inverex-nitrox-10kw-hybrid-solar-inverter-price-in-pakistan",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 415000,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 419000,
+     "source_url": "https://c-power.pk/collections/inverex-hybrid-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 425000,
+     "source_url": "https://sunsolar.pk/shop/solar-inverter/hybrid-inverters/inverex-hybrid-inverter/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX HYBRID 13 KW 3P-5G",
+   "brand": "Inverex",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 13.0,
+   "p_surge_w": 26000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 20800.0,
+   "v_dc_max": 800.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 650.0,
+   "v_start": 160.0,
+   "i_sc_max": 39.0,
+   "i_mppt_max": 26.0,
+   "eta_inv": 0.976,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P15 (overview), P16 (spec table)",
+   "pk_availability_url": "https://roshanex.pk/inverex/",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 255.0,
+   "price_pkr": [
+    620000.0,
+    620000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 620000,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 620000,
+     "source_url": "https://sunsolar.pk/shop/solar-inverter/hybrid-inverters/inverex-hybrid-inverter/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX HYBRID 16 KW 3P-5G",
+   "brand": "Inverex",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 16.0,
+   "p_surge_w": 32000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 25600.0,
+   "v_dc_max": 800.0,
+   "v_mppt_min": 160.0,
+   "v_mppt_max": 650.0,
+   "v_start": 160.0,
+   "i_sc_max": 54.0,
+   "i_mppt_max": 36.0,
+   "eta_inv": 0.976,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P17 (overview), P18 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 300.0,
+   "price_pkr": [
+    715000.0,
+    730000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 715000,
+     "source_url": "https://w11stop.com/inverex",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 730000,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX HYBRID-20KW-LV-3P",
+   "brand": "Inverex",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 20.0,
+   "p_surge_w": 40000.0,
+   "phase": "three_phase",
+   "v_sys": 48.0,
+   "mppt_count": 2,
+   "p_pv_max": 30000.0,
+   "v_dc_max": 800.0,
+   "v_mppt_min": 160.0,
+   "v_mppt_max": 650.0,
+   "v_start": 160.0,
+   "i_sc_max": 30.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.976,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P19 (overview), P20 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex",
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 350.0,
+   "price_pkr": [
+    930000.0,
+    1255000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 930000,
+     "source_url": "https://w11stop.com/inverex",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 970000,
+     "source_url": "https://sunsolar.pk/shop/solar-inverter/hybrid-inverters/inverex-hybrid-inverter/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 1255000,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX HYBRID 30 KW 3P-5G G02",
+   "brand": "Inverex",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 30.0,
+   "p_surge_w": 45000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 3,
+   "p_pv_max": 48000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 850.0,
+   "v_start": 180.0,
+   "i_sc_max": 54.0,
+   "i_mppt_max": 36.0,
+   "eta_inv": 0.985,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P21 (overview), P22 (spec table)",
+   "pk_availability_url": "https://roshanex.pk/inverex/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
+   "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
+   "price_pkr": [
+    3550000.0,
+    3550000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 3550000,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 3550000,
+     "source_url": "https://sunsolar.pk/shop/solar-inverter/hybrid-inverters/inverex-hybrid-inverter/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX HYBRID 50 KW 3P-5G",
+   "brand": "Inverex",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 50.0,
+   "p_surge_w": 75000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 4,
+   "p_pv_max": 80000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 850.0,
+   "v_start": 180.0,
+   "i_sc_max": 55.0,
+   "i_mppt_max": 36.0,
+   "eta_inv": 0.976,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P23 (overview), P24 (spec table)",
+   "pk_availability_url": "https://roshanex.pk/inverex/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
+   "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
+   "price_pkr": [
+    5800000.0,
+    5800000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 5800000,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 5800000,
+     "source_url": "https://sunsolar.pk/shop/solar-inverter/hybrid-inverters/inverex-hybrid-inverter/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX HYBRID 125 KW 3P-5G",
+   "brand": "Inverex",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 125.0,
+   "p_surge_w": 187500.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 10,
+   "p_pv_max": 250000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 850.0,
+   "v_start": 180.0,
+   "i_sc_max": 63.0,
+   "i_mppt_max": 42.0,
+   "eta_inv": 0.987,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P92 (overview), P93 (spec table)",
+   "pk_availability_url": null,
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
+   "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+  },
+  {
+   "model": "Inverex NITROX ON-GRID 6KW-3PH-5G",
+   "brand": "Inverex",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 6.0,
+   "p_surge_w": 6000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 9000.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 120.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 140.0,
+   "i_sc_max": 30.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.982,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P27 (cover), P28 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
+   "price_pkr": [
+    183150.0,
+    185000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 185000,
+     "source_url": "https://w11stop.com/inverex",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 183150,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX ON-GRID 10KW-3PH-5G",
+   "brand": "Inverex",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 10000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 15000.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 120.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 140.0,
+   "i_sc_max": 30.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.982,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P29 (cover), P30 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
+   "price_pkr": [
+    200970.0,
+    259999.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 225000,
+     "source_url": "https://w11stop.com/inverex",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 200970,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 259999,
+     "source_url": "https://c-power.pk/collections/inverex-on-grid-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX ON-GRID 15KW-3PH-5G",
+   "brand": "Inverex",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 15.0,
+   "p_surge_w": 15000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 22500.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 120.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 140.0,
+   "i_sc_max": 30.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.985,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P31 (cover), P32 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
+   "price_pkr": [
+    282150.0,
+    331999.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 285000,
+     "source_url": "https://w11stop.com/inverex",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 282150,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 331999,
+     "source_url": "https://c-power.pk/collections/inverex-on-grid-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX ON-GRID 20KW-3PH-5G",
+   "brand": "Inverex",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 20.0,
+   "p_surge_w": 20000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 30000.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 120.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 140.0,
+   "i_sc_max": 48.0,
+   "i_mppt_max": 32.0,
+   "eta_inv": 0.985,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P33 (cover), P34 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
+   "price_pkr": [
+    328680.0,
+    332000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 332000,
+     "source_url": "https://w11stop.com/inverex",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 328680,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX-35KW-3PH-5G",
+   "brand": "Inverex",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 35.0,
+   "p_surge_w": 35000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 45500.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 250.0,
+   "i_sc_max": 60.0,
+   "i_mppt_max": 40.0,
+   "eta_inv": 0.986,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P35 (cover), P36 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex-on-grid-inverters-price-in-pakistan/nitrox-35kw-solar-on-grid-inverter",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
+   "price_pkr": [
+    480150.0,
+    600000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 485000,
+     "source_url": "https://w11stop.com/inverex-on-grid-inverters-price-in-pakistan/nitrox-35kw-solar-on-grid-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 480150,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 600000,
+     "source_url": "https://w11stop.com/inverex-nitrox-35kw-solar-on-grid-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX-50KW-3PH-5G",
+   "brand": "Inverex",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 50.0,
+   "p_surge_w": 50000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 4,
+   "p_pv_max": 65000.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 250.0,
+   "i_sc_max": 60.0,
+   "i_mppt_max": 40.0,
+   "eta_inv": 0.987,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P37 (cover), P38 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
+   "price_pkr": [
+    564300.0,
+    570000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 570000,
+     "source_url": "https://w11stop.com/inverex",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 564300,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX-75KW-3PH-5G",
+   "brand": "Inverex",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 75.0,
+   "p_surge_w": 75000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 4,
+   "p_pv_max": 112500.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 250.0,
+   "i_sc_max": 60.0,
+   "i_mppt_max": 40.0,
+   "eta_inv": 0.987,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P39 (cover), P40 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
+   "price_pkr": [
+    792000.0,
+    800000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 800000,
+     "source_url": "https://w11stop.com/inverex",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 792000,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX-110KW-3PH-5G-PLUS",
+   "brand": "Inverex",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 110.0,
+   "p_surge_w": 110000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 6,
+   "p_pv_max": 150000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 850.0,
+   "v_start": 250.0,
+   "i_sc_max": 60.0,
+   "i_mppt_max": 40.0,
+   "eta_inv": 0.988,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P41 (cover), P42 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
+   "price_pkr": [
+    1039500.0,
+    1050000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 1050000,
+     "source_url": "https://w11stop.com/inverex",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 1039500,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
+  },
+  {
+   "model": "Inverex NITROX-136KW-3PH-5G-PLUS",
+   "brand": "Inverex",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 136.0,
+   "p_surge_w": 136000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 8,
+   "p_pv_max": 204000.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 250.0,
+   "i_sc_max": 60.0,
+   "i_mppt_max": 40.0,
+   "eta_inv": 0.988,
+   "datasheet_url": "https://aptinverex.com/assets/inverex-catalog.pdf",
+   "datasheet_page": "P43 (cover), P44 (spec table)",
+   "pk_availability_url": "https://w11stop.com/inverex",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
+   "price_pkr": [
+    1287000.0,
+    1300000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 1300000,
+     "source_url": "https://w11stop.com/inverex",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 1287000,
+     "source_url": "https://roshanex.pk/inverex/",
+     "source_type": "distributor",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true
   }
  ]
 }

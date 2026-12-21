@@ -103,7 +103,9 @@ def plain_model_failure(details: list[dict[str, Any]] | None, status: str | None
         cid = str(check.get("id") or "")
         if cid == "C4.4" and "C2.2" in ids:
             continue  # the same sanctioned-load limit, said once
-        if cid == "C4.6":
+        if cid == "OVERSIZED":
+            text = f"Oversized for this design ({check.get('value'):g} kW; right-size limit {check.get('limit'):g} kW)"
+        elif cid == "C4.6":
             text = ("Battery bus voltage does not match" if "battery" in str(check.get("name") or "").lower()
                     else "No grid-protection certificate for export")
         else:
@@ -131,8 +133,7 @@ def plain_autofix_sentence(fix: dict[str, Any], result: dict[str, Any]) -> str:
         n_s = strings.get("N_s")
         t_min = city_cfg.get("T_min")
         if isinstance(t_min, (int, float)):
-            t_int = int(round(t_min))
-            t_str = f"\u2212{abs(t_int)} \u00b0C" if t_int < 0 else f"{t_int} \u00b0C"
+            t_str = f"\u2212{abs(float(t_min)):g} \u00b0C" if t_min < 0 else f"{float(t_min):g} \u00b0C"
             night_part = f"On {t_str} nights"
         else:
             night_part = "On cold winter nights"

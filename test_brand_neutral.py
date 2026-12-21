@@ -25,8 +25,8 @@ def _lahore_kwargs() -> dict:
                             export_wanted=True, sanctioned_load_kw=12.0, h_bk=4.0, battery_pref="lfp")
 
 
-def _m(model, brand, price=None, eta=0.97, kw=10.0, ok=True):
-    return {"model": model, "brand": brand, "price_pkr": price, "eta_inv": eta, "p_rated_kw": kw,
+def _m(model, brand, price=None, eta=0.97, kw=10.0, ok=True, certified=True):
+    return {"model": model, "brand": brand, "price_pkr": price, "eta_inv": eta, "p_rated_kw": kw, "certified": certified,
             "compatible": ok, "status": "ok" if ok else "hard_fail", "failed_checks": []}
 
 
@@ -39,7 +39,7 @@ class TestBrandNeutralQuote(unittest.TestCase):
         self.assertGreaterEqual(len(priced), 2)
         lo = min(m["price_pkr"][0] for m in priced)
         hi = max(m["price_pkr"][1] for m in priced)
-        self.assertEqual((lo, hi), (345000.0, 510000.0))
+        self.assertEqual((lo, hi), (345000.0, 525000.0))
         line = res["design"]["financials"]["capex_breakdown"]["inverter"]
         self.assertEqual((line["low"], line["high"]), (lo, hi))
         inv = res["design"]["inverter"]
@@ -56,7 +56,7 @@ class TestBrandNeutralQuote(unittest.TestCase):
         self.assertIn(label, text)
         self.assertIn(f"At least {view['spec']['min_ac_kw']:g} kW", text)
         self.assertIn("345,000", text)
-        self.assertIn("510,000", text)
+        self.assertIn("525,000", text)
         self.assertNotIn(raw["design"]["inverter"]["selected_model"], text)
 
     def test_chosen_model_is_named_and_priced_by_its_own_price(self) -> None:
@@ -85,13 +85,15 @@ class TestBadgesAndBands(unittest.TestCase):
                   _m("C1", "C", None, 0.975), _m("D1", "D", [200000, 210000], 0.990, ok=False)]
         tags = badges(models)
         self.assertEqual(tags["A1"], ["Lowest Price"])  # lowest LOW price among priced compatible models
-        self.assertEqual(tags["B1"], ["Highest Efficiency (97.5%)"])
+        # B1 is also the best value: 32,000 PKR per kW (mid price) vs A1's 36,000
+        self.assertEqual(tags["B1"], ["Recommended: Best Value", "Highest Efficiency (97.5%)"])
         self.assertEqual(tags["C1"], ["Highest Efficiency (97.5%)"])  # a tie is shown on both
         self.assertNotIn("D1", tags)  # an incompatible model never gets a badge
 
     def test_no_badge_when_figures_do_not_differ(self) -> None:
         models = [_m("A1", "A", [300000, 320000], 0.97), _m("B1", "B", [300000, 350000], 0.97)]
-        self.assertEqual(badges(models), {})
+        # same lowest price and same efficiency: no price or efficiency badge; A1's mid price per kW is lower
+        self.assertEqual(badges(models), {"A1": ["Recommended: Best Value"]})
         self.assertEqual(badges([_m("A1", "A", [1, 2], 0.97)]), {})
 
     def test_price_bands_split_priced_models_in_thirds(self) -> None:
@@ -175,3 +177,57 @@ class TestInstallerPricesDecidePayback(unittest.TestCase):
                                       design=d)
         self.assertLess(cheap["total_custom"], dear["total_custom"])
         self.assertNotEqual(cheap["payback_line"], dear["payback_line"])
+
+
+class TestRightSizedAlternatives(unittest.TestCase):
+
+    def test_far_larger_units_are_listed_as_oversized_not_compatible(self):
+        import solarsizer_engine as eng
+
+        view = eng.compatible_inverters(build_run_kwargs(
+            city_name="Lahore", mode="hybrid", phase="three_phase", bill_month=600.0,
+            export_wanted=False, sanctioned_load_kw=None, h_bk=4.0, battery_pref="lfp"))
+        cap = view["spec"]["right_size_cap_kw"]
+        smallest = min(float(m["p_rated_kw"]) for m in view["models"]
+                       if m.get("compatible") or m["failed_checks"] == ["OVERSIZED"])
+        self.assertEqual(cap, round(max(2.0 * view["spec"]["min_ac_kw"], 1.25 * smallest), 2))
+        for m in view["models"]:
+            if m["compatible"]:
+                self.assertLessEqual(float(m["p_rated_kw"]), cap)
+            if m["failed_checks"] == ["OVERSIZED"]:
+                self.assertGreater(float(m["p_rated_kw"]), cap)
+                self.assertIn("Oversized for this design", plain_model_failure(m["failed_details"]))
+        self.assertTrue(any(m["failed_checks"] == ["OVERSIZED"] for m in view["models"]))
+
+
+class TestBestValue(unittest.TestCase):
+
+    def test_best_value_is_lowest_price_per_kw_and_never_the_dearer_equal_rating(self):
+        from ui.inverter_choice import best_value_model
+
+        ms = [_m("A 8", "A", [374000, 390000], eta=0.971, kw=8.0), _m("B 10", "B", [345000, 419000], eta=0.97, kw=10.0),
+              _m("C 8", "C", [515000, 525000], eta=0.976, kw=8.0), _m("D 10", "D", None, kw=10.0)]
+        self.assertEqual(best_value_model(ms), "B 10")  # 38,200 PKR/kW vs 47,750 and 65,000
+        b = badges(ms)
+        self.assertIn("Recommended: Best Value", b["B 10"])
+        self.assertNotIn("Recommended: Best Value", b.get("C 8", []))
+        self.assertEqual(sort_models(ms, "Best Value")[0]["model"], "B 10")
+        # within 3 % per kW the higher efficiency wins
+        close = [_m("E", "E", [380000, 380000], eta=0.965, kw=10.0), _m("F", "F", [390000, 390000], eta=0.975, kw=10.0)]
+        self.assertEqual(best_value_model(close), "F")
+        # below the 96 % quality bar a cheaper model is listed but never recommended
+        bar = [_m("G", "G", [125000, 145000], eta=0.95, kw=6.2), _m("H", "H", [185000, 209000], eta=0.961, kw=6.0),
+               _m("I", "I", [177500, 215000], eta=0.962, kw=6.0)]
+        self.assertEqual(best_value_model(bar), "I")
+        # without independent certification evidence a model is never recommended
+        uncert = [_m("J", "J", [100000, 100000], eta=0.98, kw=10.0, certified=False), _m("K", "K", [300000, 300000], eta=0.97, kw=10.0)]
+        self.assertEqual(best_value_model(uncert), None)  # only one certified priced model: nothing to compare
+        self.assertEqual(best_value_model(uncert + [_m("L", "L", [350000, 350000], eta=0.97, kw=10.0)]), "K")
+
+    def test_catalog_has_no_recommendation_until_certification_is_recorded(self):
+        import solarsizer_engine as eng
+        from ui.inverter_choice import best_value_model
+
+        view = eng.compatible_inverters(_lahore_kwargs())
+        self.assertTrue(all(m["certified"] is False for m in view["models"]))
+        self.assertIsNone(best_value_model(view["models"]))
