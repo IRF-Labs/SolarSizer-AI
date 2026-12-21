@@ -9,6 +9,8 @@ import unittest
 from unittest import mock
 
 import agent
+import app
+from catalog_fixture import LEGACY_INVERTER_CATALOG
 
 NULLS = {k: None for k in (
     "city", "connection_phase", "system_mode", "bill_kwh_month", "bill_kwh_year", "export_wanted",
@@ -119,8 +121,13 @@ class TestExtractorValidation(unittest.TestCase):
         _, res = one(text, llm=dict(NULLS, export_approved=True, approved_kw=50))
         self.assertEqual(res["status"], "ok")
         self.assertEqual(res["design"]["settings"]["export_power_limit_w"], 0)
+        # The approved figure is used as stated (6 kW, below the 8 kW inverter's rating)...
+        _, res = one(text + ", DISCO approved 6 kW export")
+        self.assertEqual(res["design"]["inverter"]["p_rated_kw"], 8.0)
+        self.assertEqual(res["design"]["settings"]["export_power_limit_w"], 6000)
+        # ...and never above the inverter's own rating (GoodWe GW8K-ET-L-G10: 10 kW approved -> 8 kW limit).
         _, res = one(text + ", DISCO approved 10 kW export")
-        self.assertEqual(res["design"]["settings"]["export_power_limit_w"], 10000)
+        self.assertEqual(res["design"]["settings"]["export_power_limit_w"], 8000)
 
     def test_wrong_typed_values_neither_loop_nor_crash(self):
         text = "Quetta, 1 phase, hybrid, 600 units, zero export, 4 hours backup, LFP, sanctioned load 5 kW"
@@ -321,7 +328,10 @@ class TestChatReplyText(unittest.TestCase):
         self.assertIn("backup 4 h (assumed)", reply.splitlines()[1])
 
     def test_no_fewer_backup_hours_advice_without_backup(self):
-        reply, res = one("Quetta shop, 3 phase, on-grid, 1500 units, net metering, sanctioned load 20 kW")
+        # Legacy catalog: its only 3-phase on-grid unit (7.5 kWp PV input) cannot take this array. (The real catalog
+        # designs it on a 10 kW unit.)
+        with mock.patch.object(app, "INVERTER_CATALOG", LEGACY_INVERTER_CATALOG):
+            reply, res = one("Quetta shop, 3 phase, on-grid, 1500 units, net metering, sanctioned load 20 kW")
         self.assertEqual(res["status"], "hard_fail")
         self.assertNotRegex(reply, r"backup hours|less backup")
         self.assertIn("lower monthly usage", reply)

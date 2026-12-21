@@ -26,7 +26,7 @@ from typing import Any
 from urllib.parse import quote as _urlquote
 import streamlit as st
 
-from solarsizer_engine import run_design_pipeline
+from solarsizer_engine import run_brand_neutral_design, run_design_pipeline
 from quote_pdf import (
     BOS_TIER_LABELS,
     ONGRID_OUTAGE_NOTE,
@@ -39,10 +39,11 @@ from quote_pdf import (
 
 # Optional verified Pakistan equipment catalog (panels & inverters)
 try:
-    from equipment_catalog import VERIFIED_INVERTERS, VERIFIED_PANELS
+    from equipment_catalog import PK_INVERTERS, VERIFIED_INVERTERS, VERIFIED_PANELS
 except Exception:
     VERIFIED_PANELS = {}
     VERIFIED_INVERTERS = {}
+    PK_INVERTERS = []
 
 # Optional wiring to the tool-calling chat backend (plug-and-play when agent.py is present)
 try:
@@ -177,12 +178,15 @@ INVERTER_CATALOG = [
         "p_pv_max": 7500.0,
         "v_dc_max": 1100.0,
         "v_mppt_min": 160.0,
-        "v_mppt_max": 950.0,
-        "v_start": 180.0,
-        "i_sc_max": 20.0,
-        "i_mppt_max": 16.0,
+        "v_mppt_max": 980.0,
+        "v_start": 200.0,
+        "i_sc_max": 19.5,
+        "i_mppt_max": 13.5,
         "anti_islanding": True,
-        "eta_inv": 0.97,
+        "eta_inv": 0.975,
+        # Stricter value of the two official datasheets for every field (Solis S5-GR3P(5-20)K PK flyer V2.2;
+        # Huawei SUN2000-5KTL-M1 high-current specs, solar.huawei.com/pk).
+        "datasheet_url": ["https://www.solisinverters.com/uploads/file/S5-GR3P(5-20)K-PK-Flyer-V2,2.pdf", "https://solar.huawei.com/pk/products/SUN2000-3-4-5-6-8-10KTL-M1/specs"],
     },
     {
         "model": "6kW 48V Hybrid (Inverex Nitrox 1-Phase)",
@@ -215,10 +219,13 @@ INVERTER_CATALOG = [
         "v_mppt_min": 200.0,
         "v_mppt_max": 650.0,
         "v_start": 180.0,
-        "i_sc_max": 25.0,
-        "i_mppt_max": 20.0,
+        "i_sc_max": 17.0,
+        "i_mppt_max": 13.0,
         "max_chg_curr_a": 190.0,
         "eta_inv": 0.96,
+        # Deye SUN-10K-SG04LP3-EU datasheet: MPPT inputs are unequal (26/13 A operating, 34/17 A short-circuit). The
+        # engine treats MPPT inputs as equal, so the smaller input is used. Other fields keep the stricter catalog value.
+        "datasheet_url": "https://www.deyeinverter.com/deyeinverter/2026/04/25/BDatasheetSUN-5-12K-SG04LP320260424en-4jti.pdf",
     },
     {
         "model": "5kW 48V Hybrid (Voltronic / Inverex Veyron 1-Phase)",
@@ -262,8 +269,11 @@ INVERTER_CATALOG = [
         "i_mppt_max": 12.5,
         "anti_islanding": True,
         "eta_inv": 0.978,
+        "datasheet_url": "https://solar.huawei.com/pk/products/sun2000-3-4-5-6ktl-l1/specs/",
     },
 ]
+# Pakistan-market models with official-datasheet specs; unpriced ones are never auto-picked.
+INVERTER_CATALOG = INVERTER_CATALOG + [dict(i) for i in PK_INVERTERS]
 
 BATTERY_LFP_51V = {
     "chemistry": "LFP",
@@ -305,6 +315,11 @@ AMPACITY_TABLE = {
     95.0: {"pvc_45c": 203.8, "xlpe_45c": 285.4},
     120.0: {"pvc_45c": 236.0, "xlpe_45c": 327.0},
     150.0: {"pvc_45c": 270.0, "xlpe_45c": 376.0},
+    # IEC 60364-5-52 Reference Method C, 2 loaded copper conductors: Table B.52.2 x 0.79 (PVC) and B.52.3 x 0.87 (XLPE)
+    # for 45 C ambient (Table B.52.14), the same basis as the rows above.
+    185.0: {"pvc_45c": 309.7, "xlpe_45c": 440.2},
+    240.0: {"pvc_45c": 364.2, "xlpe_45c": 521.1},
+    300.0: {"pvc_45c": 418.7, "xlpe_45c": 602.9},
 }
 
 PRICES_PKR = {
@@ -373,13 +388,12 @@ def _get_inverter_options() -> dict[str, dict[str, Any] | None]:
     return opts
 
 
-def _run_preset_core(
+def preset_run_kwargs(
     preset_name: str,
     module_override: dict[str, Any] | None = None,
-    inverter_override: dict[str, Any] | None = None,
     battery_override: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Run one of the 5 verified demo scenarios directly through solarsizer_engine."""
+    """Engine inputs of one of the 5 verified demo scenarios (without a user-chosen inverter)."""
     mod = module_override or PANEL_580W
     # Any lead-acid chemistry (lead_acid, tubular, AGM, GEL) is priced per 12 V block; LFP per 51.2 V module.
     prices_for_bat = (
@@ -389,10 +403,10 @@ def _run_preset_core(
     )
 
     if preset_name == "Quetta Home — 5 kW Voltronic / Veyron (Prog Map Demo)":
-        return run_design_pipeline(
+        return dict(
             city=CITIES["Quetta"],
             module=mod,
-            inverter_catalog=[inverter_override] if inverter_override else [INVERTER_CATALOG[5]],
+            inverter_catalog=[INVERTER_CATALOG[5]],
             battery_spec=battery_override or BATTERY_LFP_51V,
             ampacity_table=AMPACITY_TABLE,
             prices=prices_for_bat,
@@ -409,10 +423,10 @@ def _run_preset_core(
             auto_fix=True,
         )
     if preset_name == "Quetta Winter Overvoltage Auto-Fix (Demo Moment)":
-        return run_design_pipeline(
+        return dict(
             city=CITIES["Quetta"],
             module=mod,
-            inverter_catalog=[inverter_override] if inverter_override else [INVERTER_CATALOG[1]],
+            inverter_catalog=[INVERTER_CATALOG[1]],
             battery_spec=battery_override or BATTERY_LFP_51V,
             ampacity_table=AMPACITY_TABLE,
             prices=prices_for_bat,
@@ -429,10 +443,10 @@ def _run_preset_core(
             auto_fix=True,
         )
     if preset_name == "Quetta Shop — 5 kW 3-Phase On-Grid":
-        return run_design_pipeline(
+        return dict(
             city=CITIES["Quetta"],
             module=mod,
-            inverter_catalog=[inverter_override] if inverter_override else INVERTER_CATALOG,
+            inverter_catalog=INVERTER_CATALOG,
             battery_spec=None,
             ampacity_table=AMPACITY_TABLE,
             prices=PRICES_PKR,
@@ -451,10 +465,10 @@ def _run_preset_core(
             approved_kw=5.0,
         )
     if preset_name == "Islamabad 1-Phase Export Blocker (NEPRA Cap)":
-        return run_design_pipeline(
+        return dict(
             city=CITIES["Islamabad"],
             module=mod,
-            inverter_catalog=[inverter_override] if inverter_override else INVERTER_CATALOG,
+            inverter_catalog=INVERTER_CATALOG,
             battery_spec=battery_override or BATTERY_LFP_51V,
             ampacity_table=AMPACITY_TABLE,
             prices=prices_for_bat,
@@ -470,10 +484,10 @@ def _run_preset_core(
             connection_phase="single_phase",
         )
     # Default: Lahore Home 10 kW 3-Phase Hybrid LFP
-    return run_design_pipeline(
+    return dict(
         city=CITIES["Lahore"],
         module=mod,
-        inverter_catalog=[inverter_override] if inverter_override else INVERTER_CATALOG,
+        inverter_catalog=INVERTER_CATALOG,
         battery_spec=battery_override or BATTERY_LFP_51V,
         ampacity_table=AMPACITY_TABLE,
         prices=prices_for_bat,
@@ -491,6 +505,19 @@ def _run_preset_core(
         export_approved=True,
         approved_kw=10.0,
     )
+
+
+def _run_preset_core(
+    preset_name: str,
+    module_override: dict[str, Any] | None = None,
+    inverter_override: dict[str, Any] | None = None,
+    battery_override: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Run one of the 5 verified demo scenarios directly through solarsizer_engine."""
+    kwargs = preset_run_kwargs(preset_name, module_override=module_override, battery_override=battery_override)
+    if inverter_override:
+        kwargs["inverter_catalog"] = [inverter_override]
+    return run_design_pipeline(**kwargs)
 
 
 def run_preset(
@@ -512,6 +539,24 @@ def run_preset(
         if preset_name in PRESET_CONNECTION_PHASE:
             res["design_basis"]["phase"] = PRESET_CONNECTION_PHASE[preset_name]
     return res
+
+
+def run_preset_brand_neutral(
+    preset_name: str,
+    module_override: dict[str, Any] | None = None,
+    inverter_override: dict[str, Any] | None = None,
+    battery_override: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Run a demo preset the brand-neutral way: (result with its compatible-inverter view, engine inputs used).
+    With no inverter chosen the quote prices the specification across every priced compatible model."""
+    kwargs = preset_run_kwargs(preset_name, module_override=module_override, battery_override=battery_override)
+    res = run_brand_neutral_design(kwargs, INVERTER_CATALOG, chosen=inverter_override)
+    city = (preset_name or "").split(" ")[0]
+    if isinstance(res, dict) and city in CITIES:
+        res["design_basis"] = {"city": city}
+        if preset_name in PRESET_CONNECTION_PHASE:
+            res["design_basis"]["phase"] = PRESET_CONNECTION_PHASE[preset_name]
+    return res, kwargs
 
 
 def render_safety_strip(result: dict[str, Any]) -> None:
@@ -699,7 +744,7 @@ def render_one_page_quote(
             bb = bos["protection"]["bat_breaker"]
             rows.append({
                 "Circuit": "Battery DC",
-                "Cable": f"{bc['mm2']} mm² XLPE",
+                "Cable": f"{bc.get('label', bc['mm2'])} mm² XLPE",
                 "Voltage Drop": f"{bc['vd_pct']}%",
                 "Protection": f"{bb['rating_a']}A {bb['type']} ({bb['breaking_ka']} kA)",
             })
@@ -1938,7 +1983,9 @@ def result_card_data(
             else f"PKR {capex['total_low']:,.0f} – {capex['total_high']:,.0f}"
         ),
         panels=f"{strings['N_mod_final']} × {panel_w} W = {strings['P_pv_real_final']:.2f} kWp",
-        inverter=f"{inv['p_rated_kw']:g} kW {phase_short} {topo_short}",
+        inverter=(f"{phase_short} {topo_short}, at least {float(inv['quote_min_kw']):g} kW"
+                  if isinstance(inv.get("quote_min_kw"), (int, float)) else
+                  f"{inv['p_rated_kw']:g} kW {phase_short} {topo_short}"),
         battery=(
             f"{bat['N_units']} × {'Lithium (LFP)' if str(bat.get('chemistry')).upper() == 'LFP' else 'Tubular'}"
             f" = {bat['E_batt_real']:.2f} kWh"
@@ -1981,7 +2028,7 @@ def result_card_data(
         bos_tile={
             "pv_line": f"PV {pv_c['mm2']:g}\u00a0mm²",
             "ac_line": f"AC {ac_c['mm2']:g}\u00a0mm²",
-            "sub_a": f"Batt {bat_c['mm2']:g}\u00a0mm²" if bat_c else "No battery DC",
+            "sub_a": f"Batt {bat_c.get('label', format(bat_c['mm2'], 'g'))}\u00a0mm²" if bat_c else "No battery DC",
             "sub_b": f"DC SPD {pv_spd['ucpv_v']:g}\u00a0V",
             "meta_a": f"PV VD {pv_c.get('vd_hot_pct', pv_c['vd_pct'])}% hot",
             "meta_b": f"AC VD {ac_c['vd_pct']}%",
@@ -2441,13 +2488,14 @@ def _execute_preset_into_state(
     st.session_state.latest_source = "preset"
     st.session_state.active_preset = preset_name
     st.session_state.run_signature = (preset_name, panel_label, inv_label, bat_choice)
-    res = run_preset(
+    res, run_kwargs = run_preset_brand_neutral(
         preset_name,
         module_override=sel_panel,
         inverter_override=sel_inverter,
         battery_override=sel_battery,
     )
     st.session_state.latest_result = res
+    st.session_state.latest_run_kwargs = run_kwargs
     plain_lbl = PRESET_PLAIN_LABELS.get(preset_name) or re.sub(r"\s*\([^)]*\)", "", preset_name).strip()
     bubble = user_bubble or f"Demo: {plain_lbl}"
     st.session_state.messages.append({"role": "user", "content": bubble, "source": "preset"})

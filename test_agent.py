@@ -5,6 +5,8 @@ import unittest
 from unittest import mock
 
 import agent
+import app
+from catalog_fixture import LEGACY_INVERTER_CATALOG
 
 NULLS = {k: None for k in (
     "city", "connection_phase", "system_mode", "bill_kwh_month", "bill_kwh_year", "export_wanted",
@@ -186,6 +188,7 @@ class TestAgentIntake(unittest.TestCase):
         self.assertEqual(g("hybrid, 3 phase, 4 ghante, LFP"), 4.0)
         self.assertEqual(g("4 hours"), 4.0)
 
+    @mock.patch.object(app, "INVERTER_CATALOG", LEGACY_INVERTER_CATALOG)  # no unit takes these arrays (C4.3)
     def test_array_hint_does_not_ask_three_phase_customers_for_three_phase(self):
         _, res = chat(["Multan mein ghar, off-grid, teen phase, 900 units, 6 ghante backup chahiye, tubular"])[-1]
         self.assertEqual(res["status"], "hard_fail")
@@ -374,6 +377,7 @@ class TestAgentIntake(unittest.TestCase):
                                  {"role": "user", "content": "zero export"}], app.CITIES)
         self.assertEqual((r["export_wanted"], r["export_conflict"]), (False, False))
 
+    @mock.patch.object(app, "INVERTER_CATALOG", LEGACY_INVERTER_CATALOG)  # largest 1-phase PV input 7.80 kWp
     def test_too_much_backup_for_one_phase_offers_the_most_that_fits(self):
         for turns, marker, answer in ((["Quetta, off-grid, 1 phase, 602 units, LFP", "12"], "at most 11 hours", "11 hours"),
                                       (["Quetta mein ghar, off-grid, 1 phase, 602 units, LFP", "12 ghante"],

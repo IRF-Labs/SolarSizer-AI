@@ -11,6 +11,7 @@ import unittest
 
 import app as A
 import solarsizer_engine as E
+from catalog_fixture import LEGACY_INVERTER_CATALOG
 
 
 def ap(name, w, qty=1, h=4.0, sf=1.0, bk=False):
@@ -47,8 +48,8 @@ def hard_fails(res):
     return {c["id"] for c in res["checks"] if c["severity"] == "hard" and not c["passed"]}
 
 
-def cat(phase, *topos):
-    return [i for i in A.INVERTER_CATALOG if i["phase"] == phase and i["topology"] in topos]
+def cat(phase, *topos, catalog=None):
+    return [i for i in (catalog or A.INVERTER_CATALOG) if i["phase"] == phase and i["topology"] in topos]
 
 
 # =============================================================================================== load model
@@ -149,9 +150,10 @@ class TestPVSizing(unittest.TestCase):
     LOAD20 = {"E_day": 20.0, "E_bk": 4.0, "P_peak": 2500.0, "P_surge": 3750.0, "P_bk": 1000.0, "P_surge_bk": 1500.0}
 
     def test_off_grid_winter_energy_is_a_hard_check(self):
-        # Lahore off-grid, 445 W panels: 600 units, 12 h: the load needs ~9.8 kWp but no 1-phase unit takes it
+        # Lahore off-grid, 445 W panels: 600 units, 12 h: the load needs ~9.8 kWp but no 1-phase unit of the legacy
+        # catalog takes it (largest 7.80 kWp PV input)
         res = run(module=RISEN_445, system_mode="off_grid", bill_kwh_month=600.0, h_bk=12.0,
-                  inverter_catalog=cat("single_phase", "hybrid", "off_grid"))
+                  inverter_catalog=cat("single_phase", "hybrid", "off_grid", catalog=LEGACY_INVERTER_CATALOG))
         d = res["design"]
         c24 = chk(res, "C2.4")
         e_need = (d["load"]["E_day"] - d["load"]["E_bk"]) + d["load"]["E_bk"] / 0.92
@@ -162,13 +164,22 @@ class TestPVSizing(unittest.TestCase):
         self.assertFalse(c24["passed"])
         self.assertNotEqual(res["status"], "ok")
         self.assertEqual(c24["severity"], "hard")
+        # Positive twin: the real catalog has a 1-phase unit that takes the array (8 kW, 16 kWp PV input), so the
+        # same load passes the winter check.
+        res = run(module=RISEN_445, system_mode="off_grid", bill_kwh_month=600.0, h_bk=12.0,
+                  inverter_catalog=cat("single_phase", "hybrid", "off_grid"))
+        self.assertEqual(res["design"]["inverter"]["selected_model"], "GoodWe GW8000-ES-C10")
+        self.assertTrue(chk(res, "C2.4")["passed"])
+        self.assertEqual(res["status"], "ok")
 
     def test_winter_check_is_info_on_grid_modes(self):
         res = run(bill_kwh_month=600.0, h_bk=4.0)
         self.assertEqual(chk(res, "C2.4")["severity"], "info")
 
     def test_too_big_array_advice_names_the_size_the_load_needs(self):
-        res = tub(bill_kwh_month=1360.0, h_bk=6.0, system_mode="off_grid", city=A.CITIES["Islamabad"])
+        # Legacy catalog: no unit takes the 20.9 kWp this load needs (largest PV input 13 kWp).
+        res = tub(bill_kwh_month=1360.0, h_bk=6.0, system_mode="off_grid", city=A.CITIES["Islamabad"],
+                  inverter_catalog=LEGACY_INVERTER_CATALOG)
         self.assertEqual(res["status"], "hard_fail")
         need_kwp = res["design"]["pv"]["P_pv"]
         self.assertGreater(need_kwp, res["design"]["strings"]["P_pv_real_final"])

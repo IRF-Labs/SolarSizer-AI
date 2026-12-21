@@ -198,6 +198,8 @@ class TestQuoteRepricing(unittest.TestCase):
                   connection_phase="three_phase", export_wanted=True, sanctioned_load_kw=12.0)
         fin = res["design"]["financials"]
         same = {k: 0.5 * (v[0] + v[1]) for k, v in A.PRICES_PKR_TUBULAR.items() if k != "as_of_date"}
+        inv_line = fin["capex_breakdown"]["inverter"]  # the design prices its inverter by model / compatible range
+        same["inverter"] = 0.5 * (inv_line["low"] + inv_line["high"])
         cfg = {"enabled": True, "prices": same}
         info = compute_adjusted_capex(fin, seller_config=cfg, design=res["design"])
         # seller prices equal to the catalog mid prices: the same savings as the engine's own run

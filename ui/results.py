@@ -13,6 +13,7 @@ from quote_pdf import (
     design_basis_text,
     make_quote_filename,
 )
+from ui.inverter_choice import render_inverter_choice
 from ui.components import (
     is_phase_fallback,
     checks_line,
@@ -702,7 +703,7 @@ def _render_quote_tab(
             bb = bos["protection"]["bat_breaker"]
             rows.append({
                 "Circuit": "Battery DC",
-                "Cable": f"{bc['mm2']} mm\u00b2 XLPE",
+                "Cable": f"{bc.get('label', bc['mm2'])} mm\u00b2 XLPE",
                 "Voltage Drop": f"{bc['vd_pct']}%",
                 "Protection": f"{bb['rating_a']}A {bb['type']} ({bb['breaking_ka']} kA)",
             })
@@ -794,6 +795,8 @@ def _render_equipment_and_prices_tab(result: dict[str, Any]) -> None:
     ]
 
     is_installer = st.session_state.get("view_role") == "Installer"
+
+    render_inverter_choice(result)
 
     st.markdown("**Swap verified hardware and re-run all 8 safety stages**")
     e1, e2, e3 = st.columns(3, gap="small")

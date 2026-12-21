@@ -174,8 +174,12 @@ def _repriced_financials(design: dict[str, Any] | None, fin: dict[str, Any],
     from solarsizer_engine import calc_cost_and_payback
     prices = {"as_of_date": fin.get("price_as_of")}
     prices.update({k: (float(lo), float(hi)) for k, (lo, hi) in unit_prices.items()})
+    inverter = design["inverter"]
+    if "inverter" in unit_prices and isinstance(inverter, dict):
+        # The prices given here (a shop's own prices or the shown tier) decide the inverter line, not the catalog's.
+        inverter = {k: v for k, v in inverter.items() if k not in ("price_pkr", "quote_price_pkr")}
     try:
-        new_fin, new_checks = calc_cost_and_payback(design["strings"], design["inverter"], design.get("battery"),
+        new_fin, new_checks = calc_cost_and_payback(design["strings"], inverter, design.get("battery"),
                                                     design.get("bos") or {}, prices, **inputs)
     except (ValueError, KeyError, TypeError):
         return None, "re-run the design"
@@ -513,6 +517,15 @@ def build_quote_pdf(
     if bat and int(bat.get("N_aut", 1) or 1) > 1:
         bat_sub += f", {int(bat['N_aut'])} nights"
 
+    # No model chosen: the quote names the specification (every compatible model is priced in the range).
+    if inv.get("quote_label"):
+        q_min = inv.get("quote_min_kw")
+        inv_kpi_val = f"At least {float(q_min):g} kW" if _is_num(q_min) else "By Specification"
+        inv_kpi_sub = str(inv["quote_label"])
+    else:
+        inv_kpi_val = f"{inv['p_rated_kw']} kW"
+        inv_kpi_sub = str(inv["selected_model"])
+
     kpi_cells = [
         [
             Paragraph("PV ARRAY", s_kpi_lbl),
@@ -522,13 +535,13 @@ def build_quote_pdf(
         ],
         [
             Paragraph(f"{strings['P_pv_real_final']:.2f} kWp", s_kpi_val),
-            Paragraph(f"{inv['p_rated_kw']} kW", s_kpi_val),
+            Paragraph(_safe_text(inv_kpi_val), s_kpi_val),
             Paragraph(_safe_text(bat_val), s_kpi_val),
             Paragraph(_safe_text(capex_info["payback_short"]), s_kpi_val),
         ],
         [
             Paragraph(_safe_text(f"{strings['N_mod_final']} x {panel_w}W"), s_kpi_sub),
-            Paragraph(_safe_text(inv["selected_model"]), s_kpi_sub),
+            Paragraph(_safe_text(inv_kpi_sub), s_kpi_sub),
             Paragraph(_safe_text(bat_sub), s_kpi_sub),
             Paragraph(_safe_text(f"Yr-1 Savings: PKR {capex_info['S_1']:,.0f}" if capex_info.get("S_1") is not None
                                  else "Yr-1 Savings: N/A"), s_kpi_sub),
@@ -642,7 +655,7 @@ def build_quote_pdf(
         bb = bos["protection"]["bat_breaker"]
         bos_data.append([
             "Battery DC",
-            f"{bc['mm2']} mm2 XLPE",
+            f"{bc.get('label', bc['mm2'])} mm2 XLPE",
             f"{bc['vd_pct']}%",
             _safe_text(f"{bb['rating_a']}A {bb['type']} ({bb['breaking_ka']} kA)"),
         ])

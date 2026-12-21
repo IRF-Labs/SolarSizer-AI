@@ -14,7 +14,11 @@ import math
 from typing import Any
 
 # Standard IEC conductor cross-sections (mm^2) and MCB/MCCB/NH00 ratings (A)
-STANDARD_CABLE_SIZES_MM2 = [1.5, 2.5, 4.0, 6.0, 10.0, 16.0, 25.0, 35.0, 50.0, 70.0, 95.0, 120.0, 150.0]
+STANDARD_CABLE_SIZES_MM2 = [1.5, 2.5, 4.0, 6.0, 10.0, 16.0, 25.0, 35.0, 50.0, 70.0, 95.0, 120.0, 150.0, 185.0, 240.0,
+                            300.0]
+# IEC 60364-5-52 Table B.52.17 (single layer on a wall or floor, touching): factor for n conductors of one circuit run
+# in parallel side by side (clause 523.7: equal length, size and material, no branches).
+PARALLEL_RUN_FACTOR = {1: 1.0, 2: 0.85, 3: 0.79}
 STANDARD_BREAKER_RATINGS_A = [
     6, 10, 16, 20, 25, 32, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630,
 ]
@@ -865,11 +869,21 @@ def select_inverter(
     def _topo_ok(inv: dict[str, Any]) -> bool:
         return _topology_fits(inv, req_topo) and (not exporting or _export_capable(inv))
 
-    candidates = [inv for inv in inverter_catalog if _topo_ok(inv)]
+    # Models without a verified price (auto_select False) are never picked automatically; they are still used when
+    # they are the only choice (an explicit equipment swap passes a one-model catalog).
+    auto_pool = [inv for inv in inverter_catalog if inv.get("auto_select", True) is not False] or list(inverter_catalog)
+    candidates = [inv for inv in auto_pool if _topo_ok(inv)]
     if not candidates:
-        candidates = list(inverter_catalog)
+        candidates = list(auto_pool)
 
-    candidates.sort(key=lambda x: x["p_rated_kw"])
+    def _price_mid(inv: dict[str, Any]) -> float:
+        pr = inv.get("price_pkr")
+        if isinstance(pr, (list, tuple)) and len(pr) == 2 and all(_is_finite_num(x) for x in pr):
+            return 0.5 * (float(pr[0]) + float(pr[1]))
+        return float("inf")
+
+    # Smallest rating that fits first; among equal ratings the lower verified price first.
+    candidates.sort(key=lambda x: (x["p_rated_kw"], _price_mid(x)))
 
     def _v_sys_compatible(inv: dict[str, Any]) -> bool:
         if req_topo == "on_grid" or battery_v_nom is None or not _is_finite_num(battery_v_nom) or battery_v_nom <= 0:
@@ -880,33 +894,27 @@ def select_inverter(
     volt_phase_candidates = [c for c in phase_candidates if _v_sys_compatible(c)]
     volt_all_candidates = [c for c in candidates if _v_sys_compatible(c)]
     search_pool = volt_phase_candidates or phase_candidates or volt_all_candidates or candidates
+    def _within(c):
+        return not (exporting and _is_finite_num(sanctioned_load_kw)) or (
+            c["p_rated_kw"] <= float(sanctioned_load_kw)
+            and not (connection_phase == "single_phase" and c["p_rated_kw"] > disco_1ph_limit_kw))
+
+    def _fits(inv, max_dc_ac):
+        p_ac_w = inv["p_rated_kw"] * 1000.0
+        return (p_ac_w >= k_inv * p_peak_served and inv.get("p_surge_w", p_ac_w * 2.0) >= p_surge_served
+                and inv["p_pv_max"] >= p_pv_w and (max_dc_ac is None or p_ac_w >= p_pv_w / max_dc_ac))
 
     selected = None
-    # Pass 1: meets all electrical sizing targets including DC/AC <= 1.3
-    for inv in search_pool:
-        p_ac_w = inv["p_rated_kw"] * 1000.0
-        p_surge_inv = inv.get("p_surge_w", p_ac_w * 2.0)
-        if (
-            p_ac_w >= k_inv * p_peak_served
-            and p_surge_inv >= p_surge_served
-            and inv["p_pv_max"] >= p_pv_w
-            and p_ac_w >= p_pv_w / 1.3
-        ):
-            selected = inv
-            break
-
-    # Pass 2: meets continuous, surge, and absolute p_pv_max (allows DC/AC > 1.3 soft warning)
-    if selected is None:
-        for inv in search_pool:
-            p_ac_w = inv["p_rated_kw"] * 1000.0
-            p_surge_inv = inv.get("p_surge_w", p_ac_w * 2.0)
-            if (
-                p_ac_w >= k_inv * p_peak_served
-                and p_surge_inv >= p_surge_served
-                and inv["p_pv_max"] >= p_pv_w
-            ):
-                selected = inv
+    # Net billing: models within the sanctioned load (and 1-phase cap) first, larger ones after. In each group: DC/AC
+    # <= 1.3 first, then <= 1.5, then any ratio the datasheet allows (a soft C3.7 warning), so a much smaller unit is
+    # never preferred over one that takes the array at a normal ratio.
+    for tier in ([c for c in search_pool if _within(c)], [c for c in search_pool if not _within(c)]):
+        for max_ratio in (1.3, 1.5, None):
+            selected = next((c for c in tier if _fits(c, max_ratio)), None)
+            if selected is not None:
                 break
+        if selected is not None:
+            break
 
     # Pass 3: no same-phase unit fits: search the other phase too (C4.8 then flags the phase), still requiring the
     # continuous and surge ratings and a battery bus the battery fits.
@@ -1020,6 +1028,14 @@ def select_inverter(
         has_batt = _is_finite_num(battery_v_nom) and battery_v_nom > 0
         n_ser = _battery_series_count(v_sys, battery_v_nom, battery_chem) if has_batt else None
         c4_6_ok = bool(bus_std) and (not has_batt or n_ser is not None)
+        # Datasheets that print only a battery voltage range (e.g. 40-60 V): the bank's nominal voltage must lie in it.
+        v_rng = selected.get("v_batt_range")
+        bank_v = (n_ser * float(battery_v_nom)) if (has_batt and n_ser is not None) else None
+        range_ok = True
+        if (isinstance(v_rng, (list, tuple)) and len(v_rng) == 2 and all(_is_finite_num(x) for x in v_rng)
+                and bank_v is not None):
+            range_ok = float(v_rng[0]) <= bank_v <= float(v_rng[1])
+            c4_6_ok = c4_6_ok and range_ok
         if not bus_std:
             c4_6_msg = f"Inverter DC battery bus is {v_sys} V: not a 12 / 24 / 48 V battery bus."
         elif not has_batt:
@@ -1027,6 +1043,9 @@ def select_inverter(
         elif n_ser is None:
             c4_6_msg = (f"Inverter DC battery bus is {v_sys} V; a {float(battery_v_nom):g} V battery cannot be wired to it "
                         "(no whole number of units in series).")
+        elif not range_ok:
+            c4_6_msg = (f"Battery bank {bank_v:g} V is outside the inverter's battery range "
+                        f"{float(v_rng[0]):g}-{float(v_rng[1]):g} V.")
         else:
             c4_6_msg = (f"Inverter DC battery bus is {v_sys} V; {n_ser} x {float(battery_v_nom):g} V battery unit(s) in "
                         "series match it.")
@@ -1741,17 +1760,25 @@ def size_cables_and_protection(
                 return row["pvc_45c"] * pvc_temp_adj * k_group_batt
             return 0.0
 
-        for sz in avail_cable_sizes:
-            if sz < bat_min_mm2:
-                continue
-            if sz >= a_min_bat_vd and _bat_ampacity(sz) >= max(i_b_bat, float(bat_breaker_a)):
-                bat_mm2 = sz
+        # One conductor per pole first; when no single size carries the breaker rating, 2 then 3 equal conductors in
+        # parallel per pole, derated with the parallel-run factor (IEC 60364-5-52 B.52.17 / clause 523.7).
+        bat_mm2, bat_runs = None, 1
+        for runs in (1, 2, 3):
+            k_par = PARALLEL_RUN_FACTOR[runs]
+            for sz in avail_cable_sizes:
+                if sz < bat_min_mm2:
+                    continue
+                if (runs * sz >= a_min_bat_vd
+                        and runs * k_par * _bat_ampacity(sz) >= max(i_b_bat, float(bat_breaker_a))):
+                    bat_mm2, bat_runs = sz, runs
+                    break
+            if bat_mm2 is not None:
                 break
-        else:
-            bat_mm2 = avail_cable_sizes[-1]
+        if bat_mm2 is None:
+            bat_mm2, bat_runs = avail_cable_sizes[-1], 1
 
-        bat_iz = _bat_ampacity(bat_mm2)
-        bat_vd_pct = ((2.0 * l_bat * i_dis_inv * COPPER_RESISTIVITY_70C) / bat_mm2) / battery["V_bank_nom"] * 100.0
+        bat_iz = bat_runs * PARALLEL_RUN_FACTOR[bat_runs] * _bat_ampacity(bat_mm2)
+        bat_vd_pct = ((2.0 * l_bat * i_dis_inv * COPPER_RESISTIVITY_70C) / (bat_runs * bat_mm2)) / battery["V_bank_nom"] * 100.0
         ka_rating = 25 if _normalize_chemistry(battery["chemistry"]) == "LFP" else 10
 
         bat_coord_ok = (i_b_bat <= bat_breaker_a <= bat_iz)
@@ -1759,7 +1786,8 @@ def size_cables_and_protection(
         bat_mm2_ok = bat_mm2 >= bat_min_mm2
 
         bat_cable_info = {
-            "mm2": bat_mm2, "length_m": l_bat, "i_b": round(i_b_bat, 1),
+            "mm2": bat_mm2, "runs": bat_runs, "label": (f"{bat_runs} x {bat_mm2:g}" if bat_runs > 1 else f"{bat_mm2:g}"),
+            "length_m": l_bat, "i_b": round(i_b_bat, 1),
             "i_z": round(bat_iz, 1), "vd_pct": round(bat_vd_pct, 2),
         }
         bat_breaker_info = {"rating_a": bat_breaker_a, "type": "DC MCCB / NH00 gS", "breaking_ka": ka_rating}
@@ -1814,7 +1842,7 @@ def size_cables_and_protection(
     coord_parts = [f"PV {pv_mm2}mm2 (I_B={i_b_pv:.1f}A {_le(i_b_pv, pv_iz)} I_z={pv_iz:.1f}A)"]
     if bat_cable_info is not None and bat_breaker_info is not None:
         coord_parts.append(
-            f"Batt {bat_cable_info['mm2']}mm2 (I_B={bat_cable_info['i_b']}A {_le(bat_cable_info['i_b'], bat_breaker_info['rating_a'])} "
+            f"Batt {bat_cable_info['label']}mm2 (I_B={bat_cable_info['i_b']}A {_le(bat_cable_info['i_b'], bat_breaker_info['rating_a'])} "
             f"I_n={bat_breaker_info['rating_a']}A {_le(bat_breaker_info['rating_a'], bat_cable_info['i_z'])} I_z={bat_cable_info['i_z']}A)"
         )
     coord_parts.append(f"AC {ac_mm2}mm2 (I_B={i_b_ac:.1f}A {_le(i_b_ac, ac_breaker_a)} I_n={ac_breaker_a}A "
@@ -2109,6 +2137,21 @@ def calc_cost_and_payback(
 
     p_mod_lo, p_mod_hi, ok_mod = _pair("panel_unit")
     p_inv_lo, p_inv_hi, ok_inv = _pair("inverter")
+    own_price = inverter.get("price_pkr") if isinstance(inverter, dict) else None
+    if isinstance(inverter, dict) and inverter.get("quote_price_pkr") is not None:
+        # No model chosen: the inverter line is the price range across every priced compatible model.
+        own_price = inverter.get("quote_price_pkr")
+    if (isinstance(own_price, (list, tuple)) and len(own_price) == 2
+            and all(_is_finite_num(x) and float(x) > 0 for x in own_price)):
+        # A model with its own verified Pakistan price is priced by model, not by the generic inverter line.
+        p_inv_lo, p_inv_hi, ok_inv = float(min(own_price)), float(max(own_price)), True
+    # The quote line names what is priced: the specification (compatible range) or the model (its own price).
+    inv_label = "Inverter"
+    if isinstance(inverter, dict) and inverter.get("quote_label"):
+        inv_label = str(inverter["quote_label"])
+    elif (isinstance(inverter, dict) and isinstance(inverter.get("price_pkr"), (list, tuple))
+          and (inverter.get("selected_model") or inverter.get("model"))):
+        inv_label = f"Inverter: {inverter.get('selected_model') or inverter.get('model')}"
     p_bat_lo, p_bat_hi, ok_bat = _pair("battery_unit") if n_batt > 0 else (0.0, 0.0, True)
     p_str_lo, p_str_hi, ok_str = _pair("structure_per_kwp")
     p_bos_lo, p_bos_hi, ok_bos = _pair("bos_lump")
@@ -2264,7 +2307,8 @@ def calc_cost_and_payback(
 
     capex_breakdown = {
         "panels": {"label": "Solar PV Modules", "qty": int(n_mod), "unit": "panels", "low": round(n_mod * p_mod_lo, 0), "high": round(n_mod * p_mod_hi, 0)},
-        "inverter": {"label": "Inverter", "qty": 1, "unit": "unit", "low": round(p_inv_lo, 0), "high": round(p_inv_hi, 0)},
+        "inverter": {"label": inv_label,
+                     "qty": 1, "unit": "unit", "low": round(p_inv_lo, 0), "high": round(p_inv_hi, 0)},
         "battery": {"label": "Battery Bank", "qty": int(n_batt), "unit": "units", "low": round(n_batt * p_bat_lo, 0), "high": round(n_batt * p_bat_hi, 0)},
         "structure": {"label": "Mounting Structure", "qty": round(p_kwp, 3), "unit": "kWp", "low": round(p_kwp * p_str_lo, 0), "high": round(p_kwp * p_str_hi, 0)},
         "bos": {"label": "BOS, Cables, Breakers & Earthing", "qty": 1, "unit": "lump", "low": round(p_bos_lo, 0), "high": round(p_bos_hi, 0)},
@@ -2344,7 +2388,8 @@ def build_inverter_settings(
             export_limit_w, approved_limit_w, "W",
             f"Export power limit set to {export_limit_w} W (export_approved={export_approved}).",
         ))
-        model_name = inverter.get("selected_model") or inverter.get("model", "this inverter")
+        model_name = ("the chosen inverter" if inverter.get("quote_label")
+                      else inverter.get("selected_model") or inverter.get("model", "this inverter"))
         return {
             "output_source_priority": "GRID_TIE",
             "charger_source_priority": "N/A",
@@ -2645,7 +2690,9 @@ def build_inverter_settings(
         card_notes.append("Battery reserve for load-shedding is approximate without BMS comms (Prog 12 works on voltage, "
                           "and LFP voltage is flat over most of its charge).")
 
-    model_name = inverter.get("selected_model") or inverter.get("model", "this inverter")
+    # No model chosen yet (brand-neutral quote): the settings text names no brand.
+    model_name = ("the chosen inverter" if inverter.get("quote_label")
+                  else inverter.get("selected_model") or inverter.get("model", "this inverter"))
     if settings_profile == "voltronic_prog":
         settings_card: dict[str, Any] = {
             "brand_map": True,
@@ -2782,6 +2829,7 @@ def run_design_pipeline(
     escalation: float = 0.05,
     om_rate: float = 0.01,
     discount: float = 0.12,
+    inverter_quote: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     Execute Stages 1-8 with upfront completeness gating and up to 3 deterministic
@@ -2792,6 +2840,12 @@ def run_design_pipeline(
          "design": dict | None, "checks": list[dict], "fixes_applied": list[dict],
          "missing_inputs": list[str] (when status == "needs_input")}
     """
+    if inverter_quote is not None:
+        q_price = inverter_quote.get("price_pkr") if isinstance(inverter_quote, dict) else None
+        if (not isinstance(inverter_quote, dict) or not str(inverter_quote.get("label") or "").strip()
+                or not isinstance(q_price, (list, tuple)) or len(q_price) != 2
+                or not all(_is_finite_num(x) and float(x) > 0 for x in q_price) or float(q_price[0]) > float(q_price[1])):
+            raise ValueError("inverter_quote needs a label and a positive PKR price range [low, high] with low <= high.")
     # Normalize physically contradictory mode flags
     effective_grid_status = "off_grid" if system_mode == "off_grid" else grid_status
     effective_export_wanted = False if system_mode == "off_grid" else bool(export_wanted)
@@ -2893,6 +2947,11 @@ def run_design_pipeline(
         if not (isinstance(inv, dict) and _topology_fits(inv, req_topo) and inv.get("phase") == connection_phase
                 and (not effective_export_wanted or _export_capable(inv)) and _bus_takes_battery(inv)):
             return False
+        if (effective_export_wanted and _is_finite_num(sanctioned_load_kw)
+                and float(inv["p_rated_kw"]) > float(sanctioned_load_kw)):
+            return False  # never trade an engineering failure for a sanctioned-load blocker
+        if inv.get("auto_select", True) is False:
+            return False  # never auto-picked, so excluding the current model for it would pick something else
         p_ac_w = float(inv["p_rated_kw"]) * 1000.0
         return (p_ac_w >= 1.25 * float(served.get("P_peak_served", 0.0))
                 and float(inv.get("p_surge_w", 2.0 * p_ac_w)) >= float(served.get("P_surge_served", 0.0)))
@@ -3127,6 +3186,14 @@ def run_design_pipeline(
             all_checks.extend(c6)
 
             # Stage 7
+            if inverter_quote is not None:
+                # The quote names the specification and prices the compatible range; the selected model stays the
+                # engineering reference for strings, cables and settings.
+                inv_res = {**inv_res, "price_basis": "compatible_range", "quote_label": str(inverter_quote["label"]),
+                           "quote_price_pkr": [float(inverter_quote["price_pkr"][0]),
+                                               float(inverter_quote["price_pkr"][1])],
+                           "quote_min_kw": (float(inverter_quote["min_kw"])
+                                            if _is_finite_num(inverter_quote.get("min_kw")) else None)}
             export_mode = "off_grid" if system_mode == "off_grid" else ("zero_export" if not effective_export_wanted else "net_billing")
             fin_res, c7 = calc_cost_and_payback(
                 strings=str_res,
@@ -3380,3 +3447,106 @@ def run_design_pipeline(
         "checks": all_checks,
         "fixes_applied": fixes_applied,
     }
+
+
+def compatible_inverters(run_kwargs: dict[str, Any], catalog: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Brand-neutral view of a design: the inverter specification the load needs and every catalog model that meets it.
+
+    Each candidate is checked with a full pipeline run on its own datasheet values (strings, MPPT window, currents,
+    battery bus, cables), so a model is 'compatible' only when that design passes every hard check. The price range
+    covers the compatible models that have a verified price; no model is preferred."""
+    catalog = list(catalog if catalog is not None else run_kwargs.get("inverter_catalog") or [])
+    base = run_design_pipeline(**run_kwargs)
+    design = base.get("design") or {}
+    inv = design.get("inverter") or {}
+    pv = design.get("pv") or {}
+    topo = inv.get("topology")
+    phase = run_kwargs.get("connection_phase")
+    exporting = bool(run_kwargs.get("export_wanted")) and run_kwargs.get("system_mode") != "off_grid"
+    sanction = run_kwargs.get("sanctioned_load_kw")
+    peak = float(inv.get("P_peak_served") or 0.0)
+    spec = {
+        "topology": topo,
+        "phase": phase,
+        "min_ac_kw": round(1.25 * peak / 1000.0, 2) if topo != "on_grid" else None,
+        "min_surge_w": round(float(inv.get("P_surge_served") or 0.0), 0) if topo != "on_grid" else None,
+        "pv_array_kwp": pv.get("P_pv_real"),
+        "battery_bus": "48 V class" if design.get("battery") else None,
+        "export": exporting,
+        "max_ac_kw": float(sanction) if (exporting and _is_finite_num(sanction)) else None,
+    }
+    models: list[dict[str, Any]] = []
+    for cand in catalog:
+        if cand.get("phase") != phase or (topo and not _topology_fits(cand, topo)):
+            continue
+        if exporting and not _export_capable(cand):
+            continue
+        try:
+            res = run_design_pipeline(**{**run_kwargs, "inverter_catalog": [cand]})
+        except (ValueError, KeyError, TypeError) as exc:  # a catalog row the engine cannot use is reported, not hidden
+            models.append({"model": cand.get("model"), "status": "error", "reason": str(exc)})
+            continue
+        failed = [c for c in res.get("checks", []) if c.get("severity") == "hard" and not c.get("passed")]
+        fails = [c["id"] for c in failed]
+        models.append({
+            "model": cand.get("model"),
+            "brand": cand.get("brand"),
+            "p_rated_kw": cand.get("p_rated_kw"),
+            "price_pkr": cand.get("price_pkr"),
+            "eta_inv": cand.get("eta_inv"),
+            "datasheet_url": cand.get("datasheet_url"),
+            "status": res.get("status"),
+            "compatible": res.get("status") == "ok",
+            "failed_checks": fails,
+            "failed_details": [{k: c.get(k) for k in ("id", "name", "message", "value", "limit")} for c in failed],
+        })
+    ok_priced = [m for m in models if m.get("compatible") and isinstance(m.get("price_pkr"), (list, tuple))]
+    price_range = ([min(float(m["price_pkr"][0]) for m in ok_priced), max(float(m["price_pkr"][1]) for m in ok_priced)]
+                   if ok_priced else None)
+    return {"spec": spec, "models": models, "compatible_count": sum(1 for m in models if m.get("compatible")),
+            "price_range_pkr": price_range}
+
+
+def inverter_spec_label(spec: dict[str, Any], compatible_count: int | None = None) -> str:
+    """Plain specification name of the inverter a design needs, e.g. '3-phase hybrid inverter, at least 6.25 kW'."""
+    phase = {"three_phase": "3-phase", "single_phase": "1-phase"}.get(str(spec.get("phase")), "")
+    topo = {"hybrid": "hybrid", "on_grid": "on-grid", "off_grid": "off-grid"}.get(str(spec.get("topology")), "")
+    head = " ".join(x for x in (phase, topo, "inverter") if x)
+    if _is_finite_num(spec.get("min_ac_kw")):
+        head += f", at least {float(spec['min_ac_kw']):g} kW"
+    elif _is_finite_num(spec.get("pv_array_kwp")):
+        head += f" for a {float(spec['pv_array_kwp']):g} kWp array"
+    if compatible_count is not None:
+        head += f", {int(compatible_count)} compatible model{'s' if int(compatible_count) != 1 else ''}"
+    return head[:1].upper() + head[1:]
+
+
+def inverter_quote_from_view(view: dict[str, Any]) -> dict[str, Any] | None:
+    """The brand-neutral quote line for a compatible-inverter view: the specification and the price range across the
+    priced compatible models. None when no compatible model has a verified price."""
+    rng = view.get("price_range_pkr")
+    if not (isinstance(rng, (list, tuple)) and len(rng) == 2 and all(_is_finite_num(x) and float(x) > 0 for x in rng)):
+        return None
+    spec = view.get("spec") or {}
+    return {"label": inverter_spec_label(spec, view.get("compatible_count")),
+            "price_pkr": [float(rng[0]), float(rng[1])],
+            "min_kw": float(spec["min_ac_kw"]) if _is_finite_num(spec.get("min_ac_kw")) else None}
+
+
+def run_brand_neutral_design(run_kwargs: dict[str, Any], catalog: list[dict[str, Any]],
+                             chosen: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Run a design the brand-neutral way and attach the compatible-inverter view as result['inverter_choice'].
+
+    run_kwargs: the design inputs without a user-chosen inverter (their catalog gives the engineering reference).
+    chosen: the catalog model the user picked; the design then runs with that model only and prices it by its own
+    price. With no model chosen the quote names the specification and prices the range across priced compatible
+    models (when there is one)."""
+    view = compatible_inverters(run_kwargs, catalog)
+    if chosen is not None:
+        res = run_design_pipeline(**{**run_kwargs, "inverter_catalog": [chosen]})
+    else:
+        quote = inverter_quote_from_view(view)
+        res = run_design_pipeline(**run_kwargs, inverter_quote=quote) if quote else run_design_pipeline(**run_kwargs)
+    if isinstance(res, dict):
+        res["inverter_choice"] = {**view, "chosen_model": (chosen or {}).get("model") if chosen else None}
+    return res

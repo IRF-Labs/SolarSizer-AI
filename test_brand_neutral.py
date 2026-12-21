@@ -1,0 +1,177 @@
+"""Brand-neutral inverter choice: specification, every compatible catalog model, factual badges, and a quote that
+prices the specification until the customer chooses a model."""
+from __future__ import annotations
+
+import os
+import unittest
+
+from streamlit.testing.v1 import AppTest
+
+import agent
+import app as app_module
+from quote_pdf import build_quote_pdf
+from solarsizer_engine import run_brand_neutral_design, run_design_pipeline
+from test_quote_consistency import pdf_text
+from ui.components import plain_model_failure
+from ui.inverter_choice import badges, filter_models, price_tiers, sort_models, spec_chips
+from ui.state import build_run_kwargs
+
+agent._get_api_key = lambda: None
+APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")
+
+
+def _lahore_kwargs() -> dict:
+    return build_run_kwargs(city_name="Lahore", mode="hybrid", phase="three_phase", bill_month=1200.0,
+                            export_wanted=True, sanctioned_load_kw=12.0, h_bk=4.0, battery_pref="lfp")
+
+
+def _m(model, brand, price=None, eta=0.97, kw=10.0, ok=True):
+    return {"model": model, "brand": brand, "price_pkr": price, "eta_inv": eta, "p_rated_kw": kw,
+            "compatible": ok, "status": "ok" if ok else "hard_fail", "failed_checks": []}
+
+
+class TestBrandNeutralQuote(unittest.TestCase):
+    def test_no_model_chosen_quotes_the_compatible_range_and_the_specification(self) -> None:
+        res = run_brand_neutral_design(_lahore_kwargs(), app_module.INVERTER_CATALOG)
+        self.assertEqual(res["status"], "ok")
+        view = res["inverter_choice"]
+        priced = [m for m in view["models"] if m["compatible"] and isinstance(m["price_pkr"], list)]
+        self.assertGreaterEqual(len(priced), 2)
+        lo = min(m["price_pkr"][0] for m in priced)
+        hi = max(m["price_pkr"][1] for m in priced)
+        self.assertEqual((lo, hi), (345000.0, 510000.0))
+        line = res["design"]["financials"]["capex_breakdown"]["inverter"]
+        self.assertEqual((line["low"], line["high"]), (lo, hi))
+        inv = res["design"]["inverter"]
+        self.assertEqual(inv["price_basis"], "compatible_range")
+        label = f"3-phase hybrid inverter, at least {view['spec']['min_ac_kw']:g} kW, {view['compatible_count']} compatible models"
+        self.assertEqual(inv["quote_label"], label)
+        self.assertEqual(line["label"], label)
+        # The total moves by exactly the inverter line versus the reference model's own price.
+        raw = run_design_pipeline(**_lahore_kwargs())
+        raw_line = raw["design"]["financials"]["capex_breakdown"]["inverter"]
+        self.assertEqual(res["design"]["financials"]["C_cap_low"] - raw["design"]["financials"]["C_cap_low"],
+                         lo - raw_line["low"])
+        text = pdf_text(build_quote_pdf(res))
+        self.assertIn(label, text)
+        self.assertIn(f"At least {view['spec']['min_ac_kw']:g} kW", text)
+        self.assertIn("345,000", text)
+        self.assertIn("510,000", text)
+        self.assertNotIn(raw["design"]["inverter"]["selected_model"], text)
+
+    def test_chosen_model_is_named_and_priced_by_its_own_price(self) -> None:
+        chosen = next(m for m in app_module.INVERTER_CATALOG if m["model"] == "GoodWe GW10K-ET-L-G10")
+        res = run_brand_neutral_design(_lahore_kwargs(), app_module.INVERTER_CATALOG, chosen=chosen)
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["inverter_choice"]["chosen_model"], "GoodWe GW10K-ET-L-G10")
+        line = res["design"]["financials"]["capex_breakdown"]["inverter"]
+        self.assertEqual((line["low"], line["high"]), (500000.0, 500000.0))
+        self.assertNotIn("quote_label", res["design"]["inverter"])
+        text = pdf_text(build_quote_pdf(res))
+        self.assertIn("GoodWe GW10K-ET-L-G10", text)
+        self.assertIn("500,000", text)
+        self.assertNotIn("compatible models", text)
+
+    def test_inverter_quote_is_validated(self) -> None:
+        for bad in ({"label": "", "price_pkr": [1, 2]}, {"label": "x", "price_pkr": [3, 2]},
+                    {"label": "x", "price_pkr": [0, 2]}, {"label": "x", "price_pkr": None}):
+            with self.assertRaises(ValueError):
+                run_design_pipeline(**_lahore_kwargs(), inverter_quote=bad)
+
+
+class TestBadgesAndBands(unittest.TestCase):
+    def test_badges_come_from_numbers_only(self) -> None:
+        models = [_m("A1", "A", [300000, 420000], 0.970), _m("B1", "B", [310000, 330000], 0.975),
+                  _m("C1", "C", None, 0.975), _m("D1", "D", [200000, 210000], 0.990, ok=False)]
+        tags = badges(models)
+        self.assertEqual(tags["A1"], ["Lowest Price"])  # lowest LOW price among priced compatible models
+        self.assertEqual(tags["B1"], ["Highest Efficiency (97.5%)"])
+        self.assertEqual(tags["C1"], ["Highest Efficiency (97.5%)"])  # a tie is shown on both
+        self.assertNotIn("D1", tags)  # an incompatible model never gets a badge
+
+    def test_no_badge_when_figures_do_not_differ(self) -> None:
+        models = [_m("A1", "A", [300000, 320000], 0.97), _m("B1", "B", [300000, 350000], 0.97)]
+        self.assertEqual(badges(models), {})
+        self.assertEqual(badges([_m("A1", "A", [1, 2], 0.97)]), {})
+
+    def test_price_bands_split_priced_models_in_thirds(self) -> None:
+        models = [_m(f"M{i}", "X", [100000 * i, 100000 * i]) for i in range(1, 7)] + [_m("N", "Y", None)]
+        tiers = price_tiers(models)
+        self.assertEqual([tiers[f"M{i}"] for i in range(1, 7)],
+                         ["Economy", "Economy", "Standard", "Standard", "Premium", "Premium"])
+        self.assertNotIn("N", tiers)
+        self.assertEqual([m["model"] for m in filter_models(models, "Premium", tiers)], ["M5", "M6"])
+        self.assertEqual(len(filter_models(models, "All", tiers)), 7)
+        self.assertEqual(sort_models(models, "Price")[-1]["model"], "N")
+
+    def test_spec_chips_and_plain_failure(self) -> None:
+        spec = {"topology": "hybrid", "phase": "three_phase", "min_ac_kw": 6.25, "min_surge_w": 7500.0,
+                "pv_array_kwp": 9.86, "battery_bus": "48 V class", "export": True, "max_ac_kw": 12.0}
+        self.assertEqual(spec_chips(spec), ["3-Phase Hybrid", "At Least 6.25 kW", "Surge At Least 7.5 kW",
+                                            "Takes a 9.86 kWp Array", "48 V Battery Bus", "Net Billing",
+                                            "Up To 12 kW Sanctioned"])
+        self.assertEqual(plain_model_failure([{"id": "C6.1", "name": "x"}]),
+                         "Battery cable / breaker cannot be coordinated")
+        self.assertEqual(plain_model_failure([{"id": "C2.2", "limit": 12.0}, {"id": "C4.4"}]),
+                         "Inverter above the 12 kW sanctioned load")
+
+
+class TestCompatibleSectionInApp(unittest.TestCase):
+    def _lahore_demo(self) -> AppTest:
+        at = AppTest.from_file(APP, default_timeout=60).run()
+        [b for b in at.button if b.label == "See a Demo"][0].click().run()
+        [b for b in at.button if b.key == "dlg_run_demo_1"][0].click().run()
+        self.assertFalse(at.exception, [e.value for e in at.exception])
+        return at
+
+    def test_section_lists_compatible_models_and_choice_reprices_the_quote(self) -> None:
+        at = self._lahore_demo()
+        md = "\n".join(m.value for m in at.markdown)
+        self.assertIn("What Your System Needs", md)
+        view = at.session_state["latest_result"]["inverter_choice"]
+        compat = [m for m in view["models"] if m["compatible"]]
+        brands = {m.get("brand") or "Generic Class" for m in compat}
+        self.assertGreaterEqual(len(brands), 2)
+        self.assertIn(f"{len(compat)} Compatible Models · {len(brands)} Brands", md)
+        choose = [b for b in at.button if b.label == "Choose This Model"]
+        self.assertEqual(len(choose), len(compat))
+        n_bad = len(view["models"]) - len(compat)
+        self.assertIn(f"Not Compatible With This Design ({n_bad})", [e.label for e in at.expander])
+        self.assertIn("In your quote:</b> Inverter, 3-phase hybrid", md)
+
+        [b for b in at.button if b.key == "bn_choose_goodwe_gw10k_et_l_g10"][0].click().run()
+        self.assertFalse(at.exception, [e.value for e in at.exception])
+        res = at.session_state["latest_result"]
+        self.assertEqual(res["design"]["inverter"]["selected_model"], "GoodWe GW10K-ET-L-G10")
+        self.assertEqual(at.session_state["eq_inverter"], "GoodWe GW10K-ET-L-G10")
+        text = pdf_text(build_quote_pdf(res))
+        self.assertIn("GoodWe GW10K-ET-L-G10", text)
+        self.assertIn("500,000", text)
+        self.assertIn("Chosen for Your Quote", [b.label for b in at.button])
+
+        [b for b in at.button if b.key == "bn_unchoose"][0].click().run()
+        line = at.session_state["latest_result"]["design"]["financials"]["capex_breakdown"]["inverter"]
+        self.assertEqual((line["low"], line["high"]), tuple(view["price_range_pkr"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TestInstallerPricesDecidePayback(unittest.TestCase):
+
+    def test_shop_inverter_price_changes_the_payback(self):
+        import app as app_module
+        from quote_pdf import compute_adjusted_capex
+
+        res = app_module.run_preset("Lahore Home — 10 kW 3-Phase Hybrid with LFP")
+        d = res["design"]
+        base = {"enabled": True, "shop_name": "Test Shop", "shop_contact": "", "prices": {
+            "panel_unit": 19750, "battery_unit": 265000, "structure_per_kwp": 14000,
+            "bos_lump": 80000, "labour": 55000, "net_meter": 160000}}
+        cheap = compute_adjusted_capex(d["financials"], seller_config={**base, "prices": {**base["prices"], "inverter": 200000}},
+                                       design=d)
+        dear = compute_adjusted_capex(d["financials"], seller_config={**base, "prices": {**base["prices"], "inverter": 600000}},
+                                      design=d)
+        self.assertLess(cheap["total_custom"], dear["total_custom"])
+        self.assertNotEqual(cheap["payback_line"], dear["payback_line"])

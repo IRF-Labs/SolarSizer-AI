@@ -8,7 +8,7 @@ import math
 import re
 from typing import Any
 
-from solarsizer_engine import run_design_pipeline
+from solarsizer_engine import run_brand_neutral_design, run_design_pipeline
 
 _LOG = logging.getLogger("solarsizer.agent")  # the API key is never logged (gsk_ tokens are masked)
 
@@ -421,6 +421,14 @@ def _fmt_years(v: Any) -> str:
         return str(v)
 
 
+def _inverter_line(inv: dict[str, Any], roman_urdu: bool) -> str:
+    """The chat's inverter line: the specification while no model is chosen (brand-neutral quote), else the model."""
+    if inv.get("quote_label"):
+        return (f"{inv['quote_label']} (Results page par model chun kar us ki apni qeemat dekhein)" if roman_urdu
+                else f"{inv['quote_label']} (choose a model on the Results page to price it exactly)")
+    return f"{inv['selected_model']} — {inv['p_rated_kw']} kW"
+
+
 def _format_result(result: dict[str, Any], roman_urdu: bool = False, backup_advice: bool | None = None) -> str:
     status = result.get("status")
     notes = result.get("required_notes") or []
@@ -492,7 +500,7 @@ def _format_result(result: dict[str, Any], roman_urdu: bool = False, backup_advi
             "Aap ka solar design tamam hard engineering checks pass kar gaya hai. Neeche tamam figures sizing engine se li gayi hain:",
             *filter(None, [_basis_line(result, True)]),
             f"- Solar array: {strings['P_pv_real_final']} kWp ({strings['N_mod_final']} panels).",
-            f"- Inverter: {inv['selected_model']} — {inv['p_rated_kw']} kW.",
+            f"- Inverter: {_inverter_line(inv, True)}.",
             f"- Strings: {strings['N_strings']} string, har string mein {strings['N_s']} panels.",
             f"- Saalana andaazan paidawar: {pv['E_yr_1']:,.0f} kWh.",
             f"- Andaazan lagat (budgetary): PKR {fin['C_cap_low']:,.0f} se PKR {fin['C_cap_high']:,.0f}"
@@ -510,7 +518,7 @@ def _format_result(result: dict[str, Any], roman_urdu: bool = False, backup_advi
             "Your solar design has passed all hard engineering checks. The following figures are taken directly from the sizing engine:",
             *filter(None, [_basis_line(result, False)]),
             f"- Solar array: {strings['P_pv_real_final']} kWp ({strings['N_mod_final']} panels).",
-            f"- Inverter: {inv['selected_model']} — {inv['p_rated_kw']} kW.",
+            f"- Inverter: {_inverter_line(inv, False)}.",
             f"- String configuration: {strings['N_strings']} string(s), {strings['N_s']} panels per string.",
             f"- Expected annual generation: {pv['E_yr_1']:,.0f} kWh.",
             f"- Estimated budgetary cost: PKR {fin['C_cap_low']:,.0f} to PKR {fin['C_cap_high']:,.0f}"
@@ -1643,7 +1651,11 @@ def chat_turn_with_options(user_prompt: str, messages: list[dict[str, Any]], lan
             units_from_size = _units_for_size(size_target, run_kwargs)
             bill_month = units_from_size
             run_kwargs.update(appliances=None, bill_kwh_month=units_from_size)
-        pipeline_result = run_design_pipeline(**run_kwargs)
+        # Brand-neutral: the quote names the specification and prices every compatible model's range.
+        pipeline_result = run_brand_neutral_design(run_kwargs, app_module.INVERTER_CATALOG)
+        if isinstance(pipeline_result, dict):
+            # Engine inputs of this design, so the Results page can re-run it with a model the customer chooses.
+            pipeline_result["_run_kwargs"] = dict(run_kwargs)
         if units_from_size is not None and isinstance(pipeline_result, dict):
             got = ((pipeline_result.get("design") or {}).get("pv") or {}).get("P_pv_real")
             if isinstance(got, (int, float)) and got < size_target - float(app_module.PANEL_580W["p_mp"]) / 1000.0:
