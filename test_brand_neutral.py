@@ -138,8 +138,12 @@ class TestCompatibleSectionInApp(unittest.TestCase):
         choose = [b for b in at.button if b.label == "Choose This Model"]
         certified = [m for m in compat if m.get("certified")]
         self.assertTrue(certified)
-        # the page opens on the internationally certified category when any certified model fits
-        self.assertEqual(len(choose), len(certified))
+        # All models are shown: certified ones in the top section, local / not certified ones below
+        self.assertEqual(len(choose), len(compat))
+        self.assertIn(f"Internationally Certified ({len(certified)})", md)
+        if len(compat) > len(certified):
+            self.assertIn(f"Local / Not Certified ({len(compat) - len(certified)})", md)
+            self.assertLess(md.index("Internationally Certified ("), md.index("Local / Not Certified ("))
         n_bad = len(view["models"]) - len(compat)
         self.assertIn(f"Not Compatible With This Design ({n_bad})", [e.label for e in at.expander])
         self.assertIn("In your quote:</b> Inverter, 3-phase hybrid", md)
@@ -265,3 +269,11 @@ class TestCertificationCategories(unittest.TestCase):
         self.assertEqual([m["model"] for m in by_certification(ms, "Internationally Certified")], ["Cert A", "Cert C"])
         self.assertEqual([m["model"] for m in by_certification(ms, "Local / Not Certified")], ["Local B"])
         self.assertEqual(len(by_certification(ms, "All")), 3)
+
+
+class TestCertifiedFirst(unittest.TestCase):
+
+    def test_certified_models_always_rank_ahead_of_uncertified(self):
+        ms = [_m("Local cheap", "L", [100000, 100000], eta=0.98, kw=10.0, certified=False),
+              _m("Cert dear", "C", [500000, 500000], eta=0.95, kw=10.0, certified=True)]
+        self.assertEqual([m["model"] for m in sort_models(ms, "Best Value")], ["Cert dear", "Local cheap"])

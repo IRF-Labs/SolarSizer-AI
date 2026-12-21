@@ -103,17 +103,16 @@ def best_value_model(models: list[dict[str, Any]]) -> str | None:
 
 
 def value_rank(m: dict[str, Any]) -> tuple[int, float]:
-    """Quality for the price, best first: independently certified models at the efficiency bar, then other models at
-    the bar, then priced models below it, then unpriced ones. Within a group: PKR per kW divided by efficiency (the
+    """Quality for the price, best first: independently certified models ahead of all others; inside each of those
+    groups, models at the efficiency bar, then priced models below it, then unpriced ones. Within a group: PKR per kW divided by efficiency (the
     most rated output per rupee first); unpriced models by efficiency."""
     eta = float(m.get("eta_inv") or 0.0)
     pair = price_pair(m)
+    base = 0 if m.get("certified") is True else 4  # certified models always ahead of the rest
     if pair and _num(m.get("p_rated_kw")) and eta > 0:
         score = (sum(pair) / 2.0) / float(m["p_rated_kw"]) / eta
-        if eta >= RECOMMEND_MIN_EFFICIENCY:
-            return (0 if m.get("certified") is True else 1, score)
-        return (2, score)
-    return (3, -eta)
+        return (base + (0 if eta >= RECOMMEND_MIN_EFFICIENCY else 1), score)
+    return (base + 2, -eta)
 
 
 def badges(models: list[dict[str, Any]]) -> dict[str, list[str]]:
@@ -380,7 +379,7 @@ def render_inverter_choice(result: dict[str, Any]) -> None:
                           "All": f"All ({len(compat)})"}
             category = st.segmented_control(
                 "Category", options=list(CERT_CATEGORIES), format_func=lambda c: cat_labels[c],
-                default="Internationally Certified" if n_cert else "All", key="bn_cert")
+                default="All", key="bn_cert")
             tier = st.segmented_control("Price Band", options=list(FILTERS), default="All", key="bn_filter")
             sort_by = st.segmented_control("Sort By", options=list(SORTS), default="Best Value", key="bn_sort")
         shown = sort_models(filter_models(by_certification(compat, category or "All"), tier or "All", tiers),
@@ -388,12 +387,23 @@ def render_inverter_choice(result: dict[str, Any]) -> None:
         tags = badges(compat)
         if not shown:
             st.caption("No compatible model in this category and price band.")
-        with st.container(key="bn_grid"):
-            for start in range(0, len(shown), 3):
-                cols = st.columns(3, gap="small")
-                for col, m in zip(cols, shown[start:start + 3]):
-                    with col:
-                        _render_card(m, tags.get(str(m.get("model")), []), chosen, can_choose)
+        groups = ([("Internationally Certified", [m for m in shown if m.get("certified") is True]),
+                   ("Local / Not Certified", [m for m in shown if m.get("certified") is not True])]
+                  if (category or "All") == "All" else [("", shown)])
+        for gi, (title, group) in enumerate(groups):
+            if not group:
+                continue
+            if title:
+                sub = ("Independently certified: approved lists or accredited-lab certificates, see Certificates on each card"
+                       if gi == 0 else "No independent certification on record under this model name")
+                st.markdown(f'<div class="bn-group"><b>{html.escape(title)} ({len(group)})</b>'
+                            f'<span>{html.escape(sub)}</span></div>', unsafe_allow_html=True)
+            with st.container(key=f"bn_grid_{gi}" if gi else "bn_grid"):
+                for start in range(0, len(group), 3):
+                    cols = st.columns(3, gap="small")
+                    for col, m in zip(cols, group[start:start + 3]):
+                        with col:
+                            _render_card(m, tags.get(str(m.get("model")), []), chosen, can_choose)
 
     bad = incompatible_models(view)
     if bad:
