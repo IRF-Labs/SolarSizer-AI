@@ -14,7 +14,7 @@ from ui.styles import svg_icon
 
 TIERS: tuple[str, ...] = ("Economy", "Standard", "Premium")
 FILTERS: tuple[str, ...] = ("All",) + TIERS
-SORTS: tuple[str, ...] = ("Price", "Efficiency", "Rating")
+SORTS: tuple[str, ...] = ("Best Value", "Price", "Efficiency", "Rating")
 GENERIC_BRAND = "Generic Class"
 
 
@@ -84,11 +84,30 @@ def price_tiers(models: list[dict[str, Any]]) -> dict[str, str]:
     return {str(m.get("model")): TIERS[min(2, (i * 3) // n)] for i, m in enumerate(priced)} if n else {}
 
 
+def best_value_model(models: list[dict[str, Any]]) -> str | None:
+    """The compatible priced model with the lowest mid price per rated kW; within 3 % of that, the higher datasheet
+    efficiency wins. Computed from numbers only, so no brand is favoured by name."""
+    priced = [m for m in models if m.get("compatible") and price_pair(m) and _num(m.get("p_rated_kw"))]
+    if len(priced) < 2:
+        return None
+
+    def per_kw(m: dict[str, Any]) -> float:
+        return (sum(price_pair(m)) / 2.0) / float(m["p_rated_kw"])
+
+    floor = min(per_kw(m) for m in priced)
+    close = [m for m in priced if per_kw(m) <= floor * 1.03]
+    best = max(close, key=lambda m: (float(m.get("eta_inv") or 0.0), -per_kw(m)))
+    return str(best.get("model"))
+
+
 def badges(models: list[dict[str, Any]]) -> dict[str, list[str]]:
     """Factual badges from datasheet and price numbers only: 'Lowest Price' (lowest low price among priced compatible
     models) and 'Highest Efficiency (x%)' (highest datasheet efficiency among compatible models). A badge is given
     only when the compared figures differ, so it always singles something out."""
     out: dict[str, list[str]] = {}
+    bv = best_value_model(models)
+    if bv:
+        out.setdefault(bv, []).append("Recommended: Best Value")
     compat = [m for m in models if m.get("compatible")]
     priced = [m for m in compat if price_pair(m)]
     lows = [price_pair(m)[0] for m in priced]
@@ -116,6 +135,13 @@ def sort_models(models: list[dict[str, Any]], by: str) -> list[dict[str, Any]]:
         return sorted(models, key=lambda m: (-float(m.get("eta_inv") or 0.0), name(m)))
     if by == "Rating":
         return sorted(models, key=lambda m: (float(m.get("p_rated_kw") or 0.0), name(m)))
+    if by == "Best Value":
+        bv = best_value_model(models)
+        return sorted(models, key=lambda m: (
+            0 if str(m.get("model")) == bv else 1,
+            ((sum(price_pair(m)) / 2.0) / float(m["p_rated_kw"])) if (price_pair(m) and _num(m.get("p_rated_kw")))
+            else float("inf"),
+            name(m)))
     return sorted(models, key=lambda m: ((0, sum(price_pair(m)) / 2.0) if price_pair(m) else (1, 0.0), name(m)))
 
 
@@ -309,7 +335,7 @@ def render_inverter_choice(result: dict[str, Any]) -> None:
         with st.container(key="bn_bar", horizontal=True, vertical_alignment="bottom"):
             st.markdown(f'<div class="bn-count">{html.escape(count_txt)}</div>', unsafe_allow_html=True)
             tier = st.segmented_control("Price Band", options=list(FILTERS), default="All", key="bn_filter")
-            sort_by = st.segmented_control("Sort By", options=list(SORTS), default="Price", key="bn_sort")
+            sort_by = st.segmented_control("Sort By", options=list(SORTS), default="Best Value", key="bn_sort")
         shown = sort_models(filter_models(compat, tier or "All", tiers), sort_by or "Price")
         tags = badges(compat)
         if not shown:

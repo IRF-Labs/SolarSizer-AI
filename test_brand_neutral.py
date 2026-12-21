@@ -85,13 +85,15 @@ class TestBadgesAndBands(unittest.TestCase):
                   _m("C1", "C", None, 0.975), _m("D1", "D", [200000, 210000], 0.990, ok=False)]
         tags = badges(models)
         self.assertEqual(tags["A1"], ["Lowest Price"])  # lowest LOW price among priced compatible models
-        self.assertEqual(tags["B1"], ["Highest Efficiency (97.5%)"])
+        # B1 is also the best value: 32,000 PKR per kW (mid price) vs A1's 36,000
+        self.assertEqual(tags["B1"], ["Recommended: Best Value", "Highest Efficiency (97.5%)"])
         self.assertEqual(tags["C1"], ["Highest Efficiency (97.5%)"])  # a tie is shown on both
         self.assertNotIn("D1", tags)  # an incompatible model never gets a badge
 
     def test_no_badge_when_figures_do_not_differ(self) -> None:
         models = [_m("A1", "A", [300000, 320000], 0.97), _m("B1", "B", [300000, 350000], 0.97)]
-        self.assertEqual(badges(models), {})
+        # same lowest price and same efficiency: no price or efficiency badge; A1's mid price per kW is lower
+        self.assertEqual(badges(models), {"A1": ["Recommended: Best Value"]})
         self.assertEqual(badges([_m("A1", "A", [1, 2], 0.97)]), {})
 
     def test_price_bands_split_priced_models_in_thirds(self) -> None:
@@ -196,3 +198,20 @@ class TestRightSizedAlternatives(unittest.TestCase):
                 self.assertGreater(float(m["p_rated_kw"]), cap)
                 self.assertIn("Oversized for this design", plain_model_failure(m["failed_details"]))
         self.assertTrue(any(m["failed_checks"] == ["OVERSIZED"] for m in view["models"]))
+
+
+class TestBestValue(unittest.TestCase):
+
+    def test_best_value_is_lowest_price_per_kw_and_never_the_dearer_equal_rating(self):
+        from ui.inverter_choice import best_value_model
+
+        ms = [_m("A 8", "A", [374000, 390000], eta=0.971, kw=8.0), _m("B 10", "B", [345000, 419000], eta=0.97, kw=10.0),
+              _m("C 8", "C", [515000, 525000], eta=0.976, kw=8.0), _m("D 10", "D", None, kw=10.0)]
+        self.assertEqual(best_value_model(ms), "B 10")  # 38,200 PKR/kW vs 47,750 and 65,000
+        b = badges(ms)
+        self.assertIn("Recommended: Best Value", b["B 10"])
+        self.assertNotIn("Recommended: Best Value", b.get("C 8", []))
+        self.assertEqual(sort_models(ms, "Best Value")[0]["model"], "B 10")
+        # within 3 % per kW the higher efficiency wins
+        close = [_m("E", "E", [380000, 380000], eta=0.96, kw=10.0), _m("F", "F", [390000, 390000], eta=0.975, kw=10.0)]
+        self.assertEqual(best_value_model(close), "F")
