@@ -3450,7 +3450,7 @@ def run_design_pipeline(
 
 
 # A model rated above this multiple of the design's need is shown as oversized, not as a compatible alternative.
-OVERSIZE_FACTOR = 2.0
+OVERSIZE_FACTOR = 1.5
 
 
 def compatible_inverters(run_kwargs: dict[str, Any], catalog: list[dict[str, Any]] | None = None) -> dict[str, Any]:

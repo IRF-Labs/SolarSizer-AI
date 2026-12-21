@@ -47,7 +47,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Fronus X3-GENKI-10kW",
@@ -95,7 +100,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Fronus X3-GENKI-15kW",
@@ -149,7 +159,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Fronus X3-MIC-5kW-G2",
@@ -175,7 +190,12 @@
    "anti_islanding": true,
    "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
    "auto_select": false,
-   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Fronus X3-MIC-10kW-G2",
@@ -212,7 +232,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Fronus X3-MIC-15kW-G2",
@@ -238,7 +263,12 @@
    "anti_islanding": true,
    "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
    "auto_select": false,
-   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Knox 6.2kW-48-pV9000-TWIN (Krypton 9000)",
@@ -292,7 +322,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Knox 6.5kW-48-pV9055-TWIN (Krypton 9055)",
@@ -346,7 +381,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Knox G4 10K/15kpV (Xerox G4 10kW)",
@@ -395,7 +435,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Knox G4 Pro 8K/12kpV (Xerox G4 Pro)",
@@ -421,7 +466,12 @@
    "anti_islanding": true,
    "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
    "auto_select": false,
-   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Knox G4 Pro 13K/20kpV (Xerox G4 Pro)",
@@ -447,7 +497,12 @@
    "anti_islanding": true,
    "surge_note": "Surge rating not on datasheet: rated power used (no surge credit).",
    "auto_select": false,
-   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Knox G4 Pro 15K/23kpV (Xerox G4 Pro)",
@@ -490,7 +545,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Solis S6-EH1P5K-L-PLUS",
@@ -519,7 +579,38 @@
    ],
    "max_chg_curr_a": 112.0,
    "auto_select": false,
-   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV S\u00dcD",
+      "cert_number": "D 086470 0160 Rev 01",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.29-30)",
+      "models_covered": "S6-EH1P5K-L-PLUS (also S6-EH1P3K/3.6K/4.6K/5K/6K/8K-L-PLUS)",
+      "issue_date": "2024-07-03"
+     },
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020",
+      "lab": "EESS / ERAC (via CEC Australia)",
+      "cert_number": "EESS-240066-0",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) live API queried 2026-12-21",
+      "models_covered": "S6-EH1P5K-L-PLUS-AU (regional AU variant)",
+      "issue_date": "2024-08-02"
+     },
+     {
+      "standard": "IEC 62109.1, IEC 62109.2, AS/NZS 4777.2:2020",
+      "lab": "Clean Energy Council (Australia)",
+      "cert_number": "EESS-240066-0",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "CEC listing: S6-EH1P5K-L-PLUS-AU (AS4777-2 2020) (regional_au_equivalent)"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Solis S6-EH1P6K-L-PLUS",
@@ -583,7 +674,38 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV S\u00dcD",
+      "cert_number": "D 086470 0160 Rev 01",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.29-30)",
+      "models_covered": "S6-EH1P6K-L-PLUS (also S6-EH1P3K/3.6K/4.6K/5K/6K/8K-L-PLUS)",
+      "issue_date": "2024-07-03"
+     },
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020",
+      "lab": "EESS / ERAC (via CEC Australia)",
+      "cert_number": "EESS-240066-0",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) live API queried 2026-12-21",
+      "models_covered": "S6-EH1P6K-L-PLUS-AU (regional AU variant)",
+      "issue_date": "2024-08-02"
+     },
+     {
+      "standard": "IEC 62109.1, IEC 62109.2, AS/NZS 4777.2:2020",
+      "lab": "Clean Energy Council (Australia)",
+      "cert_number": "EESS-240066-0",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "CEC listing: S6-EH1P6K-L-PLUS-AU (AS4777-2 2020) (regional_au_equivalent)"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Solis S6-EH1P8K-L-PLUS",
@@ -653,7 +775,38 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV S\u00dcD",
+      "cert_number": "D 086470 0160 Rev 01",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.29-30)",
+      "models_covered": "S6-EH1P8K-L-PLUS (also S6-EH1P3K/3.6K/4.6K/5K/6K/8K-L-PLUS)",
+      "issue_date": "2024-07-03"
+     },
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020",
+      "lab": "EESS / ERAC (via CEC Australia)",
+      "cert_number": "EESS-240066-0",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) live API queried 2026-12-21",
+      "models_covered": "S6-EH1P8K-L-PLUS-AU (regional AU variant)",
+      "issue_date": "2024-08-02"
+     },
+     {
+      "standard": "IEC 62109.1, IEC 62109.2, AS/NZS 4777.2:2020",
+      "lab": "Clean Energy Council (Australia)",
+      "cert_number": "EESS-240066-0",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "CEC listing: S6-EH1P8K-L-PLUS-AU (AS4777-2 2020) (regional_au_equivalent)"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Solis S6-EH1P10K-L-PLUS(21A)",
@@ -699,7 +852,22 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV S\u00dcD",
+      "cert_number": "D 086470 0160 Rev. 02",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.29)",
+      "models_covered": "S6-EH1P10K-L-PLUS (21A)",
+      "issue_date": "2025-08-18"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Solis S6-EH1P12K03-NV-YD-L",
@@ -745,7 +913,38 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV S\u00dcD",
+      "cert_number": "D 086470 0200 Rev 00",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.30)",
+      "models_covered": "Solis S6-EH1P12K03-NV-YD-L (also 9.9K03/14K03/16K03)",
+      "issue_date": "2024-06-28"
+     },
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "EESS / ERAC (via CEC Australia)",
+      "cert_number": "EESS-251062",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) live API queried 2026-12-21",
+      "models_covered": "S6-EH1P12K03-NV-YD-L-AU (regional AU variant)",
+      "issue_date": "2026-07-01"
+     },
+     {
+      "standard": "IEC 62109-1, IEC 62109-2, AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia)",
+      "cert_number": "EESS-251062",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "CEC listing: S6-EH1P12K03-NV-YD-L-AU (AS4777-2 2020) (regional_au_equivalent)"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Solis S7-EH1P5K02-NV-YD-L",
@@ -774,7 +973,22 @@
    ],
    "max_chg_curr_a": 112.0,
    "auto_select": false,
-   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV S\u00dcD",
+      "cert_number": "D 086470 0303 Rev. 00",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.30)",
+      "models_covered": "S7-EH1P5K02-NV-YD-L (also 3K02/3.6K02/4.6K02/5K02/6K02)",
+      "issue_date": "2026-04-20"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Solis S7-EH1P6K02-NV-YD-L",
@@ -803,7 +1017,22 @@
    ],
    "max_chg_curr_a": 135.0,
    "auto_select": false,
-   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV S\u00dcD",
+      "cert_number": "D 086470 0303 Rev. 00",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.30)",
+      "models_covered": "S7-EH1P6K02-NV-YD-L (also 3K02/3.6K02/4.6K02/5K02/6K02)",
+      "issue_date": "2026-04-20"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Solis S7-EH1P12K02-NV-YD-L",
@@ -849,7 +1078,22 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "T\u00dcV Rheinland Certified (Safety / Grid Test Mark)",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "Test Mark ID 1111319178",
+      "issuer_url": "https://www.certipedia.com/quality_marks/1111319178?qm_locale=zh-CN&locale=es",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S7-EH1P12K02-NV-YD-L",
+      "issue_date": null
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Solis S6-EH3P8K02-NV-YD-L",
@@ -878,7 +1122,65 @@
    ],
    "max_chg_curr_a": 180.0,
    "auto_select": false,
-   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 61727:2004; IEC 62116:2014",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50666192",
+      "issuer_url": "https://www.certipedia.com/certificates/50666192?locale=en",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S6-EH3P(8/10/12/15)K02-NV-YD-L",
+      "issue_date": "2025-03-04"
+     },
+     {
+      "standard": "IEC 61727:2004; IEC 62116:2014",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50635943",
+      "issuer_url": "https://www.certipedia.com/certificates/50635943?locale=es",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S6-EH3P(8/10/12/15)K02-NV-YD-L",
+      "issue_date": null
+     },
+     {
+      "standard": "EN 50549-1:2019",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "A3 50636496",
+      "issuer_url": "https://www.certipedia.com/certificates/50636496?locale=de",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S6-EH3P(8/10/12/15)K02-NV-YD-L",
+      "issue_date": null
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50695344 0001",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.29-30)",
+      "models_covered": "S6-EH3P8K02-NV-YD-L (also 8K02/10K02/12K02/15K02/18K02)",
+      "issue_date": "2025-11-07"
+     },
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "T\u00dcV Rheinland (via CEC Australia)",
+      "cert_number": "AZ 69028709",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) live API queried 2026-12-21",
+      "models_covered": "S6-EH3P8K02-NV-YD-L-AU (regional AU variant)",
+      "issue_date": "2026-03-11"
+     },
+     {
+      "standard": "IEC 62109-1, IEC 62109-2, AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia)",
+      "cert_number": "AZ 69028709",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "CEC listing: S6-EH3P8K02-NV-YD-L-AU (AS4777-2 2020) (regional_au_equivalent)"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Solis S6-EH3P10K02-NV-YD-L",
@@ -930,7 +1232,65 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 61727:2004; IEC 62116:2014",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50666192",
+      "issuer_url": "https://www.certipedia.com/certificates/50666192?locale=en",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S6-EH3P(8/10/12/15)K02-NV-YD-L",
+      "issue_date": "2025-03-04"
+     },
+     {
+      "standard": "IEC 61727:2004; IEC 62116:2014",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50635943",
+      "issuer_url": "https://www.certipedia.com/certificates/50635943?locale=es",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S6-EH3P(8/10/12/15)K02-NV-YD-L",
+      "issue_date": null
+     },
+     {
+      "standard": "EN 50549-1:2019",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "A3 50636496",
+      "issuer_url": "https://www.certipedia.com/certificates/50636496?locale=de",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S6-EH3P(8/10/12/15)K02-NV-YD-L",
+      "issue_date": null
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50695344 0001",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.29-30)",
+      "models_covered": "S6-EH3P10K02-NV-YD-L (also 8K02/10K02/12K02/15K02/18K02)",
+      "issue_date": "2025-11-07"
+     },
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "T\u00dcV Rheinland (via CEC Australia)",
+      "cert_number": "AZ 69028709",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) live API queried 2026-12-21",
+      "models_covered": "S6-EH3P10K02-NV-YD-L-AU (regional AU variant)",
+      "issue_date": "2026-03-11"
+     },
+     {
+      "standard": "IEC 62109-1, IEC 62109-2, AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia)",
+      "cert_number": "AZ 69028709",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "CEC listing: S6-EH3P10K02-NV-YD-L-AU (AS4777-2 2020) (regional_au_equivalent)"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Solis S6-EH3P12K02-NV-YD-L",
@@ -982,7 +1342,74 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 61727:2004; IEC 62116:2014",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50666192",
+      "issuer_url": "https://www.certipedia.com/certificates/50666192?locale=en",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S6-EH3P(8/10/12/15)K02-NV-YD-L",
+      "issue_date": "2025-03-04"
+     },
+     {
+      "standard": "IEC 61727:2004; IEC 62116:2014",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50635943",
+      "issuer_url": "https://www.certipedia.com/certificates/50635943?locale=es",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S6-EH3P(8/10/12/15)K02-NV-YD-L",
+      "issue_date": null
+     },
+     {
+      "standard": "EN 50549-1:2019",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "A3 50636496",
+      "issuer_url": "https://www.certipedia.com/certificates/50636496?locale=de",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S6-EH3P(8/10/12/15)K02-NV-YD-L",
+      "issue_date": null
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50695344 0001",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.29-30)",
+      "models_covered": "S6-EH3P12K02-NV-YD-L (also 8K02/10K02/12K02/15K02/18K02)",
+      "issue_date": "2025-11-07"
+     },
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "T\u00dcV Rheinland (via CEC Australia)",
+      "cert_number": "AZ 69028709",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) live API queried 2026-12-21",
+      "models_covered": "S6-EH3P12K02-NV-YD-L-AU (regional AU variant)",
+      "issue_date": "2026-03-11"
+     },
+     {
+      "standard": "EN 62109-1; EN 62109-2; EN 62477-1",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50637650",
+      "issuer_url": "https://www.certipedia.com/certificates/50637650?locale=pl",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database (also Test Mark ID 1111287378)",
+      "models_covered": "S6-EH3P12K02-NV-YD-L; S6-EH3P15K02-NV-YD-L",
+      "issue_date": null
+     },
+     {
+      "standard": "IEC 62109-1, IEC 62109-2, AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia)",
+      "cert_number": "AZ 69028709",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "CEC listing: S6-EH3P12K02-NV-YD-L-AU (AS4777-2 2020) (regional_au_equivalent)"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Solis S6-EH3P15K02-NV-YD-L",
@@ -1028,7 +1455,74 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 61727:2004; IEC 62116:2014",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50666192",
+      "issuer_url": "https://www.certipedia.com/certificates/50666192?locale=en",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S6-EH3P(8/10/12/15)K02-NV-YD-L",
+      "issue_date": "2025-03-04"
+     },
+     {
+      "standard": "IEC 61727:2004; IEC 62116:2014",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50635943",
+      "issuer_url": "https://www.certipedia.com/certificates/50635943?locale=es",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S6-EH3P(8/10/12/15)K02-NV-YD-L",
+      "issue_date": null
+     },
+     {
+      "standard": "EN 50549-1:2019",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "A3 50636496",
+      "issuer_url": "https://www.certipedia.com/certificates/50636496?locale=de",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database",
+      "models_covered": "S6-EH3P(8/10/12/15)K02-NV-YD-L",
+      "issue_date": null
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50695344 0001",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.29-30)",
+      "models_covered": "S6-EH3P15K02-NV-YD-L (also 8K02/10K02/12K02/15K02/18K02)",
+      "issue_date": "2025-11-07"
+     },
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "T\u00dcV Rheinland (via CEC Australia)",
+      "cert_number": "AZ 69028709",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) live API queried 2026-12-21",
+      "models_covered": "S6-EH3P15K02-NV-YD-L-AU (regional AU variant)",
+      "issue_date": "2026-03-11"
+     },
+     {
+      "standard": "EN 62109-1; EN 62109-2; EN 62477-1",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50637650",
+      "issuer_url": "https://www.certipedia.com/certificates/50637650?locale=pl",
+      "verification_source": "T\u00dcV Rheinland Certipedia official issuer database (also Test Mark ID 1111287378)",
+      "models_covered": "S6-EH3P12K02-NV-YD-L; S6-EH3P15K02-NV-YD-L",
+      "issue_date": null
+     },
+     {
+      "standard": "IEC 62109-1, IEC 62109-2, AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia)",
+      "cert_number": "AZ 69028709",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "CEC listing: S6-EH3P15K02-NV-YD-L-AU (AS4777-2 2020) (regional_au_equivalent)"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "GoodWe GW6000-ES-C10",
@@ -1086,7 +1580,22 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "DEKRA",
+      "cert_number": "6213908.01COC",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.13)",
+      "models_covered": "GW6000-ES-C10",
+      "issue_date": "2025-03-24"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "GoodWe GW8000-ES-C10",
@@ -1144,7 +1653,22 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50612768 0001",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.12-13)",
+      "models_covered": "GW8000-ES-C10; GW10K-ES-C10; GW12K-ES-C10",
+      "issue_date": "2023-12-28"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "GoodWe GW10K-ES-C10",
@@ -1214,7 +1738,22 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50612768 0001",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.12-13)",
+      "models_covered": "GW8000-ES-C10; GW10K-ES-C10; GW12K-ES-C10",
+      "issue_date": "2023-12-28"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "GoodWe GW12K-ES-C10",
@@ -1284,7 +1823,22 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50612768 0001",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.12-13)",
+      "models_covered": "GW8000-ES-C10; GW10K-ES-C10; GW12K-ES-C10",
+      "issue_date": "2023-12-28"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "GoodWe GW6000-ES-20",
@@ -1336,7 +1890,38 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AZ 69026320",
+      "issuer_url": "https://www.certipedia.com/certificates/69026320?locale=es&page_number=4",
+      "verification_source": "Live CEC Australia API (2026-12-21) & T\u00dcV Rheinland Certipedia (also AN 50607443, ID 1111257703)",
+      "models_covered": "GW6000-ES-20",
+      "issue_date": "2026-03-03"
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50550767 0001",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.13)",
+      "models_covered": "GW6000-ES-20",
+      "issue_date": "2022-07-06"
+     },
+     {
+      "standard": "IEC 62109.1, IEC 62109.2, AS/NZS 4777.2:2020",
+      "lab": "Clean Energy Council (Australia)",
+      "cert_number": "AZ 69026320",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "CEC listing: GW6000-ES-20 (AS4777-2 2020) (exact_model)"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "GoodWe GW8K-ET-L-G10",
@@ -1388,7 +1973,22 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "DEKRA",
+      "cert_number": "6210827.01COC",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.12-13)",
+      "models_covered": "GW8K-ET-L-G10; GW10K-ET-L-G10; GW12K-ET-L-G10; GW15K-ET-L-G10",
+      "issue_date": "2025-07-03"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "GoodWe GW10K-ET-L-G10",
@@ -1428,7 +2028,22 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "DEKRA",
+      "cert_number": "6210827.01COC",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.12-13)",
+      "models_covered": "GW8K-ET-L-G10; GW10K-ET-L-G10; GW12K-ET-L-G10; GW15K-ET-L-G10",
+      "issue_date": "2025-07-03"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "GoodWe GW12K-ET-L-G10",
@@ -1492,7 +2107,22 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "DEKRA",
+      "cert_number": "6210827.01COC",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.12-13)",
+      "models_covered": "GW8K-ET-L-G10; GW10K-ET-L-G10; GW12K-ET-L-G10; GW15K-ET-L-G10",
+      "issue_date": "2025-07-03"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "GoodWe GW15K-ET-L-G10",
@@ -1550,7 +2180,22 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "DEKRA",
+      "cert_number": "6210827.01COC",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Energy Directorate Approved PV Inverter List (2026-12-02, p.12-13)",
+      "models_covered": "GW8K-ET-L-G10; GW10K-ET-L-G10; GW12K-ET-L-G10; GW15K-ET-L-G10",
+      "issue_date": "2025-07-03"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Growatt MOD 10KTL3-X2(Pro)",
@@ -1593,7 +2238,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Growatt MOD 15KTL3-X2(Pro)",
@@ -1636,7 +2286,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX HYBRID 3.6 KW SP-5G-24V",
@@ -1683,7 +2338,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX HYBRID 6.6 KW SP-5G",
@@ -1742,7 +2402,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX HYBRID 8 KW 3P-5G",
@@ -1795,7 +2460,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX HYBRID 10 KW SP-5G",
@@ -1854,7 +2524,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX HYBRID 13 KW 3P-5G",
@@ -1901,7 +2576,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX HYBRID 16 KW 3P-5G",
@@ -1948,7 +2628,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX HYBRID-20KW-LV-3P",
@@ -2001,7 +2686,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX HYBRID 30 KW 3P-5G G02",
@@ -2046,7 +2736,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX HYBRID 50 KW 3P-5G",
@@ -2091,7 +2786,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX HYBRID 125 KW 3P-5G",
@@ -2119,7 +2819,12 @@
    "anti_islanding_evidence": "Official catalog spec table: Island Protection Monitoring; grid regulation includes IEC 62116",
    "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
    "auto_select": false,
-   "price_note": "No verified Pakistan price yet: selectable, never auto-picked."
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX ON-GRID 6KW-3PH-5G",
@@ -2163,7 +2868,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX ON-GRID 10KW-3PH-5G",
@@ -2213,7 +2923,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX ON-GRID 15KW-3PH-5G",
@@ -2263,7 +2978,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX ON-GRID 20KW-3PH-5G",
@@ -2307,7 +3027,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX-35KW-3PH-5G",
@@ -2357,7 +3082,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX-50KW-3PH-5G",
@@ -2401,7 +3131,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX-75KW-3PH-5G",
@@ -2445,7 +3180,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX-110KW-3PH-5G-PLUS",
@@ -2489,7 +3229,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   },
   {
    "model": "Inverex NITROX-136KW-3PH-5G-PLUS",
@@ -2533,7 +3278,12 @@
      "date_seen": "2026-12-21"
     }
    ],
-   "auto_select": true
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
   }
  ]
 }

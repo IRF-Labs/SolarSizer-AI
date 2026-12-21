@@ -136,7 +136,14 @@ class TestCompatibleSectionInApp(unittest.TestCase):
         self.assertGreaterEqual(len(brands), 2)
         self.assertIn(f"{len(compat)} Compatible Models · {len(brands)} Brands", md)
         choose = [b for b in at.button if b.label == "Choose This Model"]
+        certified = [m for m in compat if m.get("certified")]
+        self.assertTrue(certified)
+        # All models are shown: certified ones in the top section, local / not certified ones below
         self.assertEqual(len(choose), len(compat))
+        self.assertIn(f"Internationally Certified ({len(certified)})", md)
+        if len(compat) > len(certified):
+            self.assertIn(f"Local / Not Certified ({len(compat) - len(certified)})", md)
+            self.assertLess(md.index("Internationally Certified ("), md.index("Local / Not Certified ("))
         n_bad = len(view["models"]) - len(compat)
         self.assertIn(f"Not Compatible With This Design ({n_bad})", [e.label for e in at.expander])
         self.assertIn("In your quote:</b> Inverter, 3-phase hybrid", md)
@@ -190,7 +197,7 @@ class TestRightSizedAlternatives(unittest.TestCase):
         cap = view["spec"]["right_size_cap_kw"]
         smallest = min(float(m["p_rated_kw"]) for m in view["models"]
                        if m.get("compatible") or m["failed_checks"] == ["OVERSIZED"])
-        self.assertEqual(cap, round(max(2.0 * view["spec"]["min_ac_kw"], 1.25 * smallest), 2))
+        self.assertEqual(cap, round(max(1.5 * view["spec"]["min_ac_kw"], 1.25 * smallest), 2))
         for m in view["models"]:
             if m["compatible"]:
                 self.assertLessEqual(float(m["p_rated_kw"]), cap)
@@ -212,9 +219,10 @@ class TestBestValue(unittest.TestCase):
         self.assertIn("Recommended: Best Value", b["B 10"])
         self.assertNotIn("Recommended: Best Value", b.get("C 8", []))
         self.assertEqual(sort_models(ms, "Best Value")[0]["model"], "B 10")
-        # within 3 % per kW the higher efficiency wins
+        # price per kW is weighed by efficiency: 380,000 / 0.965 beats 390,000 / 0.975 (39,378 vs 40,000 per kW)
         close = [_m("E", "E", [380000, 380000], eta=0.965, kw=10.0), _m("F", "F", [390000, 390000], eta=0.975, kw=10.0)]
-        self.assertEqual(best_value_model(close), "F")
+        self.assertEqual(best_value_model(close), "E")
+        self.assertEqual(sort_models(close, "Best Value")[0]["model"], best_value_model(close))
         # below the 96 % quality bar a cheaper model is listed but never recommended
         bar = [_m("G", "G", [125000, 145000], eta=0.95, kw=6.2), _m("H", "H", [185000, 209000], eta=0.961, kw=6.0),
                _m("I", "I", [177500, 215000], eta=0.962, kw=6.0)]
@@ -224,10 +232,48 @@ class TestBestValue(unittest.TestCase):
         self.assertEqual(best_value_model(uncert), None)  # only one certified priced model: nothing to compare
         self.assertEqual(best_value_model(uncert + [_m("L", "L", [350000, 350000], eta=0.97, kw=10.0)]), "K")
 
-    def test_catalog_has_no_recommendation_until_certification_is_recorded(self):
+    def test_recommendation_goes_only_to_certified_models(self):
         import solarsizer_engine as eng
         from ui.inverter_choice import best_value_model
 
         view = eng.compatible_inverters(_lahore_kwargs())
-        self.assertTrue(all(m["certified"] is False for m in view["models"]))
-        self.assertIsNone(best_value_model(view["models"]))
+        bv = best_value_model(view["models"])
+        self.assertIsNotNone(bv)
+        chosen = [m for m in view["models"] if m["model"] == bv][0]
+        self.assertTrue(chosen["certified"])
+        self.assertGreaterEqual(float(chosen["eta_inv"]), 0.96)
+        for m in view["models"]:
+            if m["compatible"] and not m["certified"]:
+                self.assertNotEqual(m["model"], bv)
+
+
+class TestValueOrder(unittest.TestCase):
+
+    def test_best_value_order_quality_for_price_row_by_row(self):
+        ms = [_m("Cheap low eff", "A", [125000, 145000], eta=0.95, kw=6.2, certified=False),
+              _m("Good value", "B", [177500, 215000], eta=0.962, kw=6.0, certified=False),
+              _m("Dear", "C", [244000, 251000], eta=0.976, kw=6.6, certified=False),
+              _m("Certified", "D", [185000, 209000], eta=0.961, kw=6.0, certified=True),
+              _m("No price", "E", None, eta=0.97, kw=6.0, certified=False)]
+        order = [m["model"] for m in sort_models(ms, "Best Value")]
+        self.assertEqual(order, ["Certified", "Good value", "Dear", "Cheap low eff", "No price"])
+
+
+class TestCertificationCategories(unittest.TestCase):
+
+    def test_certified_and_local_models_are_kept_apart(self):
+        from ui.inverter_choice import by_certification
+
+        ms = [_m("Cert A", "A", [300000, 320000], certified=True), _m("Local B", "B", [150000, 160000], certified=False),
+              _m("Cert C", "C", None, certified=True)]
+        self.assertEqual([m["model"] for m in by_certification(ms, "Internationally Certified")], ["Cert A", "Cert C"])
+        self.assertEqual([m["model"] for m in by_certification(ms, "Local / Not Certified")], ["Local B"])
+        self.assertEqual(len(by_certification(ms, "All")), 3)
+
+
+class TestCertifiedFirst(unittest.TestCase):
+
+    def test_certified_models_always_rank_ahead_of_uncertified(self):
+        ms = [_m("Local cheap", "L", [100000, 100000], eta=0.98, kw=10.0, certified=False),
+              _m("Cert dear", "C", [500000, 500000], eta=0.95, kw=10.0, certified=True)]
+        self.assertEqual([m["model"] for m in sort_models(ms, "Best Value")], ["Cert dear", "Local cheap"])

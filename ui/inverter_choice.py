@@ -91,20 +91,28 @@ RECOMMEND_MIN_EFFICIENCY = 0.96
 def best_value_model(models: list[dict[str, Any]]) -> str | None:
     """Among compatible priced models that are independently certified (catalog 'certification' verified: an approved
     list or an accredited-lab IEC 62109 / IEC 62116 certificate) with datasheet efficiency of at least 96 %, the lowest
-    mid price per rated kW;
-    within 3 % of that, the higher efficiency wins. Computed from numbers only, so no brand is favoured by name."""
+    PKR per kW divided by efficiency. Computed from numbers only, so no brand is favoured by name."""
     priced = [m for m in models if m.get("compatible") and price_pair(m) and _num(m.get("p_rated_kw"))
               and m.get("certified") is True and float(m.get("eta_inv") or 0.0) >= RECOMMEND_MIN_EFFICIENCY]
     if len(priced) < 2:
         return None
 
-    def per_kw(m: dict[str, Any]) -> float:
-        return (sum(price_pair(m)) / 2.0) / float(m["p_rated_kw"])
-
-    floor = min(per_kw(m) for m in priced)
-    close = [m for m in priced if per_kw(m) <= floor * 1.03]
-    best = max(close, key=lambda m: (float(m.get("eta_inv") or 0.0), -per_kw(m)))
+    # The same score as the Best Value order, so the badge always sits on the first card of that order.
+    best = min(priced, key=lambda m: value_rank(m))
     return str(best.get("model"))
+
+
+def value_rank(m: dict[str, Any]) -> tuple[int, float]:
+    """Quality for the price, best first: independently certified models ahead of all others; inside each of those
+    groups, models at the efficiency bar, then priced models below it, then unpriced ones. Within a group: PKR per kW divided by efficiency (the
+    most rated output per rupee first); unpriced models by efficiency."""
+    eta = float(m.get("eta_inv") or 0.0)
+    pair = price_pair(m)
+    base = 0 if m.get("certified") is True else 4  # certified models always ahead of the rest
+    if pair and _num(m.get("p_rated_kw")) and eta > 0:
+        score = (sum(pair) / 2.0) / float(m["p_rated_kw"]) / eta
+        return (base + (0 if eta >= RECOMMEND_MIN_EFFICIENCY else 1), score)
+    return (base + 2, -eta)
 
 
 def badges(models: list[dict[str, Any]]) -> dict[str, list[str]]:
@@ -143,13 +151,20 @@ def sort_models(models: list[dict[str, Any]], by: str) -> list[dict[str, Any]]:
     if by == "Rating":
         return sorted(models, key=lambda m: (float(m.get("p_rated_kw") or 0.0), name(m)))
     if by == "Best Value":
-        bv = best_value_model(models)
-        return sorted(models, key=lambda m: (
-            0 if str(m.get("model")) == bv else 1,
-            ((sum(price_pair(m)) / 2.0) / float(m["p_rated_kw"])) if (price_pair(m) and _num(m.get("p_rated_kw")))
-            else float("inf"),
-            name(m)))
+        return sorted(models, key=lambda m: value_rank(m) + (name(m),))
     return sorted(models, key=lambda m: ((0, sum(price_pair(m)) / 2.0) if price_pair(m) else (1, 0.0), name(m)))
+
+
+CERT_CATEGORIES: tuple[str, ...] = ("Internationally Certified", "Local / Not Certified", "All")
+
+
+def by_certification(models: list[dict[str, Any]], category: str) -> list[dict[str, Any]]:
+    """Keep independently certified models apart from models without certification on record."""
+    if category == "Internationally Certified":
+        return [m for m in models if m.get("certified") is True]
+    if category == "Local / Not Certified":
+        return [m for m in models if m.get("certified") is not True]
+    return list(models)
 
 
 def filter_models(models: list[dict[str, Any]], tier: str, tiers: dict[str, str]) -> list[dict[str, Any]]:
@@ -246,19 +261,20 @@ def _render_card(m: dict[str, Any], tags: list[str], chosen: str | None, can_cho
     facts = [f"{float(m['p_rated_kw']):g} kW"] if _num(m.get("p_rated_kw")) else []
     if _num(eta):
         facts.append(f"Efficiency {float(eta) * 100:.1f}%")
-    facts.append("All 8 stages pass")
     pair = price_pair(m)
     facts_html = "".join(f'<span class="bn-fact">{html.escape(f)}</span>' for f in facts)
     tags_html = "".join(f'<span class="bn-badge">{svg_icon("check", 12, "currentColor")}{html.escape(t)}</span>'
                         for t in tags)
     state_html = (f'<span class="bn-state bn-state-sel">{svg_icon("check", 14, "currentColor")}Your Choice</span>'
                   if is_chosen else f'<span class="bn-state">{svg_icon("check", 14, "currentColor")}Fits</span>')
+    cert_html = (f'<span class="bn-cert" title="Independently certified (see Certificates)">'
+                 f'{svg_icon("shield_check", 12, "currentColor")}Certified</span>' if m.get("certified") is True else "")
     with st.container(key=key):
         st.markdown(
             f"""
             <div class="bn-card-top">
               <div class="bn-card-id">
-                <div class="bn-brand">{html.escape(brand_of(m))}</div>
+                <div class="bn-brand">{html.escape(brand_of(m))}{cert_html}</div>
                 <div class="bn-model">{html.escape(model_label(m))}</div>
               </div>
               {state_html}
@@ -277,17 +293,33 @@ def _render_card(m: dict[str, Any], tags: list[str], chosen: str | None, can_cho
         url = first_url(m.get("datasheet_url"))
         sources = [s for s in (_catalog_entry(name).get("price_sources") or []) if isinstance(s, dict)
                    and str(s.get("source_url") or "").startswith("http")]
-        if url or sources:
-            with st.container(horizontal=True, key=f"bn_links_{_slug(name)}"):
-                if url:
-                    st.link_button("Datasheet", url, type="tertiary", key=f"bn_ds_{_slug(name)}")
-                if sources:
-                    with st.popover(f"Price Sources ({len(sources)})", type="tertiary", key=f"bn_src_{_slug(name)}"):
-                        for s in sources:
-                            host = re.sub(r"^https?://(www\.)?", "", str(s["source_url"])).split("/")[0]
-                            seen = price_date_text(s.get("date_seen"))
-                            amount = f"PKR {float(s['price_pkr']):,.0f}" if _num(s.get("price_pkr")) else ""
-                            st.markdown(f"[{host}]({s['source_url']}) · {amount} · seen {seen}")
+        with st.container(horizontal=True, key=f"bn_links_{_slug(name)}"):
+            if url:
+                st.link_button("Datasheet", url, type="tertiary", icon=":material/check_circle:",
+                               key=f"bn_ds_{_slug(name)}", help="Official datasheet")
+            else:
+                st.markdown(
+                    f'<span class="bn-ds-none" title="No datasheet link on record">'
+                    f'{svg_icon("x", 16, "#DC2626")}Datasheet</span>',
+                    unsafe_allow_html=True,
+                )
+            evidence = ((_catalog_entry(name).get("certification") or {}).get("evidence") or []) if m.get("certified") else []
+            if evidence:
+                with st.popover("Certificates", type="tertiary", key=f"bn_cert_{_slug(name)}"):
+                    for ev in evidence:
+                        parts = [str(ev.get(k)) for k in ("standard", "lab", "cert_number") if ev.get(k)]
+                        line = " · ".join(parts)
+                        url = str(ev.get("issuer_url") or "")
+                        st.markdown(f"[{line}]({url})" if url.startswith("http") else line)
+                        if ev.get("verification_source"):
+                            st.caption(str(ev["verification_source"]))
+            if sources:
+                with st.popover(f"Price Sources ({len(sources)})", type="tertiary", key=f"bn_src_{_slug(name)}"):
+                    for s in sources:
+                        host = re.sub(r"^https?://(www\.)?", "", str(s["source_url"])).split("/")[0]
+                        seen = price_date_text(s.get("date_seen"))
+                        amount = f"PKR {float(s['price_pkr']):,.0f}" if _num(s.get("price_pkr")) else ""
+                        st.markdown(f"[{host}]({s['source_url']}) · {amount} · seen {seen}")
 
 
 def render_inverter_choice(result: dict[str, Any]) -> None:
@@ -341,18 +373,37 @@ def render_inverter_choice(result: dict[str, Any]) -> None:
         tiers = price_tiers(compat)
         with st.container(key="bn_bar", horizontal=True, vertical_alignment="bottom"):
             st.markdown(f'<div class="bn-count">{html.escape(count_txt)}</div>', unsafe_allow_html=True)
+            n_cert = sum(1 for m in compat if m.get("certified") is True)
+            cat_labels = {"Internationally Certified": f"Internationally Certified ({n_cert})",
+                          "Local / Not Certified": f"Local / Not Certified ({len(compat) - n_cert})",
+                          "All": f"All ({len(compat)})"}
+            category = st.segmented_control(
+                "Category", options=list(CERT_CATEGORIES), format_func=lambda c: cat_labels[c],
+                default="All", key="bn_cert")
             tier = st.segmented_control("Price Band", options=list(FILTERS), default="All", key="bn_filter")
             sort_by = st.segmented_control("Sort By", options=list(SORTS), default="Best Value", key="bn_sort")
-        shown = sort_models(filter_models(compat, tier or "All", tiers), sort_by or "Price")
+        shown = sort_models(filter_models(by_certification(compat, category or "All"), tier or "All", tiers),
+                            sort_by or "Price")
         tags = badges(compat)
         if not shown:
-            st.caption("No priced compatible model in this price band.")
-        with st.container(key="bn_grid"):
-            for start in range(0, len(shown), 3):
-                cols = st.columns(3, gap="small")
-                for col, m in zip(cols, shown[start:start + 3]):
-                    with col:
-                        _render_card(m, tags.get(str(m.get("model")), []), chosen, can_choose)
+            st.caption("No compatible model in this category and price band.")
+        groups = ([("Internationally Certified", [m for m in shown if m.get("certified") is True]),
+                   ("Local / Not Certified", [m for m in shown if m.get("certified") is not True])]
+                  if (category or "All") == "All" else [("", shown)])
+        for gi, (title, group) in enumerate(groups):
+            if not group:
+                continue
+            if title:
+                sub = ("Independently certified: approved lists or accredited-lab certificates, see Certificates on each card"
+                       if gi == 0 else "No independent certification on record under this model name")
+                st.markdown(f'<div class="bn-group"><b>{html.escape(title)} ({len(group)})</b>'
+                            f'<span>{html.escape(sub)}</span></div>', unsafe_allow_html=True)
+            with st.container(key=f"bn_grid_{gi}" if gi else "bn_grid"):
+                for start in range(0, len(group), 3):
+                    cols = st.columns(3, gap="small")
+                    for col, m in zip(cols, group[start:start + 3]):
+                        with col:
+                            _render_card(m, tags.get(str(m.get("model")), []), chosen, can_choose)
 
     bad = incompatible_models(view)
     if bad:
