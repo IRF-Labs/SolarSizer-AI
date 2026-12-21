@@ -834,7 +834,7 @@ class TestResidualCurrentProtection(unittest.TestCase):
 # =============================================================================================== catalog and cities
 class TestCatalogAndCities(unittest.TestCase):
     def test_one_phase_on_grid_inverter_from_a_datasheet(self):
-        rows = cat("single_phase", "on_grid")
+        rows = [i for i in cat("single_phase", "on_grid") if "SUN2000-5KTL-L1" in i["model"]]
         self.assertEqual(len(rows), 1)
         inv = rows[0]
         # Huawei SUN2000-5KTL-L1 datasheet values
@@ -843,6 +843,40 @@ class TestCatalogAndCities(unittest.TestCase):
         self.assertEqual((inv["v_start"], inv["i_sc_max"], inv["i_mppt_max"], inv["p_pv_max"], inv["mppt_count"]),
                          (100.0, 18.0, 12.5, 7500.0, 2))
         self.assertTrue(inv["anti_islanding"])
+
+    def test_sungrow_models_carry_official_datasheet_values(self):
+        by = {i["model"]: i for i in A.INVERTER_CATALOG if i.get("brand") == "Sungrow"}
+        self.assertEqual(len(by), 14)
+        # SG10RT (V17): 160-1000 V MPPT, 1100 V max, smaller MPPT 12.5 A / 16 A short-circuit, 15 kWp recommended
+        sg = by["Sungrow SG10RT"]
+        self.assertEqual((sg["phase"], sg["p_rated_kw"], sg["v_dc_max"], sg["v_mppt_min"], sg["v_mppt_max"]),
+                         ("three_phase", 10.0, 1100.0, 160.0, 1000.0))
+        self.assertEqual((sg["i_mppt_max"], sg["i_sc_max"], sg["p_pv_max"], sg["mppt_count"]), (12.5, 16.0, 15000.0, 2))
+        # SH10RS: short-circuit 20 A per MPPT (V3), the stricter of the two published revisions
+        self.assertEqual((by["Sungrow SH10RS"]["i_sc_max"], by["Sungrow SH10RS"]["mppt_count"]), (20.0, 4))
+        # SH5.0RS (V18): recommended max PV 7.5 kWp
+        self.assertEqual(by["Sungrow SH5.0RS"]["p_pv_max"], 7500.0)
+        for name, inv in by.items():
+            self.assertTrue(inv["anti_islanding"], name)
+            self.assertRegex(inv["anti_islanding_evidence"], r"62116|4777\.2|NRS 097", name)
+            self.assertIn("sungrowpower.com", inv["datasheet_url"], name)
+            self.assertTrue(inv["pk_availability_url"], name)
+            self.assertEqual(inv["topology"], "on_grid", name)
+            if name.startswith("Sungrow SH"):  # high-voltage battery hybrids: grid-tied without a battery
+                self.assertIn("without a battery", inv["usage_note"], name)
+            self.assertEqual(inv["auto_select"], bool(inv.get("price_pkr")), name)
+
+    def test_sungrow_three_phase_on_grid_designs(self):
+        kw = dict(system_mode="on_grid", backup_needed=False, battery_spec=None, bill_kwh_month=1000.0,
+                  export_wanted=True, sanctioned_load_kw=10.0, connection_phase="three_phase", city=A.CITIES["Lahore"])
+        pick = lambda m: [i for i in A.INVERTER_CATALOG if i["model"] == m]
+        ok = run(inverter_catalog=pick("Sungrow SH10RT-20"), **kw)
+        self.assertEqual(ok["status"], "ok", hard_fails(ok))
+        self.assertTrue(chk(ok, "C4.6")["passed"])
+        self.assertTrue(chk(ok, "C3.4")["passed"])  # 1.25 x 14.2 A = 17.75 A <= 18 A
+        # SG10RT (V17) takes 16 A short-circuit on its single-string input: 17.75 A does not fit
+        sg = run(inverter_catalog=pick("Sungrow SG10RT"), **kw)
+        self.assertEqual(hard_fails(sg), {"C3.4"})
 
     def test_one_phase_on_grid_net_billing_designs(self):
         res = run(system_mode="on_grid", backup_needed=False, battery_spec=None, bill_kwh_month=500.0,

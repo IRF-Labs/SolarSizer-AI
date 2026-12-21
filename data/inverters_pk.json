@@ -3284,6 +3284,894 @@
     "evidence": [],
     "checked": "2026-12-21"
    }
+  },
+  {
+   "model": "Sungrow SH5.0RS",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 5.0,
+   "p_surge_w": 5000.0,
+   "phase": "single_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 7500.0,
+   "v_dc_max": 600.0,
+   "v_mppt_min": 40.0,
+   "v_mppt_max": 560.0,
+   "v_start": 50.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.973,
+   "datasheet_url": "https://info-support.sungrowpower.com/application/pdf/2025/06/30/DS_20240320_SH3.0_3.6_4.0_5.0_6.0RS_Datasheet_V18_EN.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V18 (2024)",
+   "pk_availability_url": "https://exposolar.pk/product/sungrow-sh5-0rs-5kw-residential-hybrid-inverter/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "AZ 69028207",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SH5.0RS (AS4777-2 2020)",
+      "issue_date": "2026-11-17"
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50536847 0001",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SH5.0RS",
+      "issue_date": "2022-03-15"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SH6.0RS",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 6.0,
+   "p_surge_w": 6000.0,
+   "phase": "single_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 9000.0,
+   "v_dc_max": 600.0,
+   "v_mppt_min": 40.0,
+   "v_mppt_max": 560.0,
+   "v_start": 50.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.973,
+   "datasheet_url": "https://info-support.sungrowpower.com/application/pdf/2025/06/30/DS_20240320_SH3.0_3.6_4.0_5.0_6.0RS_Datasheet_V18_EN.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V18 (2024)",
+   "pk_availability_url": "https://rmcenergy.com.pk/brand/sungrow/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "AZ 69028207",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SH6.0RS (AS4777-2 2020)",
+      "issue_date": "2026-11-17"
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AK 50536847 0001",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SH6.0RS",
+      "issue_date": "2022-03-15"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SH8.0RS",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 8.0,
+   "p_surge_w": 8000.0,
+   "phase": "single_phase",
+   "v_sys": 0.0,
+   "mppt_count": 4,
+   "p_pv_max": 16000.0,
+   "v_dc_max": 600.0,
+   "v_mppt_min": 40.0,
+   "v_mppt_max": 560.0,
+   "v_start": 50.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.968,
+   "datasheet_url": "https://info-support.sungrowpower.com/application/pdf/2025/06/30/DS_20240919_SH8.0_10RS_Datasheet_V3_EN(AU).pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V3 (2024)",
+   "pk_availability_url": "https://solarworks.pk/solar-inverter-price-pakistan/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: AS/NZS 4777.2:2020",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "AZ 69027037",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SH8.0RS (AS4777-2 2020)",
+      "issue_date": "2026-06-29"
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV NORD",
+      "cert_number": "COCPVP02046/238-01",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "T\u00dcV NORD",
+      "models_covered": "SH8.0RS",
+      "issue_date": "2023-06-12"
+     },
+     {
+      "standard": "T\u00dcV Rheinland Certified (PV Hybrid Inverter)",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "Test Mark ID 1111266436",
+      "issuer_url": "https://www.certipedia.com/quality_marks/1111266436?qm_locale=es&locale=de",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SH8.0RS; SH10RS",
+      "issue_date": null
+     }
+    ],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SH10RS",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 9.999,
+   "p_surge_w": 9999.0,
+   "phase": "single_phase",
+   "v_sys": 0.0,
+   "mppt_count": 4,
+   "p_pv_max": 20000.0,
+   "v_dc_max": 600.0,
+   "v_mppt_min": 40.0,
+   "v_mppt_max": 560.0,
+   "v_start": 50.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.971,
+   "datasheet_url": "https://info-support.sungrowpower.com/application/pdf/2025/06/30/DS_20240919_SH8.0_10RS_Datasheet_V3_EN(AU).pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V3 (2024)",
+   "pk_availability_url": "https://w11stop.com/sungrow-10kw-single-phase-ip65-hybrid-solar-inverter",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: AS/NZS 4777.2:2020",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
+   "price_pkr": [
+    385000.0,
+    385000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 385000,
+     "source_url": "https://w11stop.com/sungrow-10kw-single-phase-ip65-hybrid-solar-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-14"
+    }
+   ],
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "AZ 69027037",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SH10RS (AS4777-2 2020)",
+      "issue_date": "2026-06-29"
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV NORD",
+      "cert_number": "COCPVP02046/238-01",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "T\u00dcV NORD",
+      "models_covered": "SH10RS",
+      "issue_date": "2023-06-12"
+     },
+     {
+      "standard": "T\u00dcV Rheinland Certified (PV Hybrid Inverter)",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "Test Mark ID 1111266436",
+      "issuer_url": "https://www.certipedia.com/quality_marks/1111266436?qm_locale=es&locale=de",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SH8.0RS; SH10RS",
+      "issue_date": null
+     }
+    ],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SH10RT",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 10000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 15000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 950.0,
+   "v_start": 250.0,
+   "i_sc_max": 16.0,
+   "i_mppt_max": 12.5,
+   "eta_inv": 0.979,
+   "datasheet_url": "https://uk.sungrowpower.com/upload/file/20230123/EN%20DS%20SH5.0RT%206.0RT%208.0RT%2010RT%20Datasheet.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V17 (2022)",
+   "pk_availability_url": "https://ajsolar.pk/products/sungrow-10kw-hv-hybrid/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116, AS/NZS 4777.2:2020, NRS 097-2-1",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109.1; IEC 62109.2; AS/NZS 4777.2:2020",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "AZ 69028206",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SH10RT (AS4777-2 2020)",
+      "issue_date": "2024-12-17"
+     },
+     {
+      "standard": "IEC 62109-1:2010; IEC 62109-2:2011; EN 62477-1:2012+A11",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "R 50467639",
+      "issuer_url": "https://www.certipedia.com/certificates/50467639?locale=en",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SH5.0RT; SH6.0RT; SH8.0RT; SH10RT",
+      "issue_date": "2020-05-19"
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "T\u00dcV NORD & Shenzhen Balun",
+      "cert_number": "COCSHV11090/19-04",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "T\u00dcV NORD & Shenzhen Balun",
+      "models_covered": "SH10RT",
+      "issue_date": "2020-07-24"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SH10RT-20",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 10000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 15000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 200.0,
+   "v_mppt_max": 950.0,
+   "v_start": 250.0,
+   "i_sc_max": 18.0,
+   "i_mppt_max": 13.5,
+   "eta_inv": 0.979,
+   "datasheet_url": "https://spa.sungrowpower.com/upload/file/20240916/ES_DS_SH5.0RT_SH6.0RT_SH8.0RT_SH10RT-20_Ficha_T%C3%A9cnica.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V22.1 (2024)",
+   "pk_availability_url": "https://roshanex.pk/sungrow-sh10rt-20-10kw-3phase-hybrid-inverter-on-grid/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116, AS/NZS 4777.2:2020, NRS 097-2-1",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
+   "price_pkr": [
+    871200.0,
+    880000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 880000,
+     "source_url": "https://w11stop.com/sungrow-sh10rt-20-10kw-3phase-hybrid-inverter-on-grid",
+     "source_type": "retailer",
+     "date_seen": "2026-12-15"
+    },
+    {
+     "price_pkr": 871200,
+     "source_url": "https://roshanex.pk/sungrow-sh10rt-20-10kw-3phase-hybrid-inverter-on-grid/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-18"
+    }
+   ],
+   "auto_select": true,
+   "certification": {
+    "verified": false,
+    "evidence": [],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SH15T",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 15.0,
+   "p_surge_w": 15000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 3,
+   "p_pv_max": 30000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 950.0,
+   "v_start": 180.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.976,
+   "datasheet_url": "https://info-support.sungrowpower.com/application/pdf/2024/09/13/DS_20231201_SH15_20_25T_Datasheet_V3_EN.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V3 (2023)",
+   "pk_availability_url": "https://tbmpower.com.pk/product/sungrow-hybrid-inverter-15kw-sh15t/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116, AS/NZS 4777.2:2020, NRS 097",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
+   "price_pkr": [
+    720000.0,
+    820000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 720000,
+     "source_url": "https://tbmpower.com.pk/product/sungrow-hybrid-inverter-15kw-sh15t/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 820000,
+     "source_url": "https://axipower.com.pk/products/sungrow-hybrid-three-phase-sh15-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-13"
+    }
+   ],
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109.1; IEC 62109.2; AS/NZS 4777.2:2020",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "SGS/230891",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SH15T (AS4777-2 2020)",
+      "issue_date": "2024-04-18"
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "SGS",
+      "cert_number": "230047RECO05-E1-CER",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "SGS",
+      "models_covered": "SH15T",
+      "issue_date": "2023-11-24"
+     },
+     {
+      "standard": "IEC 62109-1:2010; IEC 62109-2:2011; EN 62109-1:2010",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "R 50589126 (ID 1111270245)",
+      "issuer_url": "https://www.certipedia.com/quality_marks/1111270245?locale=en",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SH5T-SH25T",
+      "issue_date": "2023-11-29"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SH20T",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 20.0,
+   "p_surge_w": 20000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 3,
+   "p_pv_max": 40000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 950.0,
+   "v_start": 180.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.976,
+   "datasheet_url": "https://info-support.sungrowpower.com/application/pdf/2024/09/13/DS_20231201_SH15_20_25T_Datasheet_V3_EN.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V3 (2023)",
+   "pk_availability_url": "https://tbmpower.com.pk/product/sungrow-hybrid-inverter-20kw-sh20t/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116, AS/NZS 4777.2:2020, NRS 097",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
+   "price_pkr": [
+    850000.0,
+    920000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 850000,
+     "source_url": "https://tbmpower.com.pk/product/sungrow-hybrid-inverter-20kw-sh20t/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 920000,
+     "source_url": "https://axipower.com.pk/products/sungrow-sh20-hybrid-three-phase-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-13"
+    }
+   ],
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109.1; IEC 62109.2; AS/NZS 4777.2:2020",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "SGS/230891",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SH20T (AS4777-2 2020)",
+      "issue_date": "2024-04-18"
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "SGS",
+      "cert_number": "230047RECO05-E1-CER",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "SGS",
+      "models_covered": "SH20T",
+      "issue_date": "2023-11-24"
+     },
+     {
+      "standard": "IEC 62109-1:2010; IEC 62109-2:2011; EN 62109-1:2010",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "R 50589126 (ID 1111270245)",
+      "issuer_url": "https://www.certipedia.com/quality_marks/1111270245?locale=en",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SH5T-SH25T",
+      "issue_date": "2023-11-29"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SH25T",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 25.0,
+   "p_surge_w": 25000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 3,
+   "p_pv_max": 50000.0,
+   "v_dc_max": 1000.0,
+   "v_mppt_min": 150.0,
+   "v_mppt_max": 950.0,
+   "v_start": 180.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.978,
+   "datasheet_url": "https://info-support.sungrowpower.com/application/pdf/2024/09/13/DS_20231201_SH15_20_25T_Datasheet_V3_EN.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V3 (2023)",
+   "pk_availability_url": "https://tbmpower.com.pk/product/sungrow-hybrid-inverter-25kw-sh25t/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116, AS/NZS 4777.2:2020, NRS 097",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "usage_note": "Hybrid unit for high-voltage batteries; designed here grid-tied without a battery (daytime generation).",
+   "price_pkr": [
+    970000.0,
+    970000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 970000,
+     "source_url": "https://tbmpower.com.pk/product/sungrow-hybrid-inverter-25kw-sh25t/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109.1; IEC 62109.2; AS/NZS 4777.2:2020",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "SGS/230891",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SH25T (AS4777-2 2020)",
+      "issue_date": "2024-04-18"
+     },
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "SGS",
+      "cert_number": "230047RECO05-E1-CER",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "SGS",
+      "models_covered": "SH25T",
+      "issue_date": "2023-11-24"
+     },
+     {
+      "standard": "IEC 62109-1:2010; IEC 62109-2:2011; EN 62109-1:2010",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "R 50589126 (ID 1111270245)",
+      "issuer_url": "https://www.certipedia.com/quality_marks/1111270245?locale=en",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SH5T-SH25T",
+      "issue_date": "2023-11-29"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SG8.0RS",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 8.0,
+   "p_surge_w": 8000.0,
+   "phase": "single_phase",
+   "v_sys": 0.0,
+   "mppt_count": 3,
+   "p_pv_max": 12000.0,
+   "v_dc_max": 600.0,
+   "v_mppt_min": 40.0,
+   "v_mppt_max": 560.0,
+   "v_start": 50.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.973,
+   "datasheet_url": "https://vietnam.sungrowpower.com/upload/file/20220120/DS_SG8.0_9.0_10RS_ENG.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V1.2.3 (2021)",
+   "pk_availability_url": "https://rmcenergy.com.pk/brand/sungrow/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC/EN 62116",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109.1; IEC 62109.2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "SGS/241021/1",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SG8.0RS (AS4777-2 2020)",
+      "issue_date": "2025-07-07"
+     },
+     {
+      "standard": "T\u00dcV Rheinland CoC",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AE 50593480",
+      "issuer_url": "https://www.certipedia.com/certificates/50593480?page_number=3&locale=zh-CN",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SG3.0RS-SG9.0RS",
+      "issue_date": null
+     }
+    ],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SG10RS",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 10000.0,
+   "phase": "single_phase",
+   "v_sys": 0.0,
+   "mppt_count": 3,
+   "p_pv_max": 15000.0,
+   "v_dc_max": 600.0,
+   "v_mppt_min": 40.0,
+   "v_mppt_max": 560.0,
+   "v_start": 50.0,
+   "i_sc_max": 20.0,
+   "i_mppt_max": 16.0,
+   "eta_inv": 0.974,
+   "datasheet_url": "https://vietnam.sungrowpower.com/upload/file/20220120/DS_SG8.0_9.0_10RS_ENG.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V1.2.3 (2021)",
+   "pk_availability_url": "https://rmcenergy.com.pk/product/sungrow-sg10rs-10kw-single-phase-multi-mppt-string-inverter-600-vdc/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC/EN 62116",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109.1; IEC 62109.2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "SGS/241021/1",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SG10RS (AS4777-2 2020)",
+      "issue_date": "2025-07-07"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SG10RT",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 10000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 15000.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 160.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 180.0,
+   "i_sc_max": 16.0,
+   "i_mppt_max": 12.5,
+   "eta_inv": 0.979,
+   "datasheet_url": "https://info-support.sungrowpower.com/application/pdf/2022/05/16/DS_20220516_SG5.0_6.0_7.0_8.0_10_12RT_Datasheet_V17_EN.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V17 (2022)",
+   "pk_availability_url": "https://kamalsolar.pk/products/sungrow-10kw-solar-inverter-ongrid",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116, AS/NZS 4777.2:2020, VDE-AR-N-4105",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "price_pkr": [
+    142000.0,
+    142000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 142000,
+     "source_url": "https://kamalsolar.pk/products/sungrow-10kw-solar-inverter-ongrid",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "AZ 69028281",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SG10RT (AS4777-2 2020)",
+      "issue_date": "2026-06-30"
+     },
+     {
+      "standard": "IEC 62109-1:2010; IEC 62109-2:2011",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "R 50485651 (ID 1111231848)",
+      "issuer_url": "https://www.certipedia.com/certificates/50485651?page_number=7&locale=zh-CN",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SG3.0RT-SG20RT & -P2",
+      "issue_date": null
+     },
+     {
+      "standard": "EN IEC 61000-6-1/-2/-3/-4; EN 55011 (EMC)",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AE 50624964",
+      "issuer_url": "https://www.certipedia.com/certificates/50624964?locale=en",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SG3.0RT-SG20RT & -P2",
+      "issue_date": "2024-04-01"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SG15RT",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 15.0,
+   "p_surge_w": 15000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 22500.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 160.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 180.0,
+   "i_sc_max": 32.0,
+   "i_mppt_max": 25.0,
+   "eta_inv": 0.981,
+   "datasheet_url": "https://spa.sungrowpower.com/upload/file/20210614/ES%20DS%20SG5.0_6.0_7.0_8.0_10_12_15_17_20RT%20Ficha%20T%C3%A9cnica.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V1.1 (2021)",
+   "pk_availability_url": "https://beyondgreensolar.com/sungrow-3-phase-inverter/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116, AS/NZS 4777.2:2015",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "AZ 69028281",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SG15RT (AS4777-2 2020)",
+      "issue_date": "2026-06-30"
+     },
+     {
+      "standard": "IEC 62109-1:2010; IEC 62109-2:2011",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "R 50485651 (ID 1111231848)",
+      "issuer_url": "https://www.certipedia.com/certificates/50485651?page_number=7&locale=zh-CN",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SG3.0RT-SG20RT & -P2",
+      "issue_date": null
+     },
+     {
+      "standard": "EN IEC 61000-6-1/-2/-3/-4; EN 55011 (EMC)",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AE 50624964",
+      "issuer_url": "https://www.certipedia.com/certificates/50624964?locale=en",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SG3.0RT-SG20RT & -P2",
+      "issue_date": "2024-04-01"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
+  },
+  {
+   "model": "Sungrow SG20RT",
+   "brand": "Sungrow",
+   "topology": "on_grid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 20.0,
+   "p_surge_w": 20000.0,
+   "phase": "three_phase",
+   "v_sys": 0.0,
+   "mppt_count": 2,
+   "p_pv_max": 30000.0,
+   "v_dc_max": 1100.0,
+   "v_mppt_min": 160.0,
+   "v_mppt_max": 1000.0,
+   "v_start": 180.0,
+   "i_sc_max": 32.0,
+   "i_mppt_max": 25.0,
+   "eta_inv": 0.981,
+   "datasheet_url": "https://spa.sungrowpower.com/upload/file/20210614/ES%20DS%20SG5.0_6.0_7.0_8.0_10_12_15_17_20RT%20Ficha%20T%C3%A9cnica.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V1.1 (2021)",
+   "pk_availability_url": "https://www.brightarc.pk/products/on-grid-inverters-light-commercial/sungrow-sg20rt",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116, AS/NZS 4777.2:2015",
+   "surge_note": "Grid-tied design: rated power used (no surge credit).",
+   "auto_select": false,
+   "price_note": "No verified Pakistan price yet: selectable, never auto-picked.",
+   "certification": {
+    "verified": true,
+    "evidence": [
+     {
+      "standard": "IEC 62109-1; IEC 62109-2; AS/NZS 4777.2:2020 Amd 2:2024",
+      "lab": "Clean Energy Council (Australia) Approved Inverters List",
+      "cert_number": "AZ 69028281",
+      "issuer_url": "https://cleanenergycouncil.org.au/industry-programs/products-program/inverters",
+      "verification_source": "Clean Energy Council (Australia) Approved Inverters List",
+      "models_covered": "SG20RT (AS4777-2 2020)",
+      "issue_date": "2026-06-30"
+     },
+     {
+      "standard": "IEC 62109-1:2010; IEC 62109-2:2011",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "R 50485651 (ID 1111231848)",
+      "issuer_url": "https://www.certipedia.com/certificates/50485651?page_number=7&locale=zh-CN",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SG3.0RT-SG20RT & -P2",
+      "issue_date": null
+     },
+     {
+      "standard": "EN IEC 61000-6-1/-2/-3/-4; EN 55011 (EMC)",
+      "lab": "T\u00dcV Rheinland",
+      "cert_number": "AE 50624964",
+      "issuer_url": "https://www.certipedia.com/certificates/50624964?locale=en",
+      "verification_source": "T\u00dcV Rheinland",
+      "models_covered": "SG3.0RT-SG20RT & -P2",
+      "issue_date": "2024-04-01"
+     }
+    ],
+    "checked": "2026-12-21"
+   }
   }
  ]
 }
