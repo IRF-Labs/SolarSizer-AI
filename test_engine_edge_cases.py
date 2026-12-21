@@ -846,7 +846,7 @@ class TestCatalogAndCities(unittest.TestCase):
 
     def test_sungrow_models_carry_official_datasheet_values(self):
         by = {i["model"]: i for i in A.INVERTER_CATALOG if i.get("brand") == "Sungrow"}
-        self.assertEqual(len(by), 14)
+        self.assertEqual(len(by), 17)
         # SG10RT (V17): 160-1000 V MPPT, 1100 V max, smaller MPPT 12.5 A / 16 A short-circuit, 15 kWp recommended
         sg = by["Sungrow SG10RT"]
         self.assertEqual((sg["phase"], sg["p_rated_kw"], sg["v_dc_max"], sg["v_mppt_min"], sg["v_mppt_max"]),
@@ -861,10 +861,21 @@ class TestCatalogAndCities(unittest.TestCase):
             self.assertRegex(inv["anti_islanding_evidence"], r"62116|4777\.2|NRS 097", name)
             self.assertIn("sungrowpower.com", inv["datasheet_url"], name)
             self.assertTrue(inv["pk_availability_url"], name)
+            if name.startswith("Sungrow MG"):  # MG-RL: 48 V-class hybrids, battery 40-60 V
+                self.assertEqual((inv["topology"], inv["v_sys"], inv["v_batt_range"]), ("hybrid", 48.0, [40.0, 60.0]), name)
+                continue
             self.assertEqual(inv["topology"], "on_grid", name)
             if name.startswith("Sungrow SH"):  # high-voltage battery hybrids: grid-tied without a battery
                 self.assertIn("without a battery", inv["usage_note"], name)
             self.assertEqual(inv["auto_select"], bool(inv.get("price_pkr")), name)
+
+    def test_sungrow_48v_hybrid_designs_with_a_51_2v_battery(self):
+        mg = [i for i in A.INVERTER_CATALOG if i["model"] == "Sungrow MG6RL"]
+        self.assertEqual((mg[0]["max_chg_curr_a"], mg[0]["i_sc_max"], mg[0]["p_pv_max"], mg[0]["p_surge_w"]),
+                         (135.0, 25.0, 12000.0, 12000.0))
+        res = run(bill_kwh_month=450.0, h_bk=4.0, inverter_catalog=mg)
+        self.assertEqual(res["status"], "ok", hard_fails(res))
+        self.assertEqual(res["design"]["inverter"]["model"], "Sungrow MG6RL")
 
     def test_sungrow_three_phase_on_grid_designs(self):
         kw = dict(system_mode="on_grid", backup_needed=False, battery_spec=None, bill_kwh_month=1000.0,

@@ -158,6 +158,18 @@ def sort_models(models: list[dict[str, Any]], by: str) -> list[dict[str, Any]]:
 CERT_CATEGORIES: tuple[str, ...] = ("Internationally Certified", "Local / Not Certified", "All")
 
 
+def card_rows(n: int) -> list[int]:
+    """Cards per row: rows of 3 or 2 that fill the width, never a lone card (4 -> 2+2, 5 -> 3+2, 7 -> 3+2+2)."""
+    if n <= 3:
+        return [n] if n else []
+    threes, rest = divmod(n, 3)
+    if rest == 0:
+        return [3] * threes
+    if rest == 2:
+        return [3] * threes + [2]
+    return [3] * (threes - 1) + [2, 2]
+
+
 def by_certification(models: list[dict[str, Any]], category: str) -> list[dict[str, Any]]:
     """Keep independently certified models apart from models without certification on record."""
     if category == "Internationally Certified":
@@ -399,11 +411,13 @@ def render_inverter_choice(result: dict[str, Any]) -> None:
                 st.markdown(f'<div class="bn-group"><b>{html.escape(title)} ({len(group)})</b>'
                             f'<span>{html.escape(sub)}</span></div>', unsafe_allow_html=True)
             with st.container(key=f"bn_grid_{gi}" if gi else "bn_grid"):
-                for start in range(0, len(group), 3):
-                    cols = st.columns(3, gap="small")
-                    for col, m in zip(cols, group[start:start + 3]):
+                start = 0
+                for size in card_rows(len(group)):
+                    cols = st.columns(size, gap="small")
+                    for col, m in zip(cols, group[start:start + size]):
                         with col:
                             _render_card(m, tags.get(str(m.get("model")), []), chosen, can_choose)
+                    start += size
 
     bad = incompatible_models(view)
     if bad:

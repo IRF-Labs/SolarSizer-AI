@@ -13,7 +13,7 @@ from quote_pdf import build_quote_pdf
 from solarsizer_engine import run_brand_neutral_design, run_design_pipeline
 from test_quote_consistency import pdf_text
 from ui.components import plain_model_failure
-from ui.inverter_choice import badges, filter_models, price_tiers, sort_models, spec_chips
+from ui.inverter_choice import badges, card_rows, filter_models, price_tiers, sort_models, spec_chips
 from ui.state import build_run_kwargs
 
 agent._get_api_key = lambda: None
@@ -162,6 +162,17 @@ class TestCompatibleSectionInApp(unittest.TestCase):
         line = at.session_state["latest_result"]["design"]["financials"]["capex_breakdown"]["inverter"]
         self.assertEqual((line["low"], line["high"]), tuple(view["price_range_pkr"]))
 
+
+
+class TestCardRows(unittest.TestCase):
+    def test_rows_fill_the_width_and_never_leave_a_lone_card(self):
+        cases = {0: [], 1: [1], 2: [2], 3: [3], 4: [2, 2], 5: [3, 2], 6: [3, 3], 7: [3, 2, 2], 9: [3, 3, 3], 10: [3, 3, 2, 2]}
+        for n, rows in cases.items():
+            self.assertEqual(card_rows(n), rows, n)
+        for n in range(2, 40):
+            rows = card_rows(n)
+            self.assertEqual(sum(rows), n)
+            self.assertTrue(all(r in (2, 3) for r in rows), (n, rows))
 
 if __name__ == "__main__":
     unittest.main()
