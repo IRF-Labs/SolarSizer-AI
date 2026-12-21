@@ -25,8 +25,8 @@ def _lahore_kwargs() -> dict:
                             export_wanted=True, sanctioned_load_kw=12.0, h_bk=4.0, battery_pref="lfp")
 
 
-def _m(model, brand, price=None, eta=0.97, kw=10.0, ok=True):
-    return {"model": model, "brand": brand, "price_pkr": price, "eta_inv": eta, "p_rated_kw": kw,
+def _m(model, brand, price=None, eta=0.97, kw=10.0, ok=True, certified=True):
+    return {"model": model, "brand": brand, "price_pkr": price, "eta_inv": eta, "p_rated_kw": kw, "certified": certified,
             "compatible": ok, "status": "ok" if ok else "hard_fail", "failed_checks": []}
 
 
@@ -219,3 +219,15 @@ class TestBestValue(unittest.TestCase):
         bar = [_m("G", "G", [125000, 145000], eta=0.95, kw=6.2), _m("H", "H", [185000, 209000], eta=0.961, kw=6.0),
                _m("I", "I", [177500, 215000], eta=0.962, kw=6.0)]
         self.assertEqual(best_value_model(bar), "I")
+        # without independent certification evidence a model is never recommended
+        uncert = [_m("J", "J", [100000, 100000], eta=0.98, kw=10.0, certified=False), _m("K", "K", [300000, 300000], eta=0.97, kw=10.0)]
+        self.assertEqual(best_value_model(uncert), None)  # only one certified priced model: nothing to compare
+        self.assertEqual(best_value_model(uncert + [_m("L", "L", [350000, 350000], eta=0.97, kw=10.0)]), "K")
+
+    def test_catalog_has_no_recommendation_until_certification_is_recorded(self):
+        import solarsizer_engine as eng
+        from ui.inverter_choice import best_value_model
+
+        view = eng.compatible_inverters(_lahore_kwargs())
+        self.assertTrue(all(m["certified"] is False for m in view["models"]))
+        self.assertIsNone(best_value_model(view["models"]))

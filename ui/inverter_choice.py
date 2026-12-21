@@ -89,10 +89,12 @@ RECOMMEND_MIN_EFFICIENCY = 0.96
 
 
 def best_value_model(models: list[dict[str, Any]]) -> str | None:
-    """Among compatible priced models with datasheet efficiency of at least 96 %, the lowest mid price per rated kW;
+    """Among compatible priced models that are independently certified (catalog 'certification' verified: an approved
+    list or an accredited-lab IEC 62109 / IEC 62116 certificate) with datasheet efficiency of at least 96 %, the lowest
+    mid price per rated kW;
     within 3 % of that, the higher efficiency wins. Computed from numbers only, so no brand is favoured by name."""
     priced = [m for m in models if m.get("compatible") and price_pair(m) and _num(m.get("p_rated_kw"))
-              and float(m.get("eta_inv") or 0.0) >= RECOMMEND_MIN_EFFICIENCY]
+              and m.get("certified") is True and float(m.get("eta_inv") or 0.0) >= RECOMMEND_MIN_EFFICIENCY]
     if len(priced) < 2:
         return None
 

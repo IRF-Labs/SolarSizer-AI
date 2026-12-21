@@ -3499,6 +3499,7 @@ def compatible_inverters(run_kwargs: dict[str, Any], catalog: list[dict[str, Any
             "price_pkr": cand.get("price_pkr"),
             "eta_inv": cand.get("eta_inv"),
             "datasheet_url": cand.get("datasheet_url"),
+            "certified": bool((cand.get("certification") or {}).get("verified")),
             "status": res.get("status"),
             "compatible": res.get("status") == "ok",
             "failed_checks": fails,
