@@ -84,10 +84,15 @@ def price_tiers(models: list[dict[str, Any]]) -> dict[str, str]:
     return {str(m.get("model")): TIERS[min(2, (i * 3) // n)] for i, m in enumerate(priced)} if n else {}
 
 
+# Quality bar for the recommendation: datasheet efficiency of at least 96 %. Models below it stay listed and selectable.
+RECOMMEND_MIN_EFFICIENCY = 0.96
+
+
 def best_value_model(models: list[dict[str, Any]]) -> str | None:
-    """The compatible priced model with the lowest mid price per rated kW; within 3 % of that, the higher datasheet
-    efficiency wins. Computed from numbers only, so no brand is favoured by name."""
-    priced = [m for m in models if m.get("compatible") and price_pair(m) and _num(m.get("p_rated_kw"))]
+    """Among compatible priced models with datasheet efficiency of at least 96 %, the lowest mid price per rated kW;
+    within 3 % of that, the higher efficiency wins. Computed from numbers only, so no brand is favoured by name."""
+    priced = [m for m in models if m.get("compatible") and price_pair(m) and _num(m.get("p_rated_kw"))
+              and float(m.get("eta_inv") or 0.0) >= RECOMMEND_MIN_EFFICIENCY]
     if len(priced) < 2:
         return None
 

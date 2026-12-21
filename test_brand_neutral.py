@@ -213,5 +213,9 @@ class TestBestValue(unittest.TestCase):
         self.assertNotIn("Recommended: Best Value", b.get("C 8", []))
         self.assertEqual(sort_models(ms, "Best Value")[0]["model"], "B 10")
         # within 3 % per kW the higher efficiency wins
-        close = [_m("E", "E", [380000, 380000], eta=0.96, kw=10.0), _m("F", "F", [390000, 390000], eta=0.975, kw=10.0)]
+        close = [_m("E", "E", [380000, 380000], eta=0.965, kw=10.0), _m("F", "F", [390000, 390000], eta=0.975, kw=10.0)]
         self.assertEqual(best_value_model(close), "F")
+        # below the 96 % quality bar a cheaper model is listed but never recommended
+        bar = [_m("G", "G", [125000, 145000], eta=0.95, kw=6.2), _m("H", "H", [185000, 209000], eta=0.961, kw=6.0),
+               _m("I", "I", [177500, 215000], eta=0.962, kw=6.0)]
+        self.assertEqual(best_value_model(bar), "I")
