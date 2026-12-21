@@ -4172,6 +4172,189 @@
     ],
     "checked": "2026-12-21"
    }
+  },
+  {
+   "model": "Sungrow MG6RL",
+   "brand": "Sungrow",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 6.0,
+   "p_surge_w": 12000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 135.0,
+   "mppt_count": 2,
+   "p_pv_max": 12000.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 40.0,
+   "v_mppt_max": 425.0,
+   "v_start": 50.0,
+   "i_sc_max": 25.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.967,
+   "datasheet_url": "https://info-support.sungrowpower.com/datasheet-materials/c448c833-1a36-49c1-be8c-1a6dca8fefb1.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V3 APAC MEA (2025)",
+   "pk_availability_url": "https://w11stop.com/sungrow/sungrow-6kw-single-phase-ip65-hybrid-solar-inverter",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116, NRS 097-2-1",
+   "price_pkr": [
+    180000.0,
+    200000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 180000,
+     "source_url": "https://w11stop.com/sungrow/sungrow-6kw-single-phase-ip65-hybrid-solar-inverter",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    },
+    {
+     "price_pkr": 200000,
+     "source_url": "https://batteriespk.com/product-category/sungrow/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "checked": "2026-12-21",
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "SGS",
+      "cert_number": "SUEE2503000076PV",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Approved PV Inverter List",
+      "models_covered": "MG6RL",
+      "issue_date": "2025-07-29"
+     }
+    ]
+   }
+  },
+  {
+   "model": "Sungrow MG8RL",
+   "brand": "Sungrow",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 8.0,
+   "p_surge_w": 16000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 190.0,
+   "mppt_count": 3,
+   "p_pv_max": 16000.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 40.0,
+   "v_mppt_max": 425.0,
+   "v_start": 50.0,
+   "i_sc_max": 25.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.967,
+   "datasheet_url": "https://info-support.sungrowpower.com/datasheet-materials/c448c833-1a36-49c1-be8c-1a6dca8fefb1.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V3 APAC MEA (2025)",
+   "pk_availability_url": "https://batteriespk.com/product/sungrow-mg8rl-8kw-hybrid-inverter/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116, NRS 097-2-1",
+   "price_pkr": [
+    295000.0,
+    295000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 295000,
+     "source_url": "https://batteriespk.com/product-category/sungrow/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "checked": "2026-12-21",
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "SGS",
+      "cert_number": "SUEE2510000276PV",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Approved PV Inverter List",
+      "models_covered": "MG8RL",
+      "issue_date": "2025-12-08"
+     }
+    ]
+   }
+  },
+  {
+   "model": "Sungrow MG10RL",
+   "brand": "Sungrow",
+   "topology": "hybrid",
+   "export_capable": true,
+   "settings_profile": "generic",
+   "p_rated_kw": 10.0,
+   "p_surge_w": 20000.0,
+   "phase": "single_phase",
+   "v_sys": 48.0,
+   "v_batt_range": [
+    40.0,
+    60.0
+   ],
+   "max_chg_curr_a": 220.0,
+   "mppt_count": 3,
+   "p_pv_max": 20000.0,
+   "v_dc_max": 500.0,
+   "v_mppt_min": 40.0,
+   "v_mppt_max": 425.0,
+   "v_start": 50.0,
+   "i_sc_max": 25.0,
+   "i_mppt_max": 20.0,
+   "eta_inv": 0.967,
+   "datasheet_url": "https://info-support.sungrowpower.com/datasheet-materials/c448c833-1a36-49c1-be8c-1a6dca8fefb1.pdf",
+   "datasheet_page": 2,
+   "datasheet_revision": "V3 APAC MEA (2025)",
+   "pk_availability_url": "https://batteriespk.com/product/sungrow-mg10rl-10kw-hybrid-inverter/",
+   "anti_islanding": true,
+   "anti_islanding_evidence": "Official datasheet grid compliance row: IEC 62116, NRS 097-2-1",
+   "price_pkr": [
+    380000.0,
+    380000.0
+   ],
+   "price_sources": [
+    {
+     "price_pkr": 380000,
+     "source_url": "https://batteriespk.com/product-category/sungrow/",
+     "source_type": "retailer",
+     "date_seen": "2026-12-21"
+    }
+   ],
+   "auto_select": true,
+   "certification": {
+    "verified": true,
+    "checked": "2026-12-21",
+    "evidence": [
+     {
+      "standard": "NRS 097-2-1",
+      "lab": "SGS",
+      "cert_number": "SUEE2510000276PV",
+      "issuer_url": "https://www.capetown.gov.za/media/txwbn0ur/approved-photovoltaic-pv-inverter-list.pdf",
+      "verification_source": "City of Cape Town Approved PV Inverter List",
+      "models_covered": "MG10RL",
+      "issue_date": "2025-12-08"
+     }
+    ]
+   }
   }
  ]
 }
