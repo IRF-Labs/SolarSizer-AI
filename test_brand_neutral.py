@@ -190,7 +190,7 @@ class TestRightSizedAlternatives(unittest.TestCase):
         cap = view["spec"]["right_size_cap_kw"]
         smallest = min(float(m["p_rated_kw"]) for m in view["models"]
                        if m.get("compatible") or m["failed_checks"] == ["OVERSIZED"])
-        self.assertEqual(cap, round(max(2.0 * view["spec"]["min_ac_kw"], 1.25 * smallest), 2))
+        self.assertEqual(cap, round(max(1.5 * view["spec"]["min_ac_kw"], 1.25 * smallest), 2))
         for m in view["models"]:
             if m["compatible"]:
                 self.assertLessEqual(float(m["p_rated_kw"]), cap)
@@ -231,3 +231,15 @@ class TestBestValue(unittest.TestCase):
         view = eng.compatible_inverters(_lahore_kwargs())
         self.assertTrue(all(m["certified"] is False for m in view["models"]))
         self.assertIsNone(best_value_model(view["models"]))
+
+
+class TestValueOrder(unittest.TestCase):
+
+    def test_best_value_order_quality_for_price_row_by_row(self):
+        ms = [_m("Cheap low eff", "A", [125000, 145000], eta=0.95, kw=6.2, certified=False),
+              _m("Good value", "B", [177500, 215000], eta=0.962, kw=6.0, certified=False),
+              _m("Dear", "C", [244000, 251000], eta=0.976, kw=6.6, certified=False),
+              _m("Certified", "D", [185000, 209000], eta=0.961, kw=6.0, certified=True),
+              _m("No price", "E", None, eta=0.97, kw=6.0, certified=False)]
+        order = [m["model"] for m in sort_models(ms, "Best Value")]
+        self.assertEqual(order, ["Certified", "Good value", "Dear", "Cheap low eff", "No price"])

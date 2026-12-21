@@ -3890,6 +3890,25 @@ INVERTER_CHOICE_CSS = """
 [class*="st-key-bn_card_"]:hover { border-color: var(--ss-green2); box-shadow: var(--ss-shadow); }
 [class*="st-key-bn_card_sel_"] { border: 2px solid var(--ss-green); background: var(--ss-gbg); }
 [data-testid="stColumn"]:has([class*="st-key-bn_card_"]) > div { height: 100%; }
+/* Cards in a row line up: the details block grows, the button and links sit at the bottom of every card. */
+[class*="st-key-bn_card_"] { display: flex !important; flex-direction: column !important; }
+[class*="st-key-bn_card_"] > [data-testid="stElementContainer"]:first-child { flex: 1 1 auto; }
+.st-key-bn_grid [data-testid="stHorizontalBlock"] { align-items: stretch !important; }
+.st-key-bn_grid [data-testid="stColumn"]:has([class*="st-key-bn_card_"]) { display: flex !important; flex-direction: column !important; }
+.st-key-bn_grid [data-testid="stColumn"]:has([class*="st-key-bn_card_"]) > div { flex: 1 1 auto; display: flex !important; flex-direction: column !important; }
+.st-key-bn_grid [class*="st-key-bn_card_"] { flex: 1 1 auto; }
+[class*="st-key-bn_links_"] { height: 44px; align-items: center !important; flex-wrap: nowrap !important; }
+[class*="st-key-bn_links_"] [data-testid="stMarkdownContainer"],
+[class*="st-key-bn_links_"] [data-testid="stMarkdownContainer"] p { margin: 0 !important; padding: 0 !important; line-height: 1 !important; }
+@media (min-width: 641px) {
+    .bn-price, .bn-price-na { height: 1.9rem; display: flex; align-items: center; }
+}
+.bn-ds-none { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; font-weight: 700; color: var(--ss-mut); }
+[class*="st-key-bn_links_"] .stLinkButton [data-testid="stIconMaterial"] { color: var(--ss-green) !important; }
+@media (min-width: 641px) {
+    .bn-model { min-height: 2.6em; }
+    .bn-facts { flex-wrap: nowrap; }
+}
 .bn-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .bn-brand { font-size: 0.74rem; font-weight: 800; color: var(--ss-mut); text-transform: uppercase; letter-spacing: 0.07em; }
 .bn-model { font-size: 1.02rem; font-weight: 800; color: var(--ss-ink); margin-top: 2px; line-height: 1.3; overflow-wrap: anywhere; }

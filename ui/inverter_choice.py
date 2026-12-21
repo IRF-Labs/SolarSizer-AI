@@ -107,6 +107,20 @@ def best_value_model(models: list[dict[str, Any]]) -> str | None:
     return str(best.get("model"))
 
 
+def value_rank(m: dict[str, Any]) -> tuple[int, float]:
+    """Quality for the price, best first: independently certified models at the efficiency bar, then other models at
+    the bar, then priced models below it, then unpriced ones. Within a group: PKR per kW divided by efficiency (the
+    most rated output per rupee first); unpriced models by efficiency."""
+    eta = float(m.get("eta_inv") or 0.0)
+    pair = price_pair(m)
+    if pair and _num(m.get("p_rated_kw")) and eta > 0:
+        score = (sum(pair) / 2.0) / float(m["p_rated_kw"]) / eta
+        if eta >= RECOMMEND_MIN_EFFICIENCY:
+            return (0 if m.get("certified") is True else 1, score)
+        return (2, score)
+    return (3, -eta)
+
+
 def badges(models: list[dict[str, Any]]) -> dict[str, list[str]]:
     """Factual badges from datasheet and price numbers only: 'Lowest Price' (lowest low price among priced compatible
     models) and 'Highest Efficiency (x%)' (highest datasheet efficiency among compatible models). A badge is given
@@ -143,12 +157,7 @@ def sort_models(models: list[dict[str, Any]], by: str) -> list[dict[str, Any]]:
     if by == "Rating":
         return sorted(models, key=lambda m: (float(m.get("p_rated_kw") or 0.0), name(m)))
     if by == "Best Value":
-        bv = best_value_model(models)
-        return sorted(models, key=lambda m: (
-            0 if str(m.get("model")) == bv else 1,
-            ((sum(price_pair(m)) / 2.0) / float(m["p_rated_kw"])) if (price_pair(m) and _num(m.get("p_rated_kw")))
-            else float("inf"),
-            name(m)))
+        return sorted(models, key=lambda m: value_rank(m) + (name(m),))
     return sorted(models, key=lambda m: ((0, sum(price_pair(m)) / 2.0) if price_pair(m) else (1, 0.0), name(m)))
 
 
@@ -246,7 +255,6 @@ def _render_card(m: dict[str, Any], tags: list[str], chosen: str | None, can_cho
     facts = [f"{float(m['p_rated_kw']):g} kW"] if _num(m.get("p_rated_kw")) else []
     if _num(eta):
         facts.append(f"Efficiency {float(eta) * 100:.1f}%")
-    facts.append("All 8 stages pass")
     pair = price_pair(m)
     facts_html = "".join(f'<span class="bn-fact">{html.escape(f)}</span>' for f in facts)
     tags_html = "".join(f'<span class="bn-badge">{svg_icon("check", 12, "currentColor")}{html.escape(t)}</span>'
@@ -277,17 +285,23 @@ def _render_card(m: dict[str, Any], tags: list[str], chosen: str | None, can_cho
         url = first_url(m.get("datasheet_url"))
         sources = [s for s in (_catalog_entry(name).get("price_sources") or []) if isinstance(s, dict)
                    and str(s.get("source_url") or "").startswith("http")]
-        if url or sources:
-            with st.container(horizontal=True, key=f"bn_links_{_slug(name)}"):
-                if url:
-                    st.link_button("Datasheet", url, type="tertiary", key=f"bn_ds_{_slug(name)}")
-                if sources:
-                    with st.popover(f"Price Sources ({len(sources)})", type="tertiary", key=f"bn_src_{_slug(name)}"):
-                        for s in sources:
-                            host = re.sub(r"^https?://(www\.)?", "", str(s["source_url"])).split("/")[0]
-                            seen = price_date_text(s.get("date_seen"))
-                            amount = f"PKR {float(s['price_pkr']):,.0f}" if _num(s.get("price_pkr")) else ""
-                            st.markdown(f"[{host}]({s['source_url']}) · {amount} · seen {seen}")
+        with st.container(horizontal=True, key=f"bn_links_{_slug(name)}"):
+            if url:
+                st.link_button("Datasheet", url, type="tertiary", icon=":material/check_circle:",
+                               key=f"bn_ds_{_slug(name)}", help="Official datasheet")
+            else:
+                st.markdown(
+                    f'<span class="bn-ds-none" title="No datasheet link on record">'
+                    f'{svg_icon("x", 16, "#DC2626")}Datasheet</span>',
+                    unsafe_allow_html=True,
+                )
+            if sources:
+                with st.popover(f"Price Sources ({len(sources)})", type="tertiary", key=f"bn_src_{_slug(name)}"):
+                    for s in sources:
+                        host = re.sub(r"^https?://(www\.)?", "", str(s["source_url"])).split("/")[0]
+                        seen = price_date_text(s.get("date_seen"))
+                        amount = f"PKR {float(s['price_pkr']):,.0f}" if _num(s.get("price_pkr")) else ""
+                        st.markdown(f"[{host}]({s['source_url']}) · {amount} · seen {seen}")
 
 
 def render_inverter_choice(result: dict[str, Any]) -> None:
