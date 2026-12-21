@@ -3903,6 +3903,7 @@ INVERTER_CHOICE_CSS = """
 @media (min-width: 641px) {
     .bn-price, .bn-price-na { height: 1.9rem; display: flex; align-items: center; }
 }
+.bn-cert { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; color: var(--ss-green); letter-spacing: 0.04em; }
 .bn-ds-none { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; font-weight: 700; color: var(--ss-mut); }
 [class*="st-key-bn_links_"] .stLinkButton [data-testid="stIconMaterial"] { color: var(--ss-green) !important; }
 @media (min-width: 641px) {

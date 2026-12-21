@@ -136,7 +136,10 @@ class TestCompatibleSectionInApp(unittest.TestCase):
         self.assertGreaterEqual(len(brands), 2)
         self.assertIn(f"{len(compat)} Compatible Models · {len(brands)} Brands", md)
         choose = [b for b in at.button if b.label == "Choose This Model"]
-        self.assertEqual(len(choose), len(compat))
+        certified = [m for m in compat if m.get("certified")]
+        self.assertTrue(certified)
+        # the page opens on the internationally certified category when any certified model fits
+        self.assertEqual(len(choose), len(certified))
         n_bad = len(view["models"]) - len(compat)
         self.assertIn(f"Not Compatible With This Design ({n_bad})", [e.label for e in at.expander])
         self.assertIn("In your quote:</b> Inverter, 3-phase hybrid", md)
@@ -212,9 +215,10 @@ class TestBestValue(unittest.TestCase):
         self.assertIn("Recommended: Best Value", b["B 10"])
         self.assertNotIn("Recommended: Best Value", b.get("C 8", []))
         self.assertEqual(sort_models(ms, "Best Value")[0]["model"], "B 10")
-        # within 3 % per kW the higher efficiency wins
+        # price per kW is weighed by efficiency: 380,000 / 0.965 beats 390,000 / 0.975 (39,378 vs 40,000 per kW)
         close = [_m("E", "E", [380000, 380000], eta=0.965, kw=10.0), _m("F", "F", [390000, 390000], eta=0.975, kw=10.0)]
-        self.assertEqual(best_value_model(close), "F")
+        self.assertEqual(best_value_model(close), "E")
+        self.assertEqual(sort_models(close, "Best Value")[0]["model"], best_value_model(close))
         # below the 96 % quality bar a cheaper model is listed but never recommended
         bar = [_m("G", "G", [125000, 145000], eta=0.95, kw=6.2), _m("H", "H", [185000, 209000], eta=0.961, kw=6.0),
                _m("I", "I", [177500, 215000], eta=0.962, kw=6.0)]
@@ -224,13 +228,19 @@ class TestBestValue(unittest.TestCase):
         self.assertEqual(best_value_model(uncert), None)  # only one certified priced model: nothing to compare
         self.assertEqual(best_value_model(uncert + [_m("L", "L", [350000, 350000], eta=0.97, kw=10.0)]), "K")
 
-    def test_catalog_has_no_recommendation_until_certification_is_recorded(self):
+    def test_recommendation_goes_only_to_certified_models(self):
         import solarsizer_engine as eng
         from ui.inverter_choice import best_value_model
 
         view = eng.compatible_inverters(_lahore_kwargs())
-        self.assertTrue(all(m["certified"] is False for m in view["models"]))
-        self.assertIsNone(best_value_model(view["models"]))
+        bv = best_value_model(view["models"])
+        self.assertIsNotNone(bv)
+        chosen = [m for m in view["models"] if m["model"] == bv][0]
+        self.assertTrue(chosen["certified"])
+        self.assertGreaterEqual(float(chosen["eta_inv"]), 0.96)
+        for m in view["models"]:
+            if m["compatible"] and not m["certified"]:
+                self.assertNotEqual(m["model"], bv)
 
 
 class TestValueOrder(unittest.TestCase):
