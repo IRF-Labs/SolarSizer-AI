@@ -244,12 +244,23 @@ def _negative_at(text: str, idx: int) -> bool:
     return k < 0 or not text[k].isdigit()
 
 
+def _city_aliases(name: str) -> list[str]:
+    """Names a customer may type for a city: the full name, the name before brackets, and the bracketed name
+    (e.g. "Mingora (Swat)" -> Mingora, Swat; "Nawabshah (Shaheed Benazirabad)" -> Nawabshah, Shaheed Benazirabad)."""
+    m = re.match(r"^\s*(.*?)\s*\((.*?)\)\s*$", name)
+    return [name] + ([m.group(1), m.group(2)] if m else [])
+
+
+def _city_pattern(name: str) -> str:
+    return "|".join(rf"\b{re.escape(a)}\b" for a in _city_aliases(name))
+
+
 def _clean_city(city_value: Any, cities: dict[str, dict[str, Any]]) -> str | None:
     if not isinstance(city_value, str):
         return None
     value = city_value.strip().casefold()
     for name in cities:
-        if name.casefold() == value:
+        if value in (a.casefold() for a in _city_aliases(name)):
             return name
     return None
 
@@ -607,7 +618,7 @@ _NO = r"(?:no|nope|nah|nahi|nahin|na|nai|bilkul nahi|n)"
 
 # Question text per field (also used to detect what the previous assistant turn asked)
 _PROMPTS_EN = {
-    "city": "City (Lahore, Quetta, Islamabad, Karachi, Multan, Peshawar, Hyderabad or Faisalabad)?",
+    "city": "Which city is the house or shop in?",
     "connection_phase": "Is the house wiring/connection single-phase or three-phase?",
     "system_mode": "Which system: hybrid (solar + grid + battery), on-grid (no battery) or off-grid (no grid at all)?",
     "usage": "Monthly electricity units (kWh), e.g. \"600 units\". A PKR bill amount alone is not enough.",
@@ -620,7 +631,7 @@ _PROMPTS_EN = {
     "approved_kw": "What export capacity (kW) has your DISCO formally approved?",
 }
 _PROMPTS_RU = {
-    "city": "Shehar (Lahore, Quetta, Islamabad, Karachi, Multan, Peshawar, Hyderabad ya Faisalabad)?",
+    "city": "Ghar ya dukaan kis shehar mein hai?",
     "connection_phase": "Ghar ki wiring/connection single-phase hai ya three-phase?",
     "system_mode": "Kaunsa system: hybrid (solar + grid + battery), on-grid (battery ke baghair) ya off-grid (grid bilkul nahi)?",
     "usage": "Mahana bijli units (kWh), maslan \"600 units\". Sirf PKR bill kafi nahi.",
@@ -649,6 +660,9 @@ _H_BK_OFF_GRID = {
 }
 # Which inverter topologies can serve each system mode (a hybrid inverter can also run off-grid).
 _TOPOLOGIES_FOR_MODE = {"on_grid": ("on_grid",), "hybrid": ("hybrid",), "off_grid": ("hybrid", "off_grid")}
+# Tap options for the city question: the largest cities; every other supported city can be typed.
+TAP_CITIES = ("Lahore", "Karachi", "Islamabad", "Quetta", "Multan", "Peshawar", "Hyderabad", "Faisalabad")
+
 # Cities without verified climate data in the engine, mapped to the nearest listed city with a similar
 # climate (None = no listed city is a safe stand-in, e.g. very cold northern areas).
 UNLISTED_CITY_HINTS: dict[str, str | None] = {
@@ -671,8 +685,13 @@ UNLISTED_CITY_HINTS: dict[str, str | None] = {
 
 def _unlisted_city_note(text: str, roman_urdu: bool) -> str:
     """Explain why a named city is not accepted and suggest the nearest listed one (empty if none named)."""
+    import app as app_module
+
     found = None
+    supported = {c.casefold() for c in app_module.CITIES}
     for name in sorted(UNLISTED_CITY_HINTS, key=len, reverse=True):
+        if name.casefold() in supported or any(name.casefold() in c for c in supported):
+            continue  # now supported with its own climate data
         if re.search(rf"\b{re.escape(name)}\b", text, re.I):
             found = name
             break
@@ -898,7 +917,7 @@ def _rule_extract(messages: list[dict[str, Any]], cities: dict[str, Any]) -> dic
     out: dict[str, Any] = {}
 
     # City: last supported city named
-    city_pats = {name: rf"\b{re.escape(name)}\b" for name in cities}
+    city_pats = {name: _city_pattern(name) for name in cities}
     out["city"] = _last_match(city_pats, joined, skip_negated=True)  # "Lahore, not Quetta" / "Quetta nahi"
 
     out["connection_phase"] = _last_match({
@@ -1112,7 +1131,7 @@ def _clean_llm(llm: Any, cities: dict[str, Any], user_text: str) -> dict[str, An
     out: dict[str, Any] = {}
     city = raw.get("city")
     if isinstance(city, str):
-        hits = [name for name in cities if re.search(rf"\b{re.escape(name)}\b", city, re.I)]
+        hits = [name for name in cities if re.search(_city_pattern(name), city, re.I)]
         out["city"] = hits[0] if len(hits) == 1 else None
     else:
         out["city"] = None
@@ -1266,7 +1285,7 @@ def _quick_replies(missing: list[str], roman_urdu: bool, cities: dict[str, Any],
     ru = False
     you = "Aap chun lein" if ru else "You choose"
     groups: dict[str, tuple[str, list[tuple[str, str]]]] = {
-        "city": ("Shehar" if ru else "City", [(c, c) for c in cities]),
+        "city": ("Shehar" if ru else "City", [(c, c) for c in TAP_CITIES if c in cities]),
         "system_mode": ("System" if ru else "System", [
             ("Hybrid", "hybrid"), ("On-grid", "on-grid"), ("Off-grid", "off-grid"),
             (you, "System: aap chun lein" if ru else "System: you choose")]),

@@ -75,7 +75,7 @@ class TestFormChatParity(unittest.TestCase):
         # Reference model GoodWe GW8K-ET-L-G10: 7 x 580 W array and 10.24 kWh battery; savings net of O&M on the
         # compatible-model price range (no model chosen).
         self.assertEqual(form_res["design"]["inverter"]["selected_model"], "GoodWe GW8K-ET-L-G10")
-        self.assertAlmostEqual(form_res["design"]["financials"]["S_1"], 301576.0, delta=1.0)
+        self.assertAlmostEqual(form_res["design"]["financials"]["S_1"], 302519.0, delta=1.0)
         self.assertAlmostEqual(form_res["design"]["strings"]["P_pv_real_final"], 4.06, places=2)
         self.assertAlmostEqual(form_res["design"]["battery"]["E_batt_real"], 10.24, places=2)
 
@@ -213,7 +213,7 @@ class TestUiHelpersAndPages(unittest.TestCase):
     def test_plain_autofix_and_date_payback_formatting(self) -> None:
         quetta = app_module.run_preset("Quetta Winter Overvoltage Auto-Fix (Demo Moment)")
         sent = plain_autofix_sentence(quetta["fixes_applied"][0], quetta)
-        self.assertIn("\u221215 \u00b0C", sent)
+        self.assertIn(app_module.QUETTA_TMIN_LABEL, sent)  # the city table's cold design minimum, not rounded
         self.assertIn("500 V", sent)
         self.assertIn("2 strings of 5", sent)
         self.assertEqual(format_price_date("2026-12-17"), "17 Dec 2026")
@@ -284,7 +284,7 @@ class TestUiHelpersAndPages(unittest.TestCase):
         res = at.session_state.latest_result
         self.assertIsNotNone(res)
         self.assertEqual(res["status"], "ok")
-        self.assertAlmostEqual(res["design"]["financials"]["S_1"], 301576.0, delta=1.0)
+        self.assertAlmostEqual(res["design"]["financials"]["S_1"], 302519.0, delta=1.0)
         md_all = " ".join(m.value for m in at.markdown)
         # No model chosen: the Overview tile names the specification and the compatible-model count, never one brand.
         n_ok = res["inverter_choice"]["compatible_count"]
@@ -367,10 +367,12 @@ class TestUiHelpersAndPages(unittest.TestCase):
     def test_unlisted_city_gets_a_clear_note(self) -> None:
         import agent
 
-        reply, result = agent.handle_chat_turn("Sukkur, 500 units", [{"role": "user", "content": "Sukkur, 500 units"}])
+        reply, result = agent.handle_chat_turn("Gwadar, 500 units", [{"role": "user", "content": "Gwadar, 500 units"}])
         self.assertIsNone(result)
-        self.assertIn("Sukkur is not in our verified city list", reply)
-        self.assertIn("Hyderabad", reply)
+        self.assertIn("Gwadar is not in our verified city list", reply)
+        self.assertIn("Karachi", reply)
+        sukkur, res = agent.handle_chat_turn("Sukkur, 500 units", [{"role": "user", "content": "Sukkur, 500 units"}])
+        self.assertNotIn("not in our verified city list", sukkur)  # Sukkur now has its own climate data
         reply2, _ = agent.handle_chat_turn("Skardu, 300 units", [{"role": "user", "content": "Skardu, 300 units"}])
         self.assertIn("cannot design for it yet", reply2)
 
@@ -379,7 +381,7 @@ class TestUiHelpersAndPages(unittest.TestCase):
 
         ex = get_home_example_cached()
         self.assertEqual(ex["result"]["status"], "ok")
-        self.assertAlmostEqual(ex["result"]["design"]["financials"]["S_1"], 301576.0, delta=1.0)
+        self.assertAlmostEqual(ex["result"]["design"]["financials"]["S_1"], 302519.0, delta=1.0)
         self.assertEqual(ex["card"]["n_hard"], 31)
         self.assertEqual(ex["card"]["n_adv"], 3)
         n_cities, t_lo, t_hi = get_city_temp_range()
@@ -398,7 +400,7 @@ class TestUiHelpersAndPages(unittest.TestCase):
                          "Open Calculator", "Start Chatting", "See Results", "Open Demos"):
             self.assertIn(expected, labels, f"Missing Home button: {expected}")
         md_all = " ".join(m.value for m in at.markdown)
-        self.assertIn("PKR 301,576", md_all)
+        self.assertIn("PKR 302,519", md_all)
         self.assertIn("31 passed", md_all)
         self.assertIn("3 advisories", md_all)
 

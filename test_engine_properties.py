@@ -814,9 +814,8 @@ class TestCityData(DesignRuleCase):
         q40, q42 = dict(CITIES["Quetta"], T_amb_max=40.0), CITIES["Quetta"]
         # 150 V MPPT minimum: 4 x 580 W reach 150.6 V hot Vmp at 40 C but fall just below 150 V at 42 C, so the hotter
         # (PVGIS) maximum needs one more panel per string on these models; every other window is unchanged.
-        min_plus_one = {"Knox G4 10K/15kpV (Xerox G4 10kW)", "Knox G4 Pro 8K/12kpV (Xerox G4 Pro)",
-                        "Knox G4 Pro 13K/20kpV (Xerox G4 Pro)", "Knox G4 Pro 15K/23kpV (Xerox G4 Pro)",
-                        "GoodWe GW8K-ET-L-G10", "GoodWe GW10K-ET-L-G10", "GoodWe GW12K-ET-L-G10", "GoodWe GW15K-ET-L-G10"}
+        min_plus_one = {inv["model"] for inv in INVERTER_CATALOG if inv["v_mppt_min"] == 150.0}
+        self.assertGreaterEqual(len(min_plus_one), 8)
         for inv in INVERTER_CATALOG:
             s40, _ = size_strings({"N_mod": 10}, PANEL_580W, inv, q40)
             s42, _ = size_strings({"N_mod": 10}, PANEL_580W, inv, q42)
@@ -1543,3 +1542,24 @@ class TestLargeBatteryCables(unittest.TestCase):
         brk = res["design"]["bos"]["protection"]["bat_breaker"]["rating_a"]
         self.assertGreaterEqual(bc["i_z"], brk)
         self.assertTrue([c for c in res["checks"] if c["id"] == "C6.1"][0]["passed"])
+
+
+class TestMoreCitiesAndLargeSystems(unittest.TestCase):
+
+    def test_new_cities_design_with_their_own_climate(self):
+        for city in ("Rawalpindi", "Sukkur", "Murree", "Chitral", "Zhob", "Mingora (Swat)"):
+            res = run_design_pipeline(**_kwargs(city, "hybrid", "single_phase", "LFP", bill_kwh_month=500.0))
+            self.assertEqual(res["status"], "ok", city)
+            c31 = [c for c in res["checks"] if c["id"] == "C3.1"][0]
+            self.assertIn(f"{CITIES[city]['T_min']:g} C", c31["message"].replace(".0 C", " C"), city)
+            self.assertTrue(c31["passed"], city)
+
+    def test_large_daytime_system_without_battery(self):
+        k = _kwargs("Karachi", "on_grid", "three_phase", "LFP", bill_kwh_month=12000.0)
+        k.update(export_wanted=True, sanctioned_load_kw=80.0, profile="commercial")
+        res = run_design_pipeline(**k)
+        self.assertEqual(res["status"], "ok")
+        inv = res["design"]["inverter"]
+        self.assertGreaterEqual(float(inv["p_rated_kw"]), 35.0)
+        self.assertLessEqual(float(inv["p_rated_kw"]), 80.0)
+        self.assertIsNone(res["design"]["battery"])

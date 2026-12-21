@@ -1,0 +1,509 @@
+{
+ "as_of": "2026-12-21",
+ "cities": [
+  {
+   "name": "Rawalpindi",
+   "country": "PK",
+   "province": "Punjab",
+   "lat": 33.59154,
+   "lon": 73.05372,
+   "elevation_m": 506.0,
+   "Y_annual": 4.53,
+   "Y_winter": 3.53,
+   "T_min": -2.6,
+   "T_amb_max": 46.6,
+   "k_area": 1.7,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station CHAKLALA (RAWALPINDI/ISLAMABAD)",
+    "station_completeness_pct": 95.2,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=33.59154&lon=73.05372&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=33.59154,73.05372"
+   }
+  },
+  {
+   "name": "Sialkot",
+   "country": "PK",
+   "province": "Punjab",
+   "lat": 32.49449,
+   "lon": 74.54156,
+   "elevation_m": 263.0,
+   "Y_annual": 4.25,
+   "Y_winter": 3.06,
+   "T_min": -0.3,
+   "T_amb_max": 46.8,
+   "k_area": 1.66,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station SIALKOT",
+    "station_completeness_pct": 87.8,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=32.49449&lon=74.54156&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=32.49449,74.54156"
+   }
+  },
+  {
+   "name": "Bahawalpur",
+   "country": "PK",
+   "province": "Punjab",
+   "lat": 29.40295,
+   "lon": 71.65235,
+   "elevation_m": 117.0,
+   "Y_annual": 4.74,
+   "Y_winter": 3.69,
+   "T_min": -4.8,
+   "T_amb_max": 49.0,
+   "k_area": 1.55,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station BAHAWALPUR CITY",
+    "station_completeness_pct": 93.1,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=29.40295&lon=71.65235&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=29.40295,71.65235"
+   }
+  },
+  {
+   "name": "Rahim Yar Khan",
+   "country": "PK",
+   "province": "Punjab",
+   "lat": 28.42254,
+   "lon": 70.30342,
+   "elevation_m": 84.0,
+   "Y_annual": 4.9,
+   "Y_winter": 4.16,
+   "T_min": -1.0,
+   "T_amb_max": 50.2,
+   "k_area": 1.51,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station KHANPUR",
+    "station_completeness_pct": 92.8,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=28.42254&lon=70.30342&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=28.42254,70.30342"
+   }
+  },
+  {
+   "name": "Sheikhupura",
+   "country": "PK",
+   "province": "Punjab",
+   "lat": 31.70853,
+   "lon": 73.9864,
+   "elevation_m": 208.0,
+   "Y_annual": 4.31,
+   "Y_winter": 3.18,
+   "T_min": -0.6,
+   "T_amb_max": 47.0,
+   "k_area": 1.63,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station LAHORE CITY",
+    "station_completeness_pct": 92.3,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=31.70853&lon=73.9864&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=31.70853,73.9864"
+   }
+  },
+  {
+   "name": "Chiniot",
+   "country": "PK",
+   "province": "Punjab",
+   "lat": 31.73095,
+   "lon": 72.98342,
+   "elevation_m": 184.0,
+   "Y_annual": 4.38,
+   "Y_winter": 3.23,
+   "T_min": -2.3,
+   "T_amb_max": 50.0,
+   "k_area": 1.63,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station FAISALABAD",
+    "station_completeness_pct": 92.2,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=31.73095&lon=72.98342&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=31.73095,72.98342"
+   }
+  },
+  {
+   "name": "Jhelum",
+   "country": "PK",
+   "province": "Punjab",
+   "lat": 32.92922,
+   "lon": 73.72586,
+   "elevation_m": 230.0,
+   "Y_annual": 4.36,
+   "Y_winter": 3.31,
+   "T_min": -3.7,
+   "T_amb_max": 49.3,
+   "k_area": 1.68,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station JHELUM",
+    "station_completeness_pct": 92.5,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=32.92922&lon=73.72586&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=32.92922,73.72586"
+   }
+  },
+  {
+   "name": "Murree",
+   "country": "PK",
+   "province": "Punjab",
+   "lat": 33.90568,
+   "lon": 73.39267,
+   "elevation_m": 2141.0,
+   "Y_annual": 4.62,
+   "Y_winter": 3.88,
+   "T_min": -9.5,
+   "T_amb_max": 34.0,
+   "k_area": 1.71,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station MURREE",
+    "station_completeness_pct": 93.0,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=33.90568&lon=73.39267&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=33.90568,73.39267"
+   }
+  },
+  {
+   "name": "Sukkur",
+   "country": "PK",
+   "province": "Sindh",
+   "lat": 27.70075,
+   "lon": 68.86631,
+   "elevation_m": 65.0,
+   "Y_annual": 4.92,
+   "Y_winter": 4.25,
+   "T_min": 0.0,
+   "T_amb_max": 50.5,
+   "k_area": 1.49,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station ROHRI (SUKKUR)",
+    "station_completeness_pct": 86.8,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=27.70075&lon=68.86631&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=27.70075,68.86631"
+   }
+  },
+  {
+   "name": "Nawabshah (Shaheed Benazirabad)",
+   "country": "PK",
+   "province": "Sindh",
+   "lat": 26.24529,
+   "lon": 68.40402,
+   "elevation_m": 33.0,
+   "Y_annual": 5.01,
+   "Y_winter": 4.24,
+   "T_min": -3.5,
+   "T_amb_max": 52.2,
+   "k_area": 1.45,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station NAWABSHAH",
+    "station_completeness_pct": 91.0,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=26.24529&lon=68.40402&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=26.24529,68.40402"
+   }
+  },
+  {
+   "name": "Jacobabad",
+   "country": "PK",
+   "province": "Sindh",
+   "lat": 28.28131,
+   "lon": 68.43644,
+   "elevation_m": 60.0,
+   "Y_annual": 4.87,
+   "Y_winter": 4.2,
+   "T_min": -1.0,
+   "T_amb_max": 52.5,
+   "k_area": 1.51,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station SHAHBAZ AB (JACOBABAD)",
+    "station_completeness_pct": 91.4,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=28.28131&lon=68.43644&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=28.28131,68.43644"
+   }
+  },
+  {
+   "name": "Mingora (Swat)",
+   "country": "PK",
+   "province": "Khyber Pakhtunkhwa",
+   "lat": 34.77254,
+   "lon": 72.36077,
+   "elevation_m": 929.0,
+   "Y_annual": 4.54,
+   "Y_winter": 3.53,
+   "T_min": -4.0,
+   "T_amb_max": 45.0,
+   "k_area": 1.73,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station SAIDU SHARIF (SWAT)",
+    "station_completeness_pct": 93.0,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=34.77254&lon=72.36077&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=34.77254,72.36077"
+   }
+  },
+  {
+   "name": "Abbottabad",
+   "country": "PK",
+   "province": "Khyber Pakhtunkhwa",
+   "lat": 34.14361,
+   "lon": 73.21327,
+   "elevation_m": 1232.0,
+   "Y_annual": 4.56,
+   "Y_winter": 3.67,
+   "T_min": -6.0,
+   "T_amb_max": 40.0,
+   "k_area": 1.7,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station KAKUL (ABBOTTABAD)",
+    "station_completeness_pct": 93.1,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=34.14361&lon=73.21327&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=34.14361,73.21327"
+   }
+  },
+  {
+   "name": "Dera Ismail Khan",
+   "country": "PK",
+   "province": "Khyber Pakhtunkhwa",
+   "lat": 31.82753,
+   "lon": 70.90909,
+   "elevation_m": 174.0,
+   "Y_annual": 4.5,
+   "Y_winter": 3.52,
+   "T_min": -4.9,
+   "T_amb_max": 49.0,
+   "k_area": 1.64,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station D I KHAN",
+    "station_completeness_pct": 91.6,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=31.82753&lon=70.90909&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=31.82753,70.90909"
+   }
+  },
+  {
+   "name": "Kohat",
+   "country": "PK",
+   "province": "Khyber Pakhtunkhwa",
+   "lat": 33.59671,
+   "lon": 71.43999,
+   "elevation_m": 521.0,
+   "Y_annual": 4.55,
+   "Y_winter": 3.77,
+   "T_min": -1.7,
+   "T_amb_max": 47.5,
+   "k_area": 1.7,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station PESHAWAR INTL",
+    "station_completeness_pct": 84.1,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=33.59671&lon=71.43999&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=33.59671,71.43999"
+   }
+  },
+  {
+   "name": "Chitral",
+   "country": "PK",
+   "province": "Khyber Pakhtunkhwa",
+   "lat": 35.85089,
+   "lon": 71.79019,
+   "elevation_m": 1495.0,
+   "Y_annual": 4.71,
+   "Y_winter": 3.37,
+   "T_min": -8.7,
+   "T_amb_max": 42.7,
+   "k_area": 1.74,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station CHITRAL",
+    "station_completeness_pct": 93.1,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=35.85089&lon=71.79019&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=35.85089,71.79019"
+   }
+  },
+  {
+   "name": "Khuzdar",
+   "country": "PK",
+   "province": "Balochistan",
+   "lat": 27.80001,
+   "lon": 66.61665,
+   "elevation_m": 1218.0,
+   "Y_annual": 5.28,
+   "Y_winter": 4.39,
+   "T_min": -3.5,
+   "T_amb_max": 45.5,
+   "k_area": 1.5,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station KHUZDAR",
+    "station_completeness_pct": 93.1,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=27.80001&lon=66.61665&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=27.80001,66.61665"
+   }
+  },
+  {
+   "name": "Zhob",
+   "country": "PK",
+   "province": "Balochistan",
+   "lat": 31.33971,
+   "lon": 69.4477,
+   "elevation_m": 1408.0,
+   "Y_annual": 5.22,
+   "Y_winter": 4.37,
+   "T_min": -10.0,
+   "T_amb_max": 49.0,
+   "k_area": 1.62,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station ZHOB",
+    "station_completeness_pct": 92.4,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=31.33971&lon=69.4477&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=31.33971,69.4477"
+   }
+  },
+  {
+   "name": "Sibi",
+   "country": "PK",
+   "province": "Balochistan",
+   "lat": 29.55001,
+   "lon": 67.88334,
+   "elevation_m": 141.0,
+   "Y_annual": 4.89,
+   "Y_winter": 4.19,
+   "T_min": -4.5,
+   "T_amb_max": 53.0,
+   "k_area": 1.55,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station SIBI",
+    "station_completeness_pct": 91.6,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=29.55001&lon=67.88334&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=29.55001,67.88334"
+   }
+  },
+  {
+   "name": "Hub",
+   "country": "PK",
+   "province": "Balochistan",
+   "lat": 25.02093,
+   "lon": 66.87728,
+   "elevation_m": 23.0,
+   "Y_annual": 4.86,
+   "Y_winter": 3.41,
+   "T_min": 5.0,
+   "T_amb_max": 44.3,
+   "k_area": 1.42,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station KARACHI JINNAH INTL",
+    "station_completeness_pct": 94.4,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=25.02093&lon=66.87728&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=25.02093,66.87728"
+   }
+  },
+  {
+   "name": "Muzaffarabad",
+   "country": "PK",
+   "province": "Azad Jammu and Kashmir",
+   "lat": 34.37348,
+   "lon": 73.47024,
+   "elevation_m": 740.0,
+   "Y_annual": 4.46,
+   "Y_winter": 3.51,
+   "T_min": -3.1,
+   "T_amb_max": 41.6,
+   "k_area": 1.72,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station BALAKOT",
+    "station_completeness_pct": 93.2,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=34.37348&lon=73.47024&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=34.37348,73.47024"
+   }
+  },
+  {
+   "name": "Quetta",
+   "country": "PK",
+   "province": "Balochistan",
+   "lat": 30.19163,
+   "lon": 67.00076,
+   "elevation_m": 1674.0,
+   "Y_annual": 5.32,
+   "Y_winter": 4.64,
+   "T_min": -13.5,
+   "T_amb_max": 42.0,
+   "k_area": 1.57,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station QUETTA",
+    "station_completeness_pct": 92.2,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=30.19163&lon=67.00076&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=30.19163,67.00076"
+   }
+  },
+  {
+   "name": "Lahore",
+   "country": "PK",
+   "province": "Punjab",
+   "lat": 31.56568,
+   "lon": 74.31418,
+   "elevation_m": 212.0,
+   "Y_annual": 4.2,
+   "Y_winter": 3.11,
+   "T_min": -0.6,
+   "T_amb_max": 47.0,
+   "k_area": 1.63,
+   "coastal": false,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station LAHORE CITY",
+    "station_completeness_pct": 92.3,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=31.56568&lon=74.31418&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=31.56568,74.31418"
+   }
+  },
+  {
+   "name": "Karachi",
+   "country": "PK",
+   "province": "Sindh",
+   "lat": 24.85468,
+   "lon": 67.02071,
+   "elevation_m": 7.0,
+   "Y_annual": 4.91,
+   "Y_winter": 3.56,
+   "T_min": 5.0,
+   "T_amb_max": 44.3,
+   "k_area": 1.42,
+   "coastal": true,
+   "source": {
+    "yield": "lower of PVGIS v5.3 (14 % loss, optimal tilt) and Global Solar Atlas PVOUT, divided by 0.95 soiling",
+    "temperatures": "30-year (1996-2025) measured extremes, NOAA GSOD / GHCN-Daily, station KARACHI JINNAH INTL",
+    "station_completeness_pct": 94.4,
+    "pvgis_url": "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc?lat=24.85468&lon=67.02071&peakpower=1&loss=14&pvtechchoice=crystSi&mountingplace=free&optimalinclination=1&aspect=0&outputformat=json",
+    "gsa_url": "https://api.globalsolaratlas.info/data/lta?loc=24.85468,67.02071"
+   }
+  }
+ ]
+}

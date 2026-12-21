@@ -121,6 +121,41 @@ CITIES = {
     "Faisalabad": {"name": "Faisalabad", "Y_annual": 4.55, "Y_winter": 3.20, "T_min": 0.0, "T_amb_max": 48.0, "k_area": 1.61},
 }
 
+
+def _load_more_cities(cities: dict) -> dict:
+    """Add cities from data/cities_pk.json (climate from PVGIS / Global Solar Atlas and 30-year measured station
+    extremes). Cities already in the table keep their verified yields; only their design temperatures are taken from
+    the 30-year station record."""
+    import json as _json
+    import os as _os
+
+    path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "data", "cities_pk.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            rows = _json.load(fh).get("cities", [])
+    except (OSError, ValueError):
+        return cities
+    out = {k: dict(v) for k, v in cities.items()}
+    for r in rows:
+        name = r.get("name")
+        if not name:
+            continue
+        if name in out:
+            out[name]["T_min"] = float(r["T_min"])
+            out[name]["T_amb_max"] = float(r["T_amb_max"])
+            continue
+        row = {k: r[k] for k in ("name", "Y_annual", "Y_winter", "T_min", "T_amb_max", "k_area")}
+        row["country"] = r.get("country", "PK")
+        if r.get("coastal"):
+            row["design_notes"] = [SALT_MIST_NOTE]
+        out[name] = row
+    return out
+
+
+CITIES = _load_more_cities(CITIES)
+# Cold design minimum shown in the Quetta winter demo labels (from the city table, never typed by hand).
+QUETTA_TMIN_LABEL = f"\u2212{abs(CITIES['Quetta']['T_min']):g} \u00b0C"
+
 DEFAULT_LENGTHS_M = {
     "pv_to_inv": 20.0,
     "inv_to_batt": 2.0,
@@ -819,10 +854,10 @@ import logging as _logging
 AVATARS = {"assistant": None, "user": None}
 PRESET_STARTER_PREFIX = "preset:"
 PRESET_STARTER_BUBBLES = {
-    "Quetta Winter Overvoltage Auto-Fix (Demo Moment)": "Demo: Quetta winter, -15 °C",
+    "Quetta Winter Overvoltage Auto-Fix (Demo Moment)": f"Demo: Quetta winter, {QUETTA_TMIN_LABEL}",
 }
 PRESET_PLAIN_LABELS = {
-    "Quetta Winter Overvoltage Auto-Fix (Demo Moment)": "Quetta winter, −15 °C",
+    "Quetta Winter Overvoltage Auto-Fix (Demo Moment)": f"Quetta winter, {QUETTA_TMIN_LABEL}",
     "Quetta Home — 5 kW Voltronic / Veyron (Prog Map Demo)": "Quetta home, 5 kW",
     "Lahore Home — 10 kW 3-Phase Hybrid with LFP": "Lahore home, 10 kW",
     "Quetta Shop — 5 kW 3-Phase On-Grid": "Quetta shop, on-grid",
@@ -844,7 +879,7 @@ def _desktop_pointer_text(result: dict[str, Any]) -> str:
         return "Your design is ready — see **Engineering Dossier** on the right."
     return "This design needs a change before a quote — see **Engineering Dossier** on the right."
 STARTERS = [
-    ("Quetta · −15 °C auto-fix",
+    (f"Quetta · {QUETTA_TMIN_LABEL} auto-fix",
      "preset:Quetta Winter Overvoltage Auto-Fix (Demo Moment)"),
     ("Lahore home · 600 units · 4 h backup",
      "Lahore home, 3 phase, 600 units, hybrid, zero export, 4 hours backup, LFP"),

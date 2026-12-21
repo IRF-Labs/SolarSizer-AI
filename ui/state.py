@@ -8,6 +8,12 @@ import streamlit as st
 
 from solarsizer_engine import run_brand_neutral_design
 
+def _quetta_tmin_label() -> str:
+    import app as app_module
+
+    return app_module.QUETTA_TMIN_LABEL
+
+
 APPLIANCE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
     "Home + AC": [
         {"name": "1.5-ton AC", "wattage": 1500, "qty": 1, "hours_day": 6.0, "is_backup": True, "surge_factor": 2.0},
@@ -43,7 +49,7 @@ APPLIANCE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
 DEMO_CARDS: list[dict[str, Any]] = [
     {
         "preset": "Quetta Winter Overvoltage Auto-Fix (Demo Moment)",
-        "title": "Quetta Winter, \u221215 \u00b0C",
+        "title": "Quetta Winter, " + _quetta_tmin_label(),
         "subtitle": "Hybrid \u00b7 cold-night auto-fix",
         "kwp_prefix": True,
         "installer_only": False,

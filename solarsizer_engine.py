@@ -3449,6 +3449,10 @@ def run_design_pipeline(
     }
 
 
+# A model rated above this multiple of the design's need is shown as oversized, not as a compatible alternative.
+OVERSIZE_FACTOR = 2.0
+
+
 def compatible_inverters(run_kwargs: dict[str, Any], catalog: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Brand-neutral view of a design: the inverter specification the load needs and every catalog model that meets it.
 
@@ -3500,6 +3504,21 @@ def compatible_inverters(run_kwargs: dict[str, Any], catalog: list[dict[str, Any
             "failed_checks": fails,
             "failed_details": [{k: c.get(k) for k in ("id", "name", "message", "value", "limit")} for c in failed],
         })
+    # Right-sizing: a passing model rated above the larger of OVERSIZE_FACTOR x the need and 1.25 x the smallest
+    # passing model is not a sensible alternative; it is listed as oversized and kept out of the price range.
+    need_kw = spec.get("min_ac_kw") or spec.get("pv_array_kwp")
+    passing_kw = [float(m["p_rated_kw"]) for m in models if m.get("compatible") and _is_finite_num(m.get("p_rated_kw"))]
+    if passing_kw and _is_finite_num(need_kw) and float(need_kw) > 0:
+        cap_kw = max(OVERSIZE_FACTOR * float(need_kw), 1.25 * min(passing_kw))
+        for m in models:
+            if m.get("compatible") and float(m.get("p_rated_kw") or 0.0) > cap_kw + 1e-9:
+                m["compatible"] = False
+                m["failed_checks"] = ["OVERSIZED"]
+                m["failed_details"] = [{"id": "OVERSIZED", "name": "Rating far above the need",
+                                        "message": f"{float(m['p_rated_kw']):g} kW is above the {cap_kw:g} kW "
+                                                   "right-size limit for this design.",
+                                        "value": m.get("p_rated_kw"), "limit": round(cap_kw, 2)}]
+        spec["right_size_cap_kw"] = round(cap_kw, 2)
     ok_priced = [m for m in models if m.get("compatible") and isinstance(m.get("price_pkr"), (list, tuple))]
     price_range = ([min(float(m["price_pkr"][0]) for m in ok_priced), max(float(m["price_pkr"][1]) for m in ok_priced)]
                    if ok_priced else None)

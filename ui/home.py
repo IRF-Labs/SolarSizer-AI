@@ -301,7 +301,7 @@ def render_home(pages: dict[str, Any]) -> None:
                     unsafe_allow_html=True,
                 )
                 mini_demos = [
-                    ("Quetta Winter Overvoltage Auto-Fix (Demo Moment)", "**Quetta \u221215 \u00b0C**  \n*auto-fix*", "ok"),
+                    ("Quetta Winter Overvoltage Auto-Fix (Demo Moment)", f"**Quetta {app_module.QUETTA_TMIN_LABEL}**  \n*auto-fix*", "ok"),
                     ("Lahore Home \u2014 10 kW 3-Phase Hybrid with LFP", f"**Lahore 10 kW**  \n*{lahore_demo_pb}*", "ok"),
                     ("Quetta Shop \u2014 5 kW 3-Phase On-Grid", "**Quetta Shop**  \n*On-Grid*", "ok"),
                     ("Islamabad 1-Phase Export Blocker (NEPRA Cap)", "**Islamabad**  \n*Blocked*", "bad"),

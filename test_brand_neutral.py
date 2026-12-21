@@ -39,7 +39,7 @@ class TestBrandNeutralQuote(unittest.TestCase):
         self.assertGreaterEqual(len(priced), 2)
         lo = min(m["price_pkr"][0] for m in priced)
         hi = max(m["price_pkr"][1] for m in priced)
-        self.assertEqual((lo, hi), (345000.0, 510000.0))
+        self.assertEqual((lo, hi), (345000.0, 525000.0))
         line = res["design"]["financials"]["capex_breakdown"]["inverter"]
         self.assertEqual((line["low"], line["high"]), (lo, hi))
         inv = res["design"]["inverter"]
@@ -56,7 +56,7 @@ class TestBrandNeutralQuote(unittest.TestCase):
         self.assertIn(label, text)
         self.assertIn(f"At least {view['spec']['min_ac_kw']:g} kW", text)
         self.assertIn("345,000", text)
-        self.assertIn("510,000", text)
+        self.assertIn("525,000", text)
         self.assertNotIn(raw["design"]["inverter"]["selected_model"], text)
 
     def test_chosen_model_is_named_and_priced_by_its_own_price(self) -> None:
@@ -175,3 +175,24 @@ class TestInstallerPricesDecidePayback(unittest.TestCase):
                                       design=d)
         self.assertLess(cheap["total_custom"], dear["total_custom"])
         self.assertNotEqual(cheap["payback_line"], dear["payback_line"])
+
+
+class TestRightSizedAlternatives(unittest.TestCase):
+
+    def test_far_larger_units_are_listed_as_oversized_not_compatible(self):
+        import solarsizer_engine as eng
+
+        view = eng.compatible_inverters(build_run_kwargs(
+            city_name="Lahore", mode="hybrid", phase="three_phase", bill_month=600.0,
+            export_wanted=False, sanctioned_load_kw=None, h_bk=4.0, battery_pref="lfp"))
+        cap = view["spec"]["right_size_cap_kw"]
+        smallest = min(float(m["p_rated_kw"]) for m in view["models"]
+                       if m.get("compatible") or m["failed_checks"] == ["OVERSIZED"])
+        self.assertEqual(cap, round(max(2.0 * view["spec"]["min_ac_kw"], 1.25 * smallest), 2))
+        for m in view["models"]:
+            if m["compatible"]:
+                self.assertLessEqual(float(m["p_rated_kw"]), cap)
+            if m["failed_checks"] == ["OVERSIZED"]:
+                self.assertGreater(float(m["p_rated_kw"]), cap)
+                self.assertIn("Oversized for this design", plain_model_failure(m["failed_details"]))
+        self.assertTrue(any(m["failed_checks"] == ["OVERSIZED"] for m in view["models"]))
